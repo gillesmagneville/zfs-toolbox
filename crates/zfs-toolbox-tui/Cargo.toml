@@ -1,0 +1,20 @@
+[package]
+name = "zfs-toolbox-tui"
+description = "Terminal interface of ZFS Toolbox, for servers without a desktop or reached through a bastion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "zfs-toolbox-tui"
+path = "src/main.rs"
+
+[dependencies]
+zfs-core.workspace = true
+zfs-toolbox-common.workspace = true
+gettext-rs = { version = "0.8", features = ["gettext-system"] }
+ratatui = "0.30"

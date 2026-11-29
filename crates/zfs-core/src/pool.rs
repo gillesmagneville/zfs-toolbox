@@ -104,7 +104,7 @@ pub fn parse_pool_list(output: &str) -> Result<Vec<Pool>> {
 }
 
 /// Lists the imported pools.
-pub fn list(runner: &impl Runner) -> Result<Vec<Pool>> {
+pub fn list(runner: &dyn Runner) -> Result<Vec<Pool>> {
     parse_pool_list(&runner.run(&command::list_pools())?)
 }
 

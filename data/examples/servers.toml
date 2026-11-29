@@ -1,0 +1,39 @@
+# ZFS Toolbox server list.
+#
+# Copy to ~/.config/zfs-toolbox/servers.toml (your own list) or to
+# /etc/zfs-toolbox/servers.toml (for every user, e.g. on a bastion).
+# "This computer" is always available; a "local" entry can change its
+# elevation.
+#
+# elevation: how administrator rights are obtained for changes
+#   none            read-only
+#   zfs-allow       rights delegated with `zfs allow`
+#   sudo-helper     sudo restricted to /usr/libexec/zfs-toolbox/zfs-toolbox-helper
+#   forced-command  SSH account whose authorized_keys forces the helper
+#   polkit          pkexec + polkit (desktop session on this computer)
+#   custom          your own command, set in elevation_command
+#
+# Reading never needs elevation. SSH uses your keys, agent and
+# ~/.ssh/config; password prompts are disabled (BatchMode).
+
+[[server]]
+name = "local"
+transport = "local"
+elevation = "polkit"
+
+[[server]]
+name = "nas"
+transport = "ssh"
+host = "nas.example.org"
+user = "admin"            # optional
+port = 22                 # optional
+# jump = "bastion"        # optional, like ssh -J
+# identity = "/home/me/.ssh/id_ed25519_nas"
+elevation = "sudo-helper"
+
+[[server]]
+name = "backup"
+transport = "ssh"
+host = "backup.example.org"
+elevation = "custom"
+elevation_command = "pbrun"

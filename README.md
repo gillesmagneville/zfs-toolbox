@@ -7,9 +7,32 @@ mounting and native encryption keys.
 Available in English, French, German and Spanish. The interface follows the
 system language and falls back to English for any other language.
 
-> **Status:** early development. Version 0.1 contains the foundations: the
-> application shows the OpenZFS version and the imported pools, and checks
-> administrator access. The other sections arrive in the next versions.
+> **Status:** early development. The current version reads everything
+> without administrator rights: pools and their layout, datasets and
+> volumes, encryption and key locations, snapshots and holds, scrubs and
+> device errors, and the complete property lists. Changes (creating,
+> mounting, loading keys, replication...) arrive in the next versions.
+
+## Ways of working
+
+Every piece of information and every action is available in all modes:
+
+- **GTK application** (`zfs-toolbox`) on the computer that holds the pools;
+- **GTK application driving remote servers over SSH**;
+- **terminal interface** (`zfs-toolbox-tui`), for servers without a
+  desktop or reached through an administration bastion.
+
+Servers are listed in `/etc/zfs-toolbox/servers.toml` (for every user) and
+`~/.config/zfs-toolbox/servers.toml` (your own list); see
+[`data/examples/servers.toml`](data/examples/servers.toml). Each server
+says how administrator rights are obtained for changes: none (read-only),
+`zfs allow` delegation, `sudo` restricted to the helper, an SSH account
+with a forced command, polkit, or the site's own command.
+
+```sh
+zfs-toolbox-tui --list-servers
+zfs-toolbox-tui --server nas
+```
 
 ## Supported systems
 
@@ -31,22 +54,34 @@ packages.
 
 ```
 crates/
-  zfs-core/            Pure library: runs `zfs`/`zpool` in script mode
-                       (-H -p), parses their output, validates names and
-                       defines the helper protocol. Unit-tested.
+  zfs-core/            Library independent of any interface: runs
+                       `zfs`/`zpool` locally or over SSH in script mode
+                       (-H -p), parses their output, validates names, reads
+                       the server lists and defines the helper protocol.
+                       Unit-tested.
+  zfs-toolbox-common/  Translations and labels shared by both interfaces.
   zfs-toolbox/         The GTK4 + libadwaita application. Runs as the user.
-  zfs-toolbox-helper/  Privileged helper, started through pkexec.
+  zfs-toolbox-tui/     The terminal interface (ratatui).
+  zfs-toolbox-helper/  Privileged helper (pkexec, sudo or forced command).
 data/                  .desktop, AppStream metainfo, polkit rule, icon.
 po/                    Translations (gettext).
 packaging/             AppImage build script.
 ```
 
-Reading the state of ZFS does not need administrator rights. Every change goes
-through `zfs-toolbox-helper`, started with `pkexec`: polkit asks for an
-administrator password (action `io.github.gillesmagneville.ZfsToolbox.manage`,
-remembered for a few minutes). The application sends one JSON request on the
+Reading the state of ZFS needs no administrator rights and never touches the
+content of the data (no `zfs diff`, no `zpool status -v`). Every change goes
+through `zfs-toolbox-helper`. The application sends one JSON request on the
 helper's standard input. The helper only knows a fixed list of operations,
 validates every name and runs `zfs`/`zpool` without a shell.
+
+Operations are classed as *read*, *standard* or *sensitive* (destroy,
+rollback, key changes...). The site policy
+(`/etc/zfs-toolbox/helper.toml`, see
+[`data/examples/helper.toml`](data/examples/helper.toml)) can require a
+change ticket number for sensitive operations or for every change. Every
+request, accepted or refused, is recorded in
+`/var/log/zfs-toolbox/audit.log` (JSON Lines: time, operator, channel,
+operation, class, targets, ticket, outcome) and sent to syslog (`authpriv`).
 
 ## Building
 

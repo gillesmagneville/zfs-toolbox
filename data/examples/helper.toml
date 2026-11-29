@@ -1,0 +1,13 @@
+# Policy of the ZFS Toolbox privileged helper.
+# Copy to /etc/zfs-toolbox/helper.toml (owned by root, mode 0644).
+#
+# require_ticket: which operations need a change ticket number
+#   none        tickets are optional (recorded when given)
+#   sensitive   required for sensitive operations (destroy, rollback,
+#               export, key changes...) — the default
+#   changes     required for every change
+require_ticket = "sensitive"
+
+# Audit log (JSON Lines, one record per request, mode 0600). Every record
+# is also sent to syslog (authpriv).
+audit_log = "/var/log/zfs-toolbox/audit.log"

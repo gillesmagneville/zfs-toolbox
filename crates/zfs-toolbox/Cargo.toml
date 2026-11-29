@@ -12,6 +12,7 @@ publish = false
 
 [dependencies]
 zfs-core.workspace = true
+zfs-toolbox-common.workspace = true
 serde_json.workspace = true
 # Oldest supported systems: Ubuntu 22.04 (GTK 4.6, libadwaita 1.1, Pango
 # 1.50) and RHEL 9 (Pango 1.48). The bindings' `v4_6` feature would require
@@ -37,6 +38,7 @@ snapshots and retention, replication, disk health and scrubs, mounting and \
 encryption keys."""
 assets = [
     ["target/release/zfs-toolbox", "usr/bin/", "755"],
+    ["target/release/zfs-toolbox-tui", "usr/bin/", "755"],
     ["target/release/zfs-toolbox-helper", "usr/libexec/zfs-toolbox/", "755"],
     ["../../target/data/io.github.gillesmagneville.ZfsToolbox.desktop", "usr/share/applications/", "644"],
     ["../../target/data/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", "usr/share/metainfo/", "644"],
@@ -46,6 +48,8 @@ assets = [
     ["../../target/data/locale/de/LC_MESSAGES/zfs-toolbox.mo", "usr/share/locale/de/LC_MESSAGES/", "644"],
     ["../../target/data/locale/es/LC_MESSAGES/zfs-toolbox.mo", "usr/share/locale/es/LC_MESSAGES/", "644"],
     ["../../README.md", "usr/share/doc/zfs-toolbox/", "644"],
+    ["../../data/examples/servers.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
+    ["../../data/examples/helper.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
 ]
 
 # Red Hat, Rocky, Alma and Fedora package: `cargo generate-rpm -p crates/zfs-toolbox`.
@@ -55,6 +59,7 @@ summary = "Manage OpenZFS pools, datasets, snapshots and replication"
 license = "GPL-3.0-only"
 assets = [
     { source = "target/release/zfs-toolbox", dest = "/usr/bin/zfs-toolbox", mode = "755" },
+    { source = "target/release/zfs-toolbox-tui", dest = "/usr/bin/zfs-toolbox-tui", mode = "755" },
     { source = "target/release/zfs-toolbox-helper", dest = "/usr/libexec/zfs-toolbox/zfs-toolbox-helper", mode = "755" },
     { source = "target/data/io.github.gillesmagneville.ZfsToolbox.desktop", dest = "/usr/share/applications/io.github.gillesmagneville.ZfsToolbox.desktop", mode = "644" },
     { source = "target/data/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", dest = "/usr/share/metainfo/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", mode = "644" },
@@ -63,6 +68,8 @@ assets = [
     { source = "target/data/locale/fr/LC_MESSAGES/zfs-toolbox.mo", dest = "/usr/share/locale/fr/LC_MESSAGES/zfs-toolbox.mo", mode = "644" },
     { source = "target/data/locale/de/LC_MESSAGES/zfs-toolbox.mo", dest = "/usr/share/locale/de/LC_MESSAGES/zfs-toolbox.mo", mode = "644" },
     { source = "target/data/locale/es/LC_MESSAGES/zfs-toolbox.mo", dest = "/usr/share/locale/es/LC_MESSAGES/zfs-toolbox.mo", mode = "644" },
+    { source = "data/examples/servers.toml", dest = "/usr/share/doc/zfs-toolbox/examples/servers.toml", mode = "644", doc = true },
+    { source = "data/examples/helper.toml", dest = "/usr/share/doc/zfs-toolbox/examples/helper.toml", mode = "644", doc = true },
     { source = "LICENSE", dest = "/usr/share/licenses/zfs-toolbox/LICENSE", mode = "644", doc = true },
 ]
 

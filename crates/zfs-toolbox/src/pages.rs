@@ -1,0 +1,542 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The read-only pages: pools, datasets, snapshots, health and servers.
+//!
+//! Each page is rebuilt from the [`Inventory`] of the selected server.
+//! The terminal interface shows the same sections with the same labels.
+
+use std::collections::BTreeMap;
+
+use adw::prelude::*;
+use gettextrs::{gettext, ngettext};
+use zfs_core::inventory::Inventory;
+use zfs_core::server::Server;
+use zfs_core::status::PoolStatus;
+use zfs_toolbox_common::i18n::{fill, gettext_f};
+use zfs_toolbox_common::labels;
+
+use crate::widgets::{
+    escape, indented, info_row, properties_expander, spinner, status_label, status_page,
+    PropertyTarget,
+};
+
+/// What every page is built from.
+pub struct Context {
+    pub server: Server,
+    /// The servers known to the application, and problems in their files.
+    pub servers: Vec<Server>,
+    pub config_problems: Vec<String>,
+    pub inventory: Result<Inventory, String>,
+}
+
+/// A page of the main window.
+pub struct Page {
+    bin: adw::Bin,
+    build: fn(&Context, &Inventory) -> gtk::Widget,
+    /// Pages that work without an inventory (the server list).
+    needs_inventory: bool,
+}
+
+impl Page {
+    fn new(build: fn(&Context, &Inventory) -> gtk::Widget) -> Self {
+        Self {
+            bin: adw::Bin::new(),
+            build,
+            needs_inventory: true,
+        }
+    }
+
+    pub fn widget(&self) -> &adw::Bin {
+        &self.bin
+    }
+
+    pub fn loading(&self) {
+        self.bin.set_child(Some(&spinner()));
+    }
+
+    pub fn show(&self, context: &Context) {
+        let child = match (&context.inventory, self.needs_inventory) {
+            (Ok(inventory), _) => (self.build)(context, inventory),
+            (Err(_), false) => servers_page(context),
+            (Err(detail), true) => status_page(
+                "dialog-error-symbolic",
+                &gettext("Could not read the OpenZFS status"),
+                detail,
+            )
+            .upcast(),
+        };
+        self.bin.set_child(Some(&child));
+    }
+
+    pub fn pools() -> Self {
+        Self::new(pools_page)
+    }
+    pub fn datasets() -> Self {
+        Self::new(datasets_page)
+    }
+    pub fn snapshots() -> Self {
+        Self::new(snapshots_page)
+    }
+    pub fn health() -> Self {
+        Self::new(health_page)
+    }
+    pub fn servers() -> Self {
+        Self {
+            needs_inventory: false,
+            ..Self::new(|context, _| servers_page(context))
+        }
+    }
+}
+
+fn read_only_note(context: &Context) -> adw::PreferencesGroup {
+    adw::PreferencesGroup::builder()
+        .description(escape(&labels::read_only_reason(&context.server)))
+        .build()
+}
+
+fn section_error(detail: &str) -> gtk::Widget {
+    status_page(
+        "dialog-error-symbolic",
+        &gettext("Could not read this information"),
+        detail,
+    )
+    .upcast()
+}
+
+// ----- Pools -------------------------------------------------------------
+
+fn device_rows(group: &adw::ExpanderRow, status: &PoolStatus) {
+    for device in &status.devices {
+        let title = if device.is_heading {
+            labels::device_heading(&device.name, device.class)
+        } else {
+            device.name.clone()
+        };
+        let row = adw::ActionRow::builder()
+            .title(escape(&indented(&title, device.depth)))
+            .build();
+        if device.is_heading {
+            row.add_css_class("heading");
+            group.add_row(&row);
+            continue;
+        }
+        let mut details = Vec::new();
+        if device.read_errors.is_some() {
+            details.push(gettext_f(
+                "Errors: {} read, {} write, {} checksum",
+                &[
+                    &device.read_errors.unwrap_or(0).to_string(),
+                    &device.write_errors.unwrap_or(0).to_string(),
+                    &device.checksum_errors.unwrap_or(0).to_string(),
+                ],
+            ));
+        }
+        if let Some(note) = &device.note {
+            details.push(note.clone());
+        }
+        if !details.is_empty() {
+            row.set_subtitle(&escape(&details.join(" · ")));
+        }
+        if let Some(state) = &device.state {
+            let healthy =
+                matches!(state.as_str(), "ONLINE" | "AVAIL" | "INUSE") && device.error_count() == 0;
+            row.add_suffix(&status_label(&labels::device_state(state), healthy));
+        }
+        group.add_row(&row);
+    }
+}
+
+fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let pools = match &inventory.pools {
+        Ok(pools) => pools,
+        Err(detail) => return section_error(detail),
+    };
+    if pools.is_empty() {
+        return status_page("drive-multidisk-symbolic", &gettext("No imported pool"), "").upcast();
+    }
+    let page = adw::PreferencesPage::new();
+    page.add(&read_only_note(context));
+    for pool in pools {
+        let group = adw::PreferencesGroup::builder()
+            .title(escape(&pool.name))
+            .description(escape(&gettext_f(
+                "{} used of {}",
+                &[&labels::size(pool.allocated), &labels::size(pool.size)],
+            )))
+            .build();
+        group.set_header_suffix(Some(&status_label(
+            &labels::health(&pool.health),
+            !pool.health.is_problem(),
+        )));
+
+        group.add(&info_row(
+            &gettext("Capacity"),
+            &labels::percent(f32::from(pool.capacity)),
+        ));
+        group.add(&info_row(&gettext("Free"), &labels::size(pool.free)));
+        group.add(&info_row(
+            &gettext("Fragmentation"),
+            &pool
+                .fragmentation
+                .map(|f| labels::percent(f32::from(f)))
+                .unwrap_or_else(|| "-".into()),
+        ));
+
+        if let Some(status) = inventory.status_of(&pool.name) {
+            group.add(&info_row(
+                &gettext("Scrub"),
+                &labels::scan(status.scan.as_ref()),
+            ));
+            if let Some(text) = &status.status {
+                group.add(&info_row(&gettext("Problem"), text));
+            }
+            if let Some(text) = &status.action {
+                group.add(&info_row(&gettext("Recommended action"), text));
+            }
+            if let Some(text) = &status.see {
+                group.add(&info_row(&gettext("Documentation"), text));
+            }
+            if status.errors.is_some() {
+                group.add(&info_row(
+                    &gettext("Data errors"),
+                    &labels::data_errors(status.errors.as_deref()),
+                ));
+            }
+            let layout = adw::ExpanderRow::builder()
+                .title(escape(&gettext("Layout and devices")))
+                .subtitle(escape(
+                    &ngettext(
+                        "{} device",
+                        "{} devices",
+                        status
+                            .devices
+                            .iter()
+                            .filter(|d| !d.is_heading && d.depth > 0)
+                            .count() as u32,
+                    )
+                    .replacen(
+                        "{}",
+                        &status
+                            .devices
+                            .iter()
+                            .filter(|d| !d.is_heading && d.depth > 0)
+                            .count()
+                            .to_string(),
+                        1,
+                    ),
+                ))
+                .build();
+            device_rows(&layout, status);
+            group.add(&layout);
+        }
+        group.add(&properties_expander(
+            &context.server,
+            PropertyTarget::Pool(pool.name.clone()),
+        ));
+        page.add(&group);
+    }
+    page.upcast()
+}
+
+// ----- Datasets ----------------------------------------------------------
+
+fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let datasets = match &inventory.datasets {
+        Ok(datasets) => datasets,
+        Err(detail) => return section_error(detail),
+    };
+    if datasets.is_empty() {
+        return status_page("folder-symbolic", &gettext("No dataset"), "").upcast();
+    }
+    let page = adw::PreferencesPage::new();
+    page.add(&read_only_note(context));
+    let mut groups: BTreeMap<&str, adw::PreferencesGroup> = BTreeMap::new();
+    for dataset in datasets {
+        let group = groups.entry(dataset.pool()).or_insert_with(|| {
+            let group = adw::PreferencesGroup::builder()
+                .title(escape(dataset.pool()))
+                .build();
+            page.add(&group);
+            group
+        });
+        let short = dataset.name.rsplit('/').next().unwrap_or(&dataset.name);
+        let mut summary = vec![gettext_f(
+            "{} used, {} available",
+            &[
+                &labels::size(dataset.used),
+                &labels::size(dataset.available),
+            ],
+        )];
+        if dataset.encryption.is_some() {
+            summary.push(labels::key_status(dataset.key_status));
+        }
+        let row = adw::ExpanderRow::builder()
+            .title(escape(&indented(short, dataset.depth())))
+            .subtitle(escape(&summary.join(" · ")))
+            .build();
+        row.add_row(&info_row(&gettext("Full name"), &dataset.name));
+        row.add_row(&info_row(
+            &gettext("Type"),
+            &labels::dataset_kind(dataset.kind),
+        ));
+        row.add_row(&info_row(
+            &gettext("Referenced"),
+            &labels::size(dataset.referenced),
+        ));
+        if let Some(mountpoint) = &dataset.mountpoint {
+            row.add_row(&info_row(&gettext("Mount point"), mountpoint));
+            row.add_row(&info_row(
+                &gettext("Mounted"),
+                &labels::yes_no(dataset.mounted),
+            ));
+        }
+        row.add_row(&info_row(
+            &gettext("Encryption"),
+            &labels::encryption(dataset),
+        ));
+        if dataset.encryption.is_some() {
+            if let Some(root) = &dataset.encryption_root {
+                row.add_row(&info_row(&gettext("Encryption root"), root));
+            }
+            if let Some(format) = &dataset.key_format {
+                row.add_row(&info_row(&gettext("Key format"), format));
+            }
+            if let Some(location) = &dataset.key_location {
+                row.add_row(&info_row(
+                    &gettext("Key location"),
+                    &labels::key_location(location),
+                ));
+            }
+        }
+        let snapshots = inventory
+            .snapshots
+            .as_ref()
+            .map(|s| s.iter().filter(|s| s.dataset() == dataset.name).count())
+            .unwrap_or(0);
+        row.add_row(&info_row(&gettext("Snapshots"), &snapshots.to_string()));
+        row.add_row(&properties_expander(
+            &context.server,
+            PropertyTarget::Dataset(dataset.name.clone()),
+        ));
+        group.add(&row);
+    }
+    page.upcast()
+}
+
+// ----- Snapshots ---------------------------------------------------------
+
+fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let snapshots = match &inventory.snapshots {
+        Ok(snapshots) => snapshots,
+        Err(detail) => return section_error(detail),
+    };
+    if snapshots.is_empty() {
+        return status_page("document-open-recent-symbolic", &gettext("No snapshot"), "").upcast();
+    }
+    let page = adw::PreferencesPage::new();
+    page.add(&read_only_note(context));
+    if let Err(detail) = &inventory.holds {
+        page.add(
+            &adw::PreferencesGroup::builder()
+                .description(escape(&gettext_f(
+                    "Could not read the holds: {}",
+                    &[detail],
+                )))
+                .build(),
+        );
+    }
+    let mut by_dataset: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for snapshot in snapshots {
+        by_dataset
+            .entry(snapshot.dataset())
+            .or_default()
+            .push(snapshot);
+    }
+    let group = adw::PreferencesGroup::builder()
+        .title(escape(
+            &ngettext("{} snapshot", "{} snapshots", snapshots.len() as u32).replacen(
+                "{}",
+                &snapshots.len().to_string(),
+                1,
+            ),
+        ))
+        .build();
+    for (dataset, list) in by_dataset {
+        let total: u64 = list.iter().map(|s| s.used).sum();
+        let expander = adw::ExpanderRow::builder()
+            .title(escape(dataset))
+            .subtitle(escape(&fill(
+                ngettext(
+                    "{} snapshot, {} used",
+                    "{} snapshots, {} used",
+                    list.len() as u32,
+                ),
+                &[&list.len().to_string(), &labels::size(total)],
+            )))
+            .build();
+        for snapshot in list {
+            let mut details = vec![
+                labels::date_time(snapshot.creation),
+                gettext_f(
+                    "{} used, {} referenced",
+                    &[
+                        &labels::size(snapshot.used),
+                        &labels::size(snapshot.referenced),
+                    ],
+                ),
+            ];
+            let tags: Vec<String> = inventory
+                .holds_of(&snapshot.name)
+                .map(|h| h.tag.clone())
+                .collect();
+            if snapshot.holds > 0 {
+                details.push(gettext_f("Held by: {}", &[&tags.join(", ")]));
+            }
+            let row = adw::ActionRow::builder()
+                .title(escape(snapshot.short_name()))
+                .subtitle(escape(&details.join(" · ")))
+                .build();
+            if snapshot.holds > 0 {
+                let icon = gtk::Image::from_icon_name("changes-prevent-symbolic");
+                icon.set_tooltip_text(Some(&gettext("Held: cannot be destroyed")));
+                row.add_suffix(&icon);
+            }
+            expander.add_row(&row);
+        }
+        group.add(&expander);
+    }
+    page.add(&group);
+    page.upcast()
+}
+
+// ----- Health ------------------------------------------------------------
+
+fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let statuses = match &inventory.statuses {
+        Ok(statuses) => statuses,
+        Err(detail) => return section_error(detail),
+    };
+    if statuses.is_empty() {
+        return status_page(
+            "utilities-system-monitor-symbolic",
+            &gettext("No imported pool"),
+            "",
+        )
+        .upcast();
+    }
+    let page = adw::PreferencesPage::new();
+    for status in statuses {
+        let device_errors = status.device_errors();
+        let healthy = !status.state.is_problem() && !status.has_data_errors() && device_errors == 0;
+        let group = adw::PreferencesGroup::builder()
+            .title(escape(&status.name))
+            .description(escape(&if healthy {
+                gettext("No problem detected.")
+            } else {
+                status
+                    .status
+                    .clone()
+                    .unwrap_or_else(|| gettext("This pool needs attention."))
+            }))
+            .build();
+        group.set_header_suffix(Some(&status_label(&labels::health(&status.state), healthy)));
+        group.add(&info_row(
+            &gettext("Scrub"),
+            &labels::scan(status.scan.as_ref()),
+        ));
+        if let Some(scan) = &status.scan {
+            if scan.kind != zfs_core::status::ScanKind::Never {
+                group.add(&info_row(&gettext("Details"), &scan.text));
+            }
+        }
+        group.add(&info_row(
+            &gettext("Device errors"),
+            &device_errors.to_string(),
+        ));
+        group.add(&info_row(
+            &gettext("Data errors"),
+            &labels::data_errors(status.errors.as_deref()),
+        ));
+        // Devices needing attention.
+        for device in &status.devices {
+            if device.is_heading || device.depth == 0 {
+                continue;
+            }
+            let state_ok = device
+                .state
+                .as_deref()
+                .is_none_or(|s| matches!(s, "ONLINE" | "AVAIL" | "INUSE"));
+            if state_ok && device.error_count() == 0 {
+                continue;
+            }
+            let row = adw::ActionRow::builder()
+                .title(escape(&device.name))
+                .subtitle(escape(&gettext_f(
+                    "Errors: {} read, {} write, {} checksum",
+                    &[
+                        &device.read_errors.unwrap_or(0).to_string(),
+                        &device.write_errors.unwrap_or(0).to_string(),
+                        &device.checksum_errors.unwrap_or(0).to_string(),
+                    ],
+                )))
+                .build();
+            if let Some(state) = &device.state {
+                row.add_suffix(&status_label(&labels::device_state(state), false));
+            }
+            group.add(&row);
+        }
+        page.add(&group);
+    }
+    page.upcast()
+}
+
+// ----- Servers -----------------------------------------------------------
+
+fn servers_page(context: &Context) -> gtk::Widget {
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Servers")))
+        .description(escape(&gettext_f(
+            "The list is read from {} and from {}.",
+            &[
+                "/etc/zfs-toolbox/servers.toml",
+                "~/.config/zfs-toolbox/servers.toml",
+            ],
+        )))
+        .build();
+    for server in &context.servers {
+        let row = adw::ExpanderRow::builder()
+            .title(escape(&labels::server_name(server)))
+            .subtitle(escape(&labels::transport(server)))
+            .build();
+        row.add_row(&info_row(
+            &gettext("Connection"),
+            &labels::transport(server),
+        ));
+        row.add_row(&info_row(
+            &gettext("Elevation"),
+            &labels::elevation(server.elevation),
+        ));
+        if let Some(command) = &server.elevation_command {
+            row.add_row(&info_row(&gettext("Elevation command"), command));
+        }
+        row.add_row(&info_row(
+            &gettext("Changes"),
+            &labels::read_only_reason(server),
+        ));
+        if server.name == context.server.name {
+            row.add_action(&gtk::Image::from_icon_name("object-select-symbolic"));
+        }
+        group.add(&row);
+    }
+    page.add(&group);
+    if !context.config_problems.is_empty() {
+        let problems = adw::PreferencesGroup::builder()
+            .title(escape(&gettext("Problems in the server files")))
+            .build();
+        for problem in &context.config_problems {
+            problems.add(&info_row("", problem));
+        }
+        page.add(&problems);
+    }
+    page.upcast()
+}
