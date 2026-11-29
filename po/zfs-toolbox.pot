@@ -9,15 +9,584 @@ msgstr ""
 "Project-Id-Version: zfs-toolbox\n"
 "Report-Msgid-Bugs-To: https://github.com/gillesmagneville/zfs-toolbox/"
 "issues\n"
-"POT-Creation-Date: 2026-11-27 22:38+0000\n"
+"POT-Creation-Date: 2026-11-29 19:08+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: crates/zfs-toolbox-common/src/labels.rs:21
+msgctxt "unit of size"
+msgid "B"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:22
+msgctxt "unit of size"
+msgid "KiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:23
+msgctxt "unit of size"
+msgid "MiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:24
+msgctxt "unit of size"
+msgid "GiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:25
+msgctxt "unit of size"
+msgid "TiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:26
+msgctxt "unit of size"
+msgid "PiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:27
+msgctxt "unit of size"
+msgid "EiB"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:40
+msgid "{}%"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:67
+msgid "Yes"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:69
+msgid "No"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:75
+msgid "Online"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:76
+msgid "Degraded"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:77
+msgid "Faulted"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:78
+msgid "Offline"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:79
+msgid "Unavailable"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:80
+msgid "Removed"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:81
+msgid "Suspended"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:83
+msgid "Available spare"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:84
+msgid "Spare in use"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:97
+msgid "Data"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:98
+msgid "Intent log (SLOG)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:99
+msgid "Read cache (L2ARC)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:100
+msgid "Spares"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:101
+msgid "Special (metadata)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:102
+msgid "Deduplication table"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:117
+#: crates/zfs-toolbox-common/src/labels.rs:121
+msgid "Never scrubbed"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:122
+msgid "Scrub in progress ({})"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:123
+msgid "Scrub paused ({})"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:124
+msgid "Last scrub finished"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:125
+msgid "Last scrub canceled"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:126
+msgid "Resilver in progress ({})"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:127
+msgid "Last resilver finished"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:137
+msgid "No known data errors"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:145
+msgid "default"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:146
+msgid "local"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:147
+msgid "inherited from {}"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:148
+msgid "received"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:149
+msgid "temporary"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:156
+msgid "Filesystem"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:157
+msgid "Volume (zvol)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:163
+#: crates/zfs-toolbox-common/src/labels.rs:181
+msgid "Not encrypted"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:164
+msgid "Key loaded"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:165
+msgid "Key not loaded"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:172
+msgid "Asked when loading"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:186
+msgid "key of {}"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:194
+msgid "None (read-only)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:195
+msgid "Delegation (zfs allow)"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:196
+msgid "sudo, restricted to the helper"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:197
+msgid "SSH account with forced command"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:198
+msgid "polkit"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:199
+msgid "Site command"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:205
+#: crates/zfs-toolbox-common/src/labels.rs:213
+msgid "This computer"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:206
+msgid "SSH: {}"
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:222
+msgid "This server is configured as read-only (no elevation)."
+msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs:224
+msgid ""
+"Changes will be available in a future version. This version only reads, "
+"without administrator rights."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:73
+msgid "Reading {}…"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:136 crates/zfs-toolbox/src/widgets.rs:123
+msgid "Could not read the properties"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:278
+msgid "{}:"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:288
+#: crates/zfs-toolbox-tui/src/views.rs:359
+#: crates/zfs-toolbox-tui/src/views.rs:525 crates/zfs-toolbox/src/pages.rs:448
+msgid "Details"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:293
+msgid ""
+"←/→ sections · ↑/↓ select · Enter properties · s server · r refresh · ? help "
+"· q quit"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:309 crates/zfs-toolbox/src/widgets.rs:88
+msgid "All properties"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:332 crates/zfs-toolbox/src/window.rs:164
+msgid "Server"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:342
+msgid "←/→, Tab, 1-8: change section"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:343
+msgid "↑/↓, Page Up/Down: select"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:344
+msgid "Enter or p: all properties of the selection"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:345
+msgid "s: choose the server"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:346
+msgid "r: refresh"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:347
+msgid "q or Esc: quit"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:354
+msgid "Help"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:379
+msgid ""
+"Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n"
+"\n"
+"Shows the pools, datasets, snapshots and health of a ZFS server, read-only.\n"
+"Servers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-"
+"toolbox/servers.toml;\n"
+"without --server, this computer is shown."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:417
+msgid "Unknown server: {}"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs:423
+msgid "Unknown option: {}"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:42 crates/zfs-toolbox/src/window.rs:119
+msgid "Overview"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:43
+#: crates/zfs-toolbox-tui/src/views.rs:220
+#: crates/zfs-toolbox/src/overview.rs:94 crates/zfs-toolbox/src/window.rs:121
+msgid "Pools"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:44 crates/zfs-toolbox/src/window.rs:125
+msgid "Datasets"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:45 crates/zfs-toolbox/src/pages.rs:315
+#: crates/zfs-toolbox/src/window.rs:130
+msgid "Snapshots"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:46 crates/zfs-toolbox/src/window.rs:132
+msgid "Health"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:47 crates/zfs-toolbox/src/window.rs:135
+#: crates/zfs-toolbox/src/window.rs:142
+msgid "Replication"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:48 crates/zfs-toolbox/src/pages.rs:497
+#: crates/zfs-toolbox/src/window.rs:143
+msgid "Servers"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:152 crates/zfs-toolbox/src/window.rs:138
+msgid "Copy datasets to another pool or another server."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:154 crates/zfs-toolbox/src/window.rs:139
+msgid "This section will be available in a future version."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:162
+#: crates/zfs-toolbox/src/overview.rs:49 crates/zfs-toolbox/src/pages.rs:62
+msgid "Could not read the OpenZFS status"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:187 crates/zfs-toolbox/src/pages.rs:99
+msgid "Could not read this information"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:195
+#: crates/zfs-toolbox-tui/src/views.rs:598
+#: crates/zfs-toolbox/src/overview.rs:67 crates/zfs-toolbox/src/pages.rs:512
+msgid "Connection"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:197
+#: crates/zfs-toolbox-tui/src/views.rs:599
+#: crates/zfs-toolbox/src/overview.rs:71 crates/zfs-toolbox/src/pages.rs:516
+msgid "Elevation"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:204
+#: crates/zfs-toolbox/src/overview.rs:78
+msgid "Unknown"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:210
+#: crates/zfs-toolbox/src/overview.rs:85
+msgid "Not loaded"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:214
+#: crates/zfs-toolbox/src/overview.rs:88
+msgid "Tools version"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:218
+#: crates/zfs-toolbox/src/overview.rs:89
+msgid "Kernel module"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:223
+#: crates/zfs-toolbox/src/overview.rs:98
+msgid "Could not list the pools"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:227
+#: crates/zfs-toolbox-tui/src/views.rs:264
+#: crates/zfs-toolbox-tui/src/views.rs:506
+#: crates/zfs-toolbox/src/overview.rs:101 crates/zfs-toolbox/src/pages.rs:154
+#: crates/zfs-toolbox/src/pages.rs:421
+msgid "No imported pool"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:243
+#: crates/zfs-toolbox-tui/src/views.rs:271
+#: crates/zfs-toolbox-tui/src/views.rs:472
+msgid "Used"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:245
+#: crates/zfs-toolbox-tui/src/views.rs:273
+#: crates/zfs-toolbox/src/overview.rs:111 crates/zfs-toolbox/src/pages.rs:162
+msgid "{} used of {}"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:249
+#: crates/zfs-toolbox-tui/src/views.rs:290
+#: crates/zfs-toolbox-tui/src/views.rs:543 crates/zfs-toolbox/src/pages.rs:186
+#: crates/zfs-toolbox/src/pages.rs:443
+msgid "Scrub"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:278 crates/zfs-toolbox/src/pages.rs:172
+msgid "Capacity"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:281 crates/zfs-toolbox/src/pages.rs:175
+msgid "Free"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:283 crates/zfs-toolbox/src/pages.rs:177
+msgid "Fragmentation"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:292 crates/zfs-toolbox/src/pages.rs:190
+msgid "Problem"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:293 crates/zfs-toolbox/src/pages.rs:193
+msgid "Recommended action"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:294 crates/zfs-toolbox/src/pages.rs:196
+msgid "Documentation"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:302
+#: crates/zfs-toolbox-tui/src/views.rs:530 crates/zfs-toolbox/src/pages.rs:200
+#: crates/zfs-toolbox/src/pages.rs:456
+msgid "Data errors"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:344
+msgid "Role"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:347
+#: crates/zfs-toolbox-tui/src/views.rs:528
+#: crates/zfs-toolbox-tui/src/views.rs:566 crates/zfs-toolbox/src/pages.rs:452
+msgid "Device errors"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:349
+#: crates/zfs-toolbox-tui/src/views.rs:568 crates/zfs-toolbox/src/pages.rs:125
+#: crates/zfs-toolbox/src/pages.rs:474
+msgid "Errors: {} read, {} write, {} checksum"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:382 crates/zfs-toolbox/src/pages.rs:248
+msgid "No dataset"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:389 crates/zfs-toolbox/src/pages.rs:263
+msgid "{} used, {} available"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:399
+#: crates/zfs-toolbox-tui/src/views.rs:469 crates/zfs-toolbox/src/pages.rs:276
+msgid "Full name"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:400 crates/zfs-toolbox/src/pages.rs:278
+msgid "Type"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:401 crates/zfs-toolbox/src/pages.rs:282
+msgid "Referenced"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:405 crates/zfs-toolbox/src/pages.rs:286
+msgid "Mount point"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:409 crates/zfs-toolbox/src/pages.rs:293
+msgid "Encryption"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:412 crates/zfs-toolbox/src/pages.rs:298
+msgid "Encryption root"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:415 crates/zfs-toolbox/src/pages.rs:301
+msgid "Key format"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:418 crates/zfs-toolbox/src/pages.rs:305
+msgid "Key location"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:434 crates/zfs-toolbox/src/pages.rs:333
+msgid "No snapshot"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:439 crates/zfs-toolbox/src/pages.rs:341
+msgid "Could not read the holds: {}"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:456 crates/zfs-toolbox/src/pages.rs:369
+msgid "{} snapshot, {} used"
+msgid_plural "{} snapshots, {} used"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:470
+msgid "Created"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:474 crates/zfs-toolbox/src/pages.rs:380
+msgid "{} used, {} referenced"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:484
+msgid "Holds"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:487 crates/zfs-toolbox/src/pages.rs:392
+msgid "Held by: {}"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:513
+msgid "State"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:515 crates/zfs-toolbox/src/pages.rs:433
+msgid "No problem detected."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:520 crates/zfs-toolbox/src/pages.rs:438
+msgid "This pool needs attention."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:585 crates/zfs-toolbox/src/pages.rs:499
+msgid "The list is read from {} and from {}."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:602 crates/zfs-toolbox/src/pages.rs:520
+msgid "Elevation command"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:604 crates/zfs-toolbox/src/pages.rs:523
+msgid "Changes"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/views.rs:616 crates/zfs-toolbox/src/pages.rs:534
+msgid "Problems in the server files"
+msgstr ""
 
 #: crates/zfs-toolbox/src/helper_client.rs:33
 msgid "Authentication was cancelled."
@@ -51,180 +620,111 @@ msgstr ""
 msgid "The ZFS command failed."
 msgstr ""
 
-#: crates/zfs-toolbox/src/helper_client.rs:52
+#: crates/zfs-toolbox/src/helper_client.rs:46
+msgid "This operation requires a valid ticket number."
+msgstr ""
+
+#: crates/zfs-toolbox/src/helper_client.rs:55
 msgid "Unexpected error: {}"
 msgstr ""
 
-#: crates/zfs-toolbox/src/main.rs:20
+#: crates/zfs-toolbox/src/main.rs:21
 msgid "Manage OpenZFS pools, datasets, snapshots and replication"
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:44
-msgid "Online"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:45
-msgid "Degraded"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:46
-msgid "Faulted"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:47
-msgid "Offline"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:48
-msgid "Unavailable"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:49
-msgid "Removed"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:50
-msgid "Suspended"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:87
-msgid "The status check crashed."
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:96
+#: crates/zfs-toolbox/src/overview.rs:43
 msgid "OpenZFS is not installed"
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:98
+#: crates/zfs-toolbox/src/overview.rs:44
 msgid ""
 "Install the OpenZFS tools (the zfsutils-linux package on Debian and Ubuntu, "
 "the zfs package on Red Hat and derivatives), then refresh."
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:104
-msgid "Could not read the OpenZFS status"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:122
-msgid "Unknown"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:130
-msgid "Not loaded"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:133
-msgid "Tools version"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:134
-msgid "Kernel module"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:139 crates/zfs-toolbox/src/window.rs:22
-msgid "Pools"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:143
-msgid "Could not list the pools"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:146
-msgid "No imported pool"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:151
+#: crates/zfs-toolbox/src/overview.rs:106
 msgid "{} imported pool"
 msgid_plural "{} imported pools"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/zfs-toolbox/src/overview.rs:158
-msgid "{} used of {}"
-msgstr ""
-
-#: crates/zfs-toolbox/src/overview.rs:177
+#: crates/zfs-toolbox/src/overview.rs:133
 msgid "Administrator access"
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:179
+#: crates/zfs-toolbox/src/overview.rs:135
 msgid "Operations that change your pools ask for an administrator password."
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:183
+#: crates/zfs-toolbox/src/overview.rs:139
 msgid "Test"
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:187
+#: crates/zfs-toolbox/src/overview.rs:143
 msgid "Check administrator access"
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:209
+#: crates/zfs-toolbox/src/overview.rs:153
+msgid "Only available on this computer, with polkit elevation."
+msgstr ""
+
+#: crates/zfs-toolbox/src/overview.rs:171
 msgid "Administrator access works."
 msgstr ""
 
-#: crates/zfs-toolbox/src/overview.rs:211
+#: crates/zfs-toolbox/src/overview.rs:173
 msgid "The administration helper crashed."
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:24
-msgid "Create, import, export and inspect storage pools."
+#: crates/zfs-toolbox/src/pages.rs:205
+msgid "Layout and devices"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:28
-msgid "Datasets"
+#: crates/zfs-toolbox/src/pages.rs:208
+msgid "{} device"
+msgid_plural "{} devices"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/zfs-toolbox/src/pages.rs:288
+msgid "Mounted"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:31
-msgid ""
-"Manage filesystems and volumes, mount them and load their encryption keys."
+#: crates/zfs-toolbox/src/pages.rs:356
+msgid "{} snapshot"
+msgid_plural "{} snapshots"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/zfs-toolbox/src/pages.rs:400
+msgid "Held: cannot be destroyed"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:36
-msgid "Snapshots"
+#: crates/zfs-toolbox/src/widgets.rs:89
+msgid "Value and origin of every property"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:38
-msgid "Take snapshots and schedule them with a retention policy."
+#: crates/zfs-toolbox/src/widgets.rs:98
+msgid "Loading…"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:42
-msgid "Replication"
+#: crates/zfs-toolbox/src/widgets.rs:118 crates/zfs-toolbox/src/window.rs:67
+msgid "The status check crashed."
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:44
-msgid "Copy datasets to another pool or another server."
-msgstr ""
-
-#: crates/zfs-toolbox/src/window.rs:48
-msgid "Health"
-msgstr ""
-
-#: crates/zfs-toolbox/src/window.rs:50
-msgid "Follow the state of your disks and run scrubs."
-msgstr ""
-
-#: crates/zfs-toolbox/src/window.rs:64
-msgid "Overview"
-msgstr ""
-
-#: crates/zfs-toolbox/src/window.rs:73
-msgid "This section will be available in a future version."
-msgstr ""
-
-#: crates/zfs-toolbox/src/window.rs:92
+#: crates/zfs-toolbox/src/window.rs:168
 msgid "Refresh"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:95
+#: crates/zfs-toolbox/src/window.rs:171
 msgid "About ZFS Toolbox"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:96
+#: crates/zfs-toolbox/src/window.rs:172
 msgid "Quit"
 msgstr ""
 
-#: crates/zfs-toolbox/src/window.rs:100
+#: crates/zfs-toolbox/src/window.rs:176
 msgid "Main menu"
 msgstr ""
 

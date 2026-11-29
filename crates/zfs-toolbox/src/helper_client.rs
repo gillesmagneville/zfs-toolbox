@@ -9,7 +9,7 @@ use gettextrs::gettext;
 use zfs_core::helper::{Envelope, ErrorCode, Request, Response};
 
 use crate::config;
-use crate::i18n::gettext_f;
+use zfs_toolbox_common::i18n::gettext_f;
 
 /// Why a privileged operation did not run.
 #[derive(Debug)]
@@ -42,6 +42,9 @@ impl HelperError {
                     ErrorCode::NotAuthorized => gettext("Administrator rights are required."),
                     ErrorCode::ToolNotFound => gettext("OpenZFS is not installed."),
                     ErrorCode::CommandFailed => gettext("The ZFS command failed."),
+                    ErrorCode::TicketRequired => {
+                        gettext("This operation requires a valid ticket number.")
+                    }
                 };
                 if detail.is_empty() {
                     reason

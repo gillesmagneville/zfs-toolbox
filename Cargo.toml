@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/zfs-core", "crates/zfs-toolbox", "crates/zfs-toolbox-helper"]
+members = [
+    "crates/zfs-core",
+    "crates/zfs-toolbox-common",
+    "crates/zfs-toolbox",
+    "crates/zfs-toolbox-tui",
+    "crates/zfs-toolbox-helper",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,10 +14,11 @@ edition = "2021"
 license = "GPL-3.0-only"
 authors = ["Gilles Magneville"]
 repository = "https://github.com/gillesmagneville/zfs-toolbox"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [workspace.dependencies]
 zfs-core = { path = "crates/zfs-core" }
+zfs-toolbox-common = { path = "crates/zfs-toolbox-common" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

@@ -33,7 +33,7 @@ extract() {
     # single line (no "\" line continuation) and use plain string literals.
     # shellcheck disable=SC2046
     xgettext --from-code=UTF-8 --language=C --add-comments=Translators: 2>/dev/null \
-        --keyword= --keyword=gettext --keyword=ngettext:1,2 --keyword=gettext_f \
+        --keyword= --keyword=gettext --keyword=ngettext:1,2 --keyword=pgettext:1c,2 --keyword=gettext_f \
         --package-name="$DOMAIN" --msgid-bugs-address="https://github.com/gillesmagneville/zfs-toolbox/issues" \
         -o "$xtmp/rs.pot" $(sources '\.rs$')
     # shellcheck disable=SC2046

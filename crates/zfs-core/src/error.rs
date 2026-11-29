@@ -32,6 +32,14 @@ pub enum Error {
         reason: String,
     },
 
+    /// The SSH connection to a server failed.
+    #[error("cannot connect to `{host}`: {detail}")]
+    Connection { host: String, detail: String },
+
+    /// A configuration file is invalid.
+    #[error("invalid configuration: {reason}")]
+    InvalidConfig { reason: String },
+
     /// A pool, dataset or snapshot name was rejected.
     #[error("invalid name `{name}`: {reason}")]
     InvalidName { name: String, reason: &'static str },

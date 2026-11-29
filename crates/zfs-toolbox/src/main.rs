@@ -3,8 +3,9 @@
 
 mod config;
 mod helper_client;
-mod i18n;
 mod overview;
+mod pages;
+mod widgets;
 mod window;
 
 use adw::prelude::*;
@@ -30,7 +31,7 @@ fn show_about(app: &adw::Application) {
 }
 
 fn main() -> glib::ExitCode {
-    i18n::init();
+    zfs_toolbox_common::i18n::init();
     glib::set_application_name("ZFS Toolbox");
 
     let app = adw::Application::builder()

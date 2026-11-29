@@ -13,3 +13,5 @@ publish = false
 zfs-core.workspace = true
 serde_json.workspace = true
 libc = "0.2"
+serde.workspace = true
+toml = "1"

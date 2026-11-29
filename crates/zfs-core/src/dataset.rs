@@ -35,6 +35,13 @@ pub struct Dataset {
     /// Encryption algorithm, or `None` when not encrypted.
     pub encryption: Option<String>,
     pub key_status: KeyStatus,
+    /// Dataset whose key protects this one (itself for an encryption root).
+    pub encryption_root: Option<String>,
+    /// `passphrase`, `hex` or `raw`.
+    pub key_format: Option<String>,
+    /// Where the key is read from: `prompt`, `file:///...`, `https://...`.
+    /// Only set on encryption roots.
+    pub key_location: Option<String>,
 }
 
 impl Dataset {
@@ -46,6 +53,11 @@ impl Dataset {
     /// Nesting depth: 0 for the pool's root dataset.
     pub fn depth(&self) -> usize {
         self.name.matches('/').count()
+    }
+
+    /// Whether this dataset holds the key of its encryption hierarchy.
+    pub fn is_encryption_root(&self) -> bool {
+        self.encryption_root.as_deref() == Some(self.name.as_str())
     }
 }
 
@@ -90,6 +102,10 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
                 "unavailable" => KeyStatus::Unavailable,
                 _ => KeyStatus::None,
             };
+            let optional = |v: &str| match v {
+                "-" | "" | "none" => None,
+                v => Some(v.to_owned()),
+            };
             Ok(Dataset {
                 name: f[0].to_owned(),
                 kind,
@@ -100,13 +116,16 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
                 mounted: f[6] == "yes",
                 encryption,
                 key_status,
+                encryption_root: optional(f[9]),
+                key_format: optional(f[10]),
+                key_location: optional(f[11]),
             })
         })
         .collect()
 }
 
 /// Lists every filesystem and volume of the imported pools.
-pub fn list(runner: &impl Runner) -> Result<Vec<Dataset>> {
+pub fn list(runner: &dyn Runner) -> Result<Vec<Dataset>> {
     parse_dataset_list(&runner.run(&command::list_datasets())?)
 }
 
@@ -115,10 +134,10 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "\
-rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-
-rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-
-rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable
-rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-
+rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone
+rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone
+rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt
+rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone
 ";
 
     #[test]
@@ -130,6 +149,9 @@ rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-
         assert_eq!(ds[1].depth(), 1);
         assert_eq!(ds[2].encryption.as_deref(), Some("aes-256-gcm"));
         assert_eq!(ds[2].key_status, KeyStatus::Unavailable);
+        assert!(ds[2].is_encryption_root());
+        assert_eq!(ds[2].key_location.as_deref(), Some("prompt"));
+        assert_eq!(ds[1].key_format, None);
         assert_eq!(ds[3].kind, DatasetKind::Volume);
         assert_eq!(ds[3].mountpoint, None);
         assert_eq!(ds[3].pool(), "rpool");
@@ -137,7 +159,7 @@ rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-
 
     #[test]
     fn rejects_unknown_type() {
-        let line = "rpool@s\tsnapshot\t1\t1\t1\t-\t-\toff\t-\n";
+        let line = "rpool@s\tsnapshot\t1\t1\t1\t-\t-\toff\t-\t-\t-\t-\n";
         assert!(parse_dataset_list(line).is_err());
     }
 }

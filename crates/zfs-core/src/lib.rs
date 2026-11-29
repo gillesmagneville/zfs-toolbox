@@ -13,9 +13,14 @@ pub mod command;
 pub mod dataset;
 pub mod error;
 pub mod helper;
+pub mod inventory;
 pub mod names;
 pub mod pool;
+pub mod properties;
 pub mod runner;
+pub mod server;
+pub mod snapshot;
+pub mod status;
 pub mod units;
 pub mod version;
 

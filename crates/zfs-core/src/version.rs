@@ -37,7 +37,7 @@ pub fn parse_version(output: &str) -> Option<ZfsVersion> {
 }
 
 /// Runs `zfs version` and parses its output.
-pub fn detect(runner: &impl Runner) -> Result<Option<ZfsVersion>> {
+pub fn detect(runner: &dyn Runner) -> Result<Option<ZfsVersion>> {
     let output = runner.run(&command::version())?;
     Ok(parse_version(&output))
 }

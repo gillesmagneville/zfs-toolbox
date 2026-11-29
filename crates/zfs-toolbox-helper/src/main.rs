@@ -1,26 +1,148 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `zfs-toolbox-helper`: performs the privileged operations of ZFS Toolbox.
 //!
-//! It is started by the application through `pkexec`, which asks polkit to
-//! authenticate an administrator (action
-//! `io.github.gillesmagneville.ZfsToolbox.manage`). It reads exactly one
-//! request on standard input, performs it, writes one response on standard
-//! output and exits.
+//! It is started as root by `pkexec` (polkit action
+//! `io.github.gillesmagneville.ZfsToolbox.manage`), by `sudo` restricted to
+//! this program, or as the forced command of a dedicated SSH account. It
+//! reads exactly one request on standard input, performs it, writes one
+//! response on standard output and exits.
 //!
 //! Security rules:
 //! - only the operations of `zfs_core::helper::Request` exist;
 //! - every name is validated before use;
 //! - `zfs`/`zpool` are looked up in fixed system directories and run without
-//!   a shell, with a cleared environment.
+//!   a shell, with a cleared environment;
+//! - every request is recorded in the audit log, accepted or not;
+//! - the site policy (`/etc/zfs-toolbox/helper.toml`) can require a ticket
+//!   number for sensitive operations or for every change.
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
+use serde::Deserialize;
 use zfs_core::helper::{
-    Envelope, ErrorCode, Request, Response, MAX_REQUEST_BYTES, PROTOCOL_VERSION,
+    rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, Request, Response, TicketPolicy,
+    MAX_REQUEST_BYTES, PROTOCOL_VERSION,
 };
 
-fn read_request() -> Result<Envelope, Response> {
+const POLICY_FILE: &str = "/etc/zfs-toolbox/helper.toml";
+const DEFAULT_AUDIT_LOG: &str = "/var/log/zfs-toolbox/audit.log";
+
+/// Site policy, read from `/etc/zfs-toolbox/helper.toml`:
+///
+/// ```toml
+/// # none | sensitive | changes
+/// require_ticket = "sensitive"
+/// audit_log = "/var/log/zfs-toolbox/audit.log"
+/// ```
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Policy {
+    require_ticket: TicketPolicy,
+    audit_log: String,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            require_ticket: TicketPolicy::default(),
+            audit_log: DEFAULT_AUDIT_LOG.to_owned(),
+        }
+    }
+}
+
+/// Reads the policy. A broken policy file is an error, never a silent
+/// fall-back to defaults that could be weaker than what the site wants.
+fn load_policy() -> Result<Policy, String> {
+    match std::fs::read_to_string(POLICY_FILE) {
+        Ok(text) => toml::from_str(&text).map_err(|e| format!("{POLICY_FILE}: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Policy::default()),
+        Err(e) => Err(format!("{POLICY_FILE}: {e}")),
+    }
+}
+
+/// Who asked for the operation, and through which channel.
+struct Operator {
+    uid: Option<u32>,
+    name: Option<String>,
+    via: &'static str,
+}
+
+fn user_name(uid: u32) -> Option<String> {
+    // SAFETY: getpwuid returns NULL or a pointer to a static record that
+    // stays valid until the next call; it is copied at once.
+    unsafe {
+        let pw = libc::getpwuid(uid);
+        if pw.is_null() || (*pw).pw_name.is_null() {
+            return None;
+        }
+        Some(
+            std::ffi::CStr::from_ptr((*pw).pw_name)
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+}
+
+fn operator() -> Operator {
+    let env_uid = |var: &str| std::env::var(var).ok().and_then(|v| v.parse::<u32>().ok());
+    let (uid, via) = if let Some(uid) = env_uid("PKEXEC_UID") {
+        (Some(uid), "pkexec")
+    } else if let Some(uid) = env_uid("SUDO_UID") {
+        (Some(uid), "sudo")
+    } else if std::env::var_os("SSH_CONNECTION").is_some() {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        (Some(unsafe { libc::getuid() }), "ssh")
+    } else {
+        // SAFETY: as above.
+        (Some(unsafe { libc::getuid() }), "direct")
+    };
+    Operator {
+        uid,
+        name: uid.and_then(user_name),
+        via,
+    }
+}
+
+fn now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    rfc3339(secs)
+}
+
+/// Appends the record to the audit log and sends it to syslog
+/// (`authpriv`), so that it reaches a central log server if one is set up.
+fn audit(path: &str, record: &AuditRecord) -> Result<(), String> {
+    let line = serde_json::to_string(record).map_err(|e| e.to_string())?;
+
+    if let Ok(message) = std::ffi::CString::new(format!("zfs-toolbox-helper: {line}")) {
+        // SAFETY: the format string is a literal and the message is a valid
+        // NUL-terminated string.
+        unsafe {
+            libc::syslog(
+                libc::LOG_AUTHPRIV | libc::LOG_NOTICE,
+                c"%s".as_ptr(),
+                message.as_ptr(),
+            );
+        }
+    }
+
+    let path = std::path::Path::new(path);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    writeln!(file, "{line}").map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn read_envelope() -> Result<Envelope, Response> {
     let mut buffer = Vec::new();
     std::io::stdin()
         .take(MAX_REQUEST_BYTES as u64 + 1)
@@ -46,7 +168,20 @@ fn read_request() -> Result<Envelope, Response> {
     Ok(envelope)
 }
 
-fn handle(request: &Request) -> Response {
+/// Checks the request against the policy, then performs it.
+fn handle(envelope: &Envelope, policy: &Policy) -> Response {
+    let request = &envelope.request;
+    if let Some(ticket) = &envelope.ticket {
+        if !validate_ticket(ticket) {
+            return Response::error(ErrorCode::TicketRequired, "invalid ticket number");
+        }
+    }
+    if policy.require_ticket.requires_ticket(request.class()) && envelope.ticket.is_none() {
+        return Response::error(
+            ErrorCode::TicketRequired,
+            format!("`{}` requires a ticket number", request.operation()),
+        );
+    }
     if let Err(error) = request.validate() {
         return Response::error(ErrorCode::from(&error), error.to_string());
     }
@@ -60,17 +195,60 @@ fn handle(request: &Request) -> Response {
 
 fn main() -> ExitCode {
     // SAFETY: geteuid has no preconditions and cannot fail.
-    let response = if unsafe { libc::geteuid() } != 0 {
-        Response::error(
+    let is_root = unsafe { libc::geteuid() } == 0;
+    let policy = load_policy();
+    let envelope = read_envelope();
+
+    let response = match (&policy, &envelope) {
+        _ if !is_root => Response::error(
             ErrorCode::NotAuthorized,
-            "zfs-toolbox-helper must be started through pkexec",
-        )
-    } else {
-        match read_request() {
-            Ok(envelope) => handle(&envelope.request),
-            Err(response) => response,
-        }
+            "zfs-toolbox-helper must be started with administrator rights",
+        ),
+        (Err(problem), _) => Response::error(ErrorCode::InvalidRequest, problem.clone()),
+        (_, Err(response)) => response.clone(),
+        (Ok(policy), Ok(envelope)) => handle(envelope, policy),
     };
+
+    // Audit before answering: an operation that cannot be recorded is
+    // reported as failed.
+    let mut response = response;
+    if is_root {
+        let request = envelope.as_ref().ok().map(|e| &e.request);
+        let outcome = match &response {
+            Response::Ok { .. } => "ok".to_owned(),
+            Response::Error { code, .. } => serde_json::to_value(code)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "error".to_owned()),
+        };
+        let who = operator();
+        let record = AuditRecord {
+            time: now(),
+            operator_uid: who.uid,
+            operator: who.name,
+            via: who.via.to_owned(),
+            operation: request.map_or("invalid", Request::operation).to_owned(),
+            class: request.map(Request::class),
+            targets: request.map(Request::targets).unwrap_or_default(),
+            ticket: envelope.as_ref().ok().and_then(|e| e.ticket.clone()),
+            outcome,
+            detail: match &response {
+                Response::Error { detail, .. } => detail.clone(),
+                Response::Ok { .. } => String::new(),
+            },
+        };
+        let log = policy
+            .as_ref()
+            .map_or(DEFAULT_AUDIT_LOG, |p| p.audit_log.as_str());
+        if let Err(problem) = audit(log, &record) {
+            if matches!(response, Response::Ok { .. }) {
+                response = Response::error(
+                    ErrorCode::CommandFailed,
+                    format!("cannot write the audit log: {problem}"),
+                );
+            }
+        }
+    }
 
     let mut stdout = std::io::stdout().lock();
     let written = serde_json::to_writer(&mut stdout, &response)
