@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The form of an action in the terminal: the same fields, ticket number
+//! and typed confirmation as the dialogs of the GTK application.
+
+use gettextrs::gettext;
+use ratatui::style::{Color, Style, Stylize};
+use ratatui::text::{Line, Span};
+use zfs_core::access::Capabilities;
+use zfs_core::helper::{validate_ticket, Envelope};
+use zfs_core::ops::OperationClass;
+use zfs_toolbox_common::actions::{confirm_key, Action, FieldKind, Values};
+use zfs_toolbox_common::i18n::gettext_f;
+use zfs_toolbox_common::labels;
+
+/// One line of the form.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Row {
+    Field(usize),
+    /// Second entry of a confirmed passphrase.
+    Again(usize),
+    Ticket,
+    Confirm,
+    Submit,
+}
+
+pub struct Form {
+    pub action: Action,
+    values: Values,
+    ticket: String,
+    confirm: String,
+    ticket_required: bool,
+    focus: usize,
+    pub error: Option<String>,
+}
+
+/// What a key press did.
+pub enum Outcome {
+    Continue,
+    Cancel,
+    Submit(Box<Envelope>),
+}
+
+impl Form {
+    pub fn new(action: Action, caps: &Capabilities) -> Self {
+        let mut values = action.defaults();
+        for field in &action.fields {
+            if let FieldKind::Secret { confirm: true } = field.kind {
+                values.insert(confirm_key(field.key), String::new());
+            }
+        }
+        Self {
+            ticket_required: action.ticket_required(caps),
+            action,
+            values,
+            ticket: String::new(),
+            confirm: String::new(),
+            focus: 0,
+            error: None,
+        }
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        let mut rows = Vec::new();
+        for (i, field) in self.action.fields.iter().enumerate() {
+            if !field.applies(&self.values) {
+                continue;
+            }
+            rows.push(Row::Field(i));
+            if let FieldKind::Secret { confirm: true } = field.kind {
+                rows.push(Row::Again(i));
+            }
+        }
+        if self.action.class != OperationClass::Read {
+            rows.push(Row::Ticket);
+        }
+        if self.action.confirm_name.is_some() {
+            rows.push(Row::Confirm);
+        }
+        rows.push(Row::Submit);
+        rows
+    }
+
+    fn text_of(&mut self, row: Row) -> Option<&mut String> {
+        match row {
+            Row::Field(i) => {
+                let field = &self.action.fields[i];
+                match field.kind {
+                    FieldKind::Text | FieldKind::Secret { .. } => self.values.get_mut(field.key),
+                    _ => None,
+                }
+            }
+            Row::Again(i) => self.values.get_mut(confirm_key(self.action.fields[i].key)),
+            Row::Ticket => Some(&mut self.ticket),
+            Row::Confirm => Some(&mut self.confirm),
+            Row::Submit => None,
+        }
+    }
+
+    fn current(&self) -> Row {
+        let rows = self.rows();
+        rows[self.focus.min(rows.len() - 1)]
+    }
+
+    /// Handles a key; `ch` is the typed character, if any.
+    pub fn key(&mut self, code: ratatui::crossterm::event::KeyCode) -> Outcome {
+        use ratatui::crossterm::event::KeyCode;
+        let count = self.rows().len();
+        let row = self.current();
+        match code {
+            KeyCode::Esc => return Outcome::Cancel,
+            KeyCode::Down | KeyCode::Tab => self.focus = (self.focus + 1) % count,
+            KeyCode::Up | KeyCode::BackTab => self.focus = (self.focus + count - 1) % count,
+            KeyCode::Enter => return self.submit(),
+            KeyCode::Backspace => {
+                if let Some(text) = self.text_of(row) {
+                    text.pop();
+                }
+            }
+            KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if matches!(row, Row::Field(i) if !matches!(self.action.fields[i].kind, FieldKind::Text | FieldKind::Secret { .. })) =>
+            {
+                let Row::Field(i) = row else {
+                    return Outcome::Continue;
+                };
+                let field = self.action.fields[i].clone();
+                let value = self.values.entry(field.key).or_default();
+                match &field.kind {
+                    FieldKind::Toggle => {
+                        *value = (value != "true").to_string();
+                    }
+                    FieldKind::Choice(options) => {
+                        let index = options.iter().position(|(v, _)| v == value).unwrap_or(0);
+                        let next = if code == KeyCode::Left {
+                            (index + options.len() - 1) % options.len()
+                        } else {
+                            (index + 1) % options.len()
+                        };
+                        *value = options[next].0.clone();
+                    }
+                    _ => {}
+                }
+                // Fields may have appeared or disappeared.
+                let rows = self.rows();
+                self.focus = rows.iter().position(|r| *r == row).unwrap_or(0);
+            }
+            KeyCode::Char(c) => {
+                if let Some(text) = self.text_of(row) {
+                    text.push(c);
+                }
+            }
+            _ => {}
+        }
+        Outcome::Continue
+    }
+
+    fn submit(&mut self) -> Outcome {
+        if let Some(name) = &self.action.confirm_name {
+            if &self.confirm != name {
+                self.error = Some(gettext_f("Type “{}” exactly to confirm.", &[name]));
+                return Outcome::Continue;
+            }
+        }
+        let ticket = self.ticket.trim().to_owned();
+        if ticket.is_empty() && self.ticket_required {
+            self.error = Some(gettext("A ticket number is required."));
+            return Outcome::Continue;
+        }
+        if !ticket.is_empty() && !validate_ticket(&ticket) {
+            self.error = Some(gettext(
+                "The ticket number may only contain letters, digits and - _ . : / #.",
+            ));
+            return Outcome::Continue;
+        }
+        let mut values = self.values.clone();
+        // Hidden fields keep their default.
+        for field in &self.action.fields {
+            if !field.applies(&self.values) {
+                values.insert(field.key, field.default.clone());
+            }
+        }
+        match self.action.request(&values) {
+            Ok(request) => {
+                let mut envelope = Envelope::new(request);
+                if !ticket.is_empty() {
+                    envelope = envelope.with_ticket(ticket);
+                }
+                Outcome::Submit(Box::new(envelope))
+            }
+            Err(message) => {
+                self.error = Some(message);
+                Outcome::Continue
+            }
+        }
+    }
+
+    pub fn lines(&self) -> Vec<Line<'static>> {
+        let mut lines = vec![Line::from(self.action.description.clone())];
+        if self.action.class == OperationClass::Sensitive {
+            lines.push(
+                Line::from(labels::operation_class(self.action.class))
+                    .fg(Color::Red)
+                    .bold(),
+            );
+        }
+        lines.push(Line::from(""));
+        let focused = self.current();
+        for row in self.rows() {
+            let (label, value, help) = match row {
+                Row::Field(i) => {
+                    let field = &self.action.fields[i];
+                    let value = self.values.get(field.key).cloned().unwrap_or_default();
+                    let shown = match &field.kind {
+                        FieldKind::Text => value,
+                        FieldKind::Secret { .. } => "•".repeat(value.chars().count()),
+                        FieldKind::Toggle => if value == "true" { "[x]" } else { "[ ]" }.to_owned(),
+                        FieldKind::Choice(options) => {
+                            let label = options
+                                .iter()
+                                .find(|(v, _)| *v == value)
+                                .map(|(_, l)| l.clone())
+                                .unwrap_or(value);
+                            format!("‹ {label} ›")
+                        }
+                    };
+                    (field.label.clone(), shown, field.help.clone())
+                }
+                Row::Again(i) => {
+                    let key = confirm_key(self.action.fields[i].key);
+                    let value = self.values.get(key).cloned().unwrap_or_default();
+                    (
+                        gettext("Confirm the passphrase"),
+                        "•".repeat(value.chars().count()),
+                        None,
+                    )
+                }
+                Row::Ticket => (
+                    if self.ticket_required {
+                        gettext("Ticket number")
+                    } else {
+                        gettext("Ticket number (optional)")
+                    },
+                    self.ticket.clone(),
+                    None,
+                ),
+                Row::Confirm => (
+                    gettext_f(
+                        "Type “{}” to confirm",
+                        &[self.action.confirm_name.as_deref().unwrap_or_default()],
+                    ),
+                    self.confirm.clone(),
+                    None,
+                ),
+                Row::Submit => {
+                    let style = if self.action.class == OperationClass::Sensitive {
+                        Style::new().fg(Color::Red).bold()
+                    } else {
+                        Style::new().bold()
+                    };
+                    let mut span = Span::styled(
+                        format!("[ {} ]", self.action.label.trim_end_matches('…')),
+                        style,
+                    );
+                    if row == focused {
+                        span = span.reversed();
+                    }
+                    lines.push(Line::from(""));
+                    lines.push(Line::from(span));
+                    continue;
+                }
+            };
+            let mut value = Span::raw(format!(" {value}"));
+            if row == focused {
+                value = value.reversed();
+            }
+            lines.push(Line::from(vec![
+                Span::raw(format!("{} ", gettext_f("{}:", &[&label]))).bold(),
+                value,
+            ]));
+            if row == focused {
+                if let Some(help) = help {
+                    lines.push(Line::from(format!("  {help}")).dim());
+                }
+            }
+        }
+        if let Some(error) = &self.error {
+            lines.push(Line::from(""));
+            lines.push(Line::from(error.clone()).fg(Color::Red));
+        }
+        lines.push(Line::from(""));
+        lines.push(
+            Line::from(gettext(
+                "↑/↓ field · Space or ←/→ change a choice · Enter run · Esc cancel",
+            ))
+            .dim(),
+        );
+        lines
+    }
+}

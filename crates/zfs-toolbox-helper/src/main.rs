@@ -8,7 +8,8 @@
 //! response on standard output and exits.
 //!
 //! Security rules:
-//! - only the operations of `zfs_core::helper::Request` exist;
+//! - only the operations of `zfs_core::ops::Request` exist, and their
+//!   command lines are built from validated fields;
 //! - every name is validated before use;
 //! - `zfs`/`zpool` are looked up in fixed system directories and run without
 //!   a shell, with a cleared environment;
@@ -19,44 +20,19 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-use serde::Deserialize;
 use zfs_core::helper::{
-    rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, Request, Response, TicketPolicy,
-    MAX_REQUEST_BYTES, PROTOCOL_VERSION,
+    rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Request, Response,
+    DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
 };
-
-const POLICY_FILE: &str = "/etc/zfs-toolbox/helper.toml";
-const DEFAULT_AUDIT_LOG: &str = "/var/log/zfs-toolbox/audit.log";
-
-/// Site policy, read from `/etc/zfs-toolbox/helper.toml`:
-///
-/// ```toml
-/// # none | sensitive | changes
-/// require_ticket = "sensitive"
-/// audit_log = "/var/log/zfs-toolbox/audit.log"
-/// ```
-#[derive(Debug, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct Policy {
-    require_ticket: TicketPolicy,
-    audit_log: String,
-}
-
-impl Default for Policy {
-    fn default() -> Self {
-        Self {
-            require_ticket: TicketPolicy::default(),
-            audit_log: DEFAULT_AUDIT_LOG.to_owned(),
-        }
-    }
-}
+use zfs_core::ops::{Step, TUNABLES_DIR};
+use zfs_core::runner::{LocalRunner, Runner};
 
 /// Reads the policy. A broken policy file is an error, never a silent
 /// fall-back to defaults that could be weaker than what the site wants.
-fn load_policy() -> Result<Policy, String> {
+fn load_policy() -> Result<HelperPolicy, String> {
     match std::fs::read_to_string(POLICY_FILE) {
-        Ok(text) => toml::from_str(&text).map_err(|e| format!("{POLICY_FILE}: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Policy::default()),
+        Ok(text) => HelperPolicy::parse(&text).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HelperPolicy::default()),
         Err(e) => Err(format!("{POLICY_FILE}: {e}")),
     }
 }
@@ -169,7 +145,7 @@ fn read_envelope() -> Result<Envelope, Response> {
 }
 
 /// Checks the request against the policy, then performs it.
-fn handle(envelope: &Envelope, policy: &Policy) -> Response {
+fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
     let request = &envelope.request;
     if let Some(ticket) = &envelope.ticket {
         if !validate_ticket(ticket) {
@@ -185,12 +161,51 @@ fn handle(envelope: &Envelope, policy: &Policy) -> Response {
     if let Err(error) = request.validate() {
         return Response::error(ErrorCode::from(&error), error.to_string());
     }
-    match request {
-        Request::Ping {} => Response::Ok {
+    if let Request::Ping {} = request {
+        return Response::Ok {
             // SAFETY: geteuid has no preconditions and cannot fail.
             output: format!("uid={}", unsafe { libc::geteuid() }),
-        },
+        };
     }
+    let runner = LocalRunner;
+    let mut output = String::new();
+    for step in request.plan() {
+        let result = match step {
+            Step::Run { command, input } => runner
+                .run_with_input(&command, input.as_deref().map(str::as_bytes))
+                .map_err(|e| Response::error(ErrorCode::from(&e), e.to_string())),
+            Step::WriteTunable { name, value } => write_tunable(&name, &value),
+        };
+        match result {
+            Ok(text) => output.push_str(&text),
+            // `zpool import` without importable pool exits with an error.
+            Err(Response::Error { detail, .. })
+                if matches!(request, Request::ImportList {})
+                    && detail.contains("no pools available") =>
+            {
+                return Response::Ok {
+                    output: String::new(),
+                }
+            }
+            Err(response) => return response,
+        }
+    }
+    Response::Ok { output }
+}
+
+/// Changes a module parameter. The name was validated (letters, digits
+/// and `_` only) and must be an existing parameter.
+fn write_tunable(name: &str, value: &str) -> Result<String, Response> {
+    let path = std::path::Path::new(TUNABLES_DIR).join(name);
+    if !path.is_file() {
+        return Err(Response::error(
+            ErrorCode::InvalidName,
+            format!("unknown module parameter `{name}`"),
+        ));
+    }
+    std::fs::write(&path, value)
+        .map(|()| String::new())
+        .map_err(|e| Response::error(ErrorCode::CommandFailed, format!("{}: {e}", path.display())))
 }
 
 fn main() -> ExitCode {

@@ -8,9 +8,12 @@
 # elevation: how administrator rights are obtained for changes
 #   none            read-only
 #   zfs-allow       rights delegated with `zfs allow`
-#   sudo-helper     sudo restricted to /usr/libexec/zfs-toolbox/zfs-toolbox-helper
+#   sudo-helper     sudo restricted to /usr/libexec/zfs-toolbox/zfs-toolbox-helper,
+#                   e.g. in /etc/sudoers.d/zfs-toolbox:
+#                   %zfsadmins ALL=(root) NOPASSWD: /usr/libexec/zfs-toolbox/zfs-toolbox-helper
 #   forced-command  SSH account whose authorized_keys forces the helper
 #   polkit          pkexec + polkit (desktop session on this computer)
+#   direct          you are root: the helper runs directly
 #   custom          your own command, set in elevation_command
 #
 # Reading never needs elevation. SSH uses your keys, agent and

@@ -19,8 +19,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::ops::{OperationClass, Request, Secret};
+
 /// Bumped whenever [`Request`] or [`Response`] change incompatibly.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Requests larger than this are rejected without being parsed.
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
@@ -53,19 +55,6 @@ impl Envelope {
     }
 }
 
-/// How much an operation can affect a server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum OperationClass {
-    /// Reads information only.
-    Read,
-    /// Changes that can be undone (create, mount, set a property...).
-    Standard,
-    /// Changes that can lose data or access to it (destroy, rollback,
-    /// export, key changes...). May require a ticket number.
-    Sensitive,
-}
-
 /// Which operations need a ticket number (helper policy).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -89,6 +78,48 @@ impl TicketPolicy {
     }
 }
 
+/// Site policy of the helper, read from `/etc/zfs-toolbox/helper.toml`.
+/// The file is readable by everyone, so that the application knows in
+/// advance when to ask for a ticket number.
+///
+/// ```toml
+/// # none | sensitive | changes
+/// require_ticket = "sensitive"
+/// audit_log = "/var/log/zfs-toolbox/audit.log"
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HelperPolicy {
+    pub require_ticket: TicketPolicy,
+    pub audit_log: String,
+}
+
+/// Where the helper's policy is.
+pub const POLICY_FILE: &str = "/etc/zfs-toolbox/helper.toml";
+
+/// Default audit log of the helper.
+pub const DEFAULT_AUDIT_LOG: &str = "/var/log/zfs-toolbox/audit.log";
+
+/// Installed path of the helper, on every managed server.
+pub const HELPER_PATH: &str = "/usr/libexec/zfs-toolbox/zfs-toolbox-helper";
+
+impl Default for HelperPolicy {
+    fn default() -> Self {
+        Self {
+            require_ticket: TicketPolicy::default(),
+            audit_log: DEFAULT_AUDIT_LOG.to_owned(),
+        }
+    }
+}
+
+impl HelperPolicy {
+    pub fn parse(text: &str) -> crate::Result<Self> {
+        toml::from_str(text).map_err(|e| crate::Error::InvalidConfig {
+            reason: format!("{POLICY_FILE}: {e}"),
+        })
+    }
+}
+
 /// Checks the format of a ticket number: 1 to 64 letters, digits and
 /// `-_.:/#`.
 pub fn validate_ticket(ticket: &str) -> bool {
@@ -96,43 +127,6 @@ pub fn validate_ticket(ticket: &str) -> bool {
         && ticket
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_.:/#".contains(c))
-}
-
-/// An operation the helper may perform as root.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
-pub enum Request {
-    /// Checks that the helper runs and has administrator rights.
-    Ping {},
-}
-
-impl Request {
-    /// Name of the operation, as written in the audit log.
-    pub fn operation(&self) -> &'static str {
-        match self {
-            Request::Ping {} => "ping",
-        }
-    }
-
-    pub fn class(&self) -> OperationClass {
-        match self {
-            Request::Ping {} => OperationClass::Read,
-        }
-    }
-
-    /// Pools, datasets or snapshots the request acts on.
-    pub fn targets(&self) -> Vec<String> {
-        match self {
-            Request::Ping {} => Vec::new(),
-        }
-    }
-
-    /// Validates every name carried by the request.
-    pub fn validate(&self) -> crate::Result<()> {
-        match self {
-            Request::Ping {} => Ok(()),
-        }
-    }
 }
 
 /// One line of the audit log (JSON Lines), written for every request the
@@ -241,12 +235,12 @@ mod tests {
     #[test]
     fn wire_format_is_stable() {
         let json = serde_json::to_string(&Envelope::new(Request::Ping {})).unwrap();
-        assert_eq!(json, r#"{"version":2,"request":{"op":"ping"}}"#);
+        assert_eq!(json, r#"{"version":3,"request":{"op":"ping"}}"#);
         let json =
             serde_json::to_string(&Envelope::new(Request::Ping {}).with_ticket("CHG-1")).unwrap();
         assert_eq!(
             json,
-            r#"{"version":2,"request":{"op":"ping"},"ticket":"CHG-1"}"#
+            r#"{"version":3,"request":{"op":"ping"},"ticket":"CHG-1"}"#
         );
 
         let ok: Response = serde_json::from_str(r#"{"status":"ok","output":"uid=0"}"#).unwrap();
@@ -267,10 +261,10 @@ mod tests {
     #[test]
     fn rejects_unknown_operations() {
         assert!(
-            serde_json::from_str::<Envelope>(r#"{"version":2,"request":{"op":"rm"}}"#).is_err()
+            serde_json::from_str::<Envelope>(r#"{"version":3,"request":{"op":"rm"}}"#).is_err()
         );
         assert!(
-            serde_json::from_str::<Envelope>(r#"{"version":2,"request":{"op":"ping","x":1}}"#)
+            serde_json::from_str::<Envelope>(r#"{"version":3,"request":{"op":"ping","x":1}}"#)
                 .is_err()
         );
     }

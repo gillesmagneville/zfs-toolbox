@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Code shared by the GTK application and the terminal interface: the
-//! translation set-up and every translated label. Keeping the labels here
+//! translation set-up, every translated label and the catalog of actions. Keeping the labels here
 //! guarantees that both interfaces show the same information in the same
 //! words.
 
+pub mod actions;
 pub mod i18n;
 pub mod labels;
 

@@ -9,18 +9,21 @@
 //! parsers, name validation and the protocol spoken with the privileged
 //! helper. Running the commands is delegated to a [`runner::Runner`].
 
+pub mod access;
 pub mod command;
 pub mod dataset;
 pub mod error;
 pub mod helper;
 pub mod inventory;
 pub mod names;
+pub mod ops;
 pub mod pool;
 pub mod properties;
 pub mod runner;
 pub mod server;
 pub mod snapshot;
 pub mod status;
+pub mod tunables;
 pub mod units;
 pub mod version;
 

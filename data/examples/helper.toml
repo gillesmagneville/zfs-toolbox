@@ -1,5 +1,6 @@
 # Policy of the ZFS Toolbox privileged helper.
-# Copy to /etc/zfs-toolbox/helper.toml (owned by root, mode 0644).
+# Copy to /etc/zfs-toolbox/helper.toml (owned by root, mode 0644: the
+# application reads it to know when to ask for a ticket number).
 #
 # require_ticket: which operations need a change ticket number
 #   none        tickets are optional (recorded when given)

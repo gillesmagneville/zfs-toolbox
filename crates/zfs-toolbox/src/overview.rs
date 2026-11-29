@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The "Overview" page: server, OpenZFS version, pools at a glance and a
-//! check of the administrator access.
+//! summary of how changes are made on the server.
 
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
+use zfs_core::access::{Capabilities, Route};
+use zfs_core::helper::{Envelope, Request};
 use zfs_core::inventory::Inventory;
-use zfs_core::server::Elevation;
 use zfs_core::version::ZfsVersion;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 
-use crate::helper_client;
+use crate::actions::ActionContext;
 use crate::pages::Context;
 use crate::widgets::{escape, info_row, spinner, status_label, status_page};
 
 pub struct Overview {
     bin: adw::Bin,
-    toasts: adw::ToastOverlay,
 }
 
 impl Overview {
-    pub fn new(toasts: &adw::ToastOverlay) -> Self {
+    pub fn new() -> Self {
         Self {
             bin: adw::Bin::new(),
-            toasts: toasts.clone(),
         }
     }
 
@@ -128,13 +127,27 @@ impl Overview {
         }
         page.add(&pools_group);
 
-        // Administrator access (polkit on this computer).
+        // Administrator access, as found on the server.
+        let caps = &context.actions.caps;
         let admin_group = adw::PreferencesGroup::builder()
-            .title(escape(&gettext("Administrator access")))
-            .description(escape(&gettext(
-                "Operations that change your pools ask for an administrator password.",
-            )))
+            .title(escape(&gettext("Changes")))
+            .description(escape(&labels::changes_summary(caps)))
             .build();
+        admin_group.add(&info_row(
+            &gettext("Ticket number"),
+            &labels::ticket_policy(caps.policy.require_ticket),
+        ));
+        if let Some(delegation) = &caps.delegation {
+            let delegated = delegation
+                .permissions
+                .values()
+                .filter(|p| !p.is_empty())
+                .count();
+            admin_group.add(&info_row(
+                &gettext("Datasets with delegated permissions"),
+                &delegated.to_string(),
+            ));
+        }
         let test = gtk::Button::builder()
             .label(gettext("Test"))
             .valign(gtk::Align::Center)
@@ -143,14 +156,14 @@ impl Overview {
             .title(escape(&gettext("Check administrator access")))
             .build();
         row.add_suffix(&test);
-        if server.is_local() && server.elevation == Elevation::Polkit {
+        if matches!(caps.route, Route::Helper(_)) && caps.can_change() {
             row.set_activatable_widget(Some(&test));
-            let toasts = self.toasts.clone();
-            test.connect_clicked(move |button| test_admin_access(&toasts, button));
+            let context = context.actions.clone();
+            test.connect_clicked(move |button| test_admin_access(&context, button));
         } else {
             test.set_sensitive(false);
             row.set_subtitle(&escape(&gettext(
-                "Only available on this computer, with polkit elevation.",
+                "Available when changes go through the administration helper.",
             )));
         }
         admin_group.add(&row);
@@ -160,19 +173,23 @@ impl Overview {
     }
 }
 
-fn test_admin_access(toasts: &adw::ToastOverlay, button: &gtk::Button) {
+fn test_admin_access(context: &ActionContext, button: &gtk::Button) {
     button.set_sensitive(false);
     let button = button.clone();
-    let toasts = toasts.clone();
+    let context = context.clone();
     glib::spawn_future_local(async move {
-        let result =
-            gio::spawn_blocking(|| helper_client::call(zfs_core::helper::Request::Ping {})).await;
+        let server = context.server.clone();
+        let caps = Capabilities::clone(&context.caps);
+        let result = gio::spawn_blocking(move || {
+            zfs_core::access::execute(&server, &caps, &Envelope::new(Request::Ping {}))
+        })
+        .await;
         let message = match result {
             Ok(Ok(_)) => gettext("Administrator access works."),
-            Ok(Err(error)) => error.message(),
+            Ok(Err(error)) => labels::action_error(&error),
             Err(_) => gettext("The administration helper crashed."),
         };
-        toasts.add_toast(adw::Toast::new(&message));
+        context.ui.toasts.add_toast(adw::Toast::new(&message));
         button.set_sensitive(true);
     });
 }

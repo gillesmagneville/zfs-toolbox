@@ -5,7 +5,10 @@
 //! keep each translatable string on one line, as a plain literal.
 
 use gettextrs::{gettext, pgettext};
+use zfs_core::access::{ActionError, Capabilities, Readiness, Unavailable};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
+use zfs_core::helper::{ErrorCode, TicketPolicy};
+use zfs_core::ops::OperationClass;
 use zfs_core::pool::Health;
 use zfs_core::properties::Source;
 use zfs_core::server::{Elevation, Server, Transport};
@@ -196,6 +199,7 @@ pub fn elevation(elevation: Elevation) -> String {
         Elevation::SudoHelper => gettext("sudo, restricted to the helper"),
         Elevation::ForcedCommand => gettext("SSH account with forced command"),
         Elevation::Polkit => gettext("polkit"),
+        Elevation::Direct => gettext("Administrator account (root)"),
         Elevation::Custom => gettext("Site command"),
     }
 }
@@ -216,12 +220,91 @@ pub fn server_name(server: &Server) -> String {
     }
 }
 
-/// Why changes are not offered yet. Shown wherever an action will appear.
-pub fn read_only_reason(server: &Server) -> String {
-    if server.elevation == Elevation::None {
-        gettext("This server is configured as read-only (no elevation).")
-    } else {
-        gettext("Changes will be available in a future version. This version only reads, without administrator rights.")
+/// Why an action cannot be made on a server.
+pub fn unavailable(reason: &Unavailable) -> String {
+    match reason {
+        Unavailable::ReadOnly => gettext("This server is configured as read-only (no elevation)."),
+        Unavailable::PolkitNeedsLocal => gettext("polkit only works on this computer. Choose another elevation for this server."),
+        Unavailable::ForcedCommandNeedsSsh => gettext("A forced-command account is reached over SSH. Choose another elevation for this computer."),
+        Unavailable::Missing(program) => gettext_f("{} is not installed on the server.", &[program]),
+        Unavailable::SudoRefused(detail) => gettext_f("sudo does not allow the helper without a password: {}", &[detail]),
+        Unavailable::NotRoot => gettext("The account is not root, as the “direct” elevation requires."),
+        Unavailable::HelperFailed(detail) => gettext_f("The administration helper does not answer: {}", &[detail]),
+        Unavailable::ProbeFailed(detail) => gettext_f("The administrator access could not be checked: {}", &[detail]),
+        Unavailable::NotDelegable => gettext("Not possible with zfs allow delegation: this operation needs administrator rights (pools, mounting, keys with mounting, module parameters)."),
+        Unavailable::MissingPermission { permission, dataset } => gettext_f("The “{}” permission on {} is not delegated to you (zfs allow).", &[permission, dataset]),
+    }
+}
+
+/// How changes are made on a server, or why they are not possible.
+pub fn changes_summary(caps: &Capabilities) -> String {
+    match &caps.readiness {
+        Readiness::Unavailable(reason) => unavailable(reason),
+        Readiness::Unverified => gettext(
+            "Changes go through the site's elevation command; it is checked at the first change.",
+        ),
+        Readiness::Ready => match caps.elevation {
+            Elevation::Polkit => gettext("Changes ask for an administrator password (polkit)."),
+            Elevation::ZfsAllow => {
+                gettext("Changes run with your own rights, within what zfs allow delegates to you.")
+            }
+            Elevation::SudoHelper => gettext("Changes go through sudo, restricted to the helper."),
+            Elevation::ForcedCommand => {
+                gettext("Changes go through the SSH account dedicated to the helper.")
+            }
+            Elevation::Direct => gettext("Changes run with the administrator account."),
+            Elevation::Custom => gettext("Changes go through the site's elevation command."),
+            Elevation::None => gettext("This server is configured as read-only (no elevation)."),
+        },
+    }
+}
+
+/// Which operations need a ticket number on this server.
+pub fn ticket_policy(policy: TicketPolicy) -> String {
+    match policy {
+        TicketPolicy::None => gettext("Optional"),
+        TicketPolicy::Sensitive => gettext("Required for sensitive operations"),
+        TicketPolicy::Changes => gettext("Required for every change"),
+    }
+}
+
+pub fn operation_class(class: OperationClass) -> String {
+    match class {
+        OperationClass::Read => gettext("Reading"),
+        OperationClass::Standard => gettext("Change"),
+        OperationClass::Sensitive => gettext("Sensitive change"),
+    }
+}
+
+/// Why a change failed.
+pub fn action_error(error: &ActionError) -> String {
+    let with = |reason: String, detail: &str| {
+        if detail.is_empty() {
+            reason
+        } else {
+            format!("{reason}\n{detail}")
+        }
+    };
+    match error {
+        ActionError::Unavailable(reason) => unavailable(reason),
+        ActionError::Cancelled => gettext("Authentication was cancelled."),
+        ActionError::NotAuthorized(detail) => {
+            with(gettext("Administrator authentication failed."), detail)
+        }
+        ActionError::Helper { code, detail } => {
+            let reason = match code {
+                ErrorCode::InvalidRequest => gettext("The request was rejected."),
+                ErrorCode::InvalidName => gettext("The name is not valid."),
+                ErrorCode::NotAuthorized => gettext("Administrator rights are required."),
+                ErrorCode::ToolNotFound => gettext("OpenZFS is not installed."),
+                ErrorCode::CommandFailed => gettext("The ZFS command failed."),
+                ErrorCode::TicketRequired => {
+                    gettext("This operation requires a valid ticket number.")
+                }
+            };
+            with(reason, detail)
+        }
+        ActionError::Failed(detail) => with(gettext("The operation failed."), detail),
     }
 }
 
