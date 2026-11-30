@@ -10,6 +10,7 @@
 //! helper. Running the commands is delegated to a [`runner::Runner`].
 
 pub mod access;
+pub mod alerts;
 pub mod automation;
 pub mod command;
 pub mod dataset;

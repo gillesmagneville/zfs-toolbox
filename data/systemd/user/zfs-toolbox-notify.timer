@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=Check the servers followed by ZFS Toolbox every 5 minutes
+
+[Timer]
+OnStartupSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target

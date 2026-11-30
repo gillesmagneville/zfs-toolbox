@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::alerts::{Active, Alerts};
 use crate::{names, Error, Result};
 
 /// The automation configuration (owned by root, mode 0644).
@@ -50,6 +51,8 @@ pub struct Automation {
     #[serde(rename = "replication", skip_serializing_if = "Vec::is_empty")]
     pub replications: Vec<Replication>,
     pub notify: Notify,
+    /// Health checks of the pools, notified like the jobs.
+    pub alerts: Alerts,
 }
 
 /// Scheduled snapshots of one dataset.
@@ -247,7 +250,8 @@ impl Automation {
                 }
             }
         }
-        self.notify.validate()
+        self.notify.validate()?;
+        self.alerts.validate()
     }
 
     pub fn policy(&self, dataset: &str) -> Option<&SnapshotPolicy> {
@@ -292,6 +296,7 @@ impl Automation {
                 }
             }
             Edit::SetNotify(notify) => self.notify = notify.clone(),
+            Edit::SetAlerts(alerts) => self.alerts = *alerts,
         }
         self.validate()
     }
@@ -434,6 +439,7 @@ pub enum Edit {
     SetReplication(Replication),
     RemoveReplication(String),
     SetNotify(Notify),
+    SetAlerts(Alerts),
 }
 
 impl Edit {
@@ -444,6 +450,7 @@ impl Edit {
             Edit::SetReplication(r) => r.validate(),
             Edit::RemoveReplication(n) => validate_job_name(n),
             Edit::SetNotify(n) => n.validate(),
+            Edit::SetAlerts(a) => a.validate(),
         }
     }
 }
@@ -669,6 +676,12 @@ pub struct AgentState {
     pub last_run: Option<i64>,
     /// Keys: `snapshot:<dataset>` and `replication:<name>`.
     pub jobs: BTreeMap<String, JobState>,
+    /// Problems found by the health checks, by key (`pool:tank:health`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub alerts: BTreeMap<String, Active>,
+    /// When the agent first saw each pool.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub pools_seen: BTreeMap<String, i64>,
 }
 
 pub fn job_key(kind: JobKind, id: &str) -> String {

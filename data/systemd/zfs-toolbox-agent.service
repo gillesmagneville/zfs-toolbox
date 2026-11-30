@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 [Unit]
-Description=ZFS Toolbox automation (scheduled snapshots, retention, replication)
+Description=ZFS Toolbox automation (snapshots, retention, replication, health alerts)
 Documentation=https://github.com/gillesmagneville/zfs-toolbox
 After=zfs.target zfs-mount.service network-online.target
 Wants=network-online.target
-ConditionPathExists=/etc/zfs-toolbox/automation.toml
 
 [Service]
 Type=oneshot

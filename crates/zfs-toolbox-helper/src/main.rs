@@ -20,7 +20,9 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-use zfs_core::automation::{Automation, Edit, AGENT_SERVICE, AUTOMATION_FILE, WEBHOOK_FILE};
+use zfs_core::automation::{
+    Automation, Edit, AGENT_PATH, AGENT_SERVICE, AUTOMATION_FILE, WEBHOOK_FILE,
+};
 use zfs_core::helper::{
     rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Request, Response,
     DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
@@ -180,6 +182,7 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::EditAutomation(edit) => edit_automation(&edit),
             Step::WriteWebhook(url) => write_webhook(url.as_deref()),
             Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
+            Step::TestNotify => test_notify(),
             Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
         };
         match result {
@@ -237,6 +240,24 @@ fn write_atomically(path: &str, content: &[u8], mode: u32) -> Result<(), Respons
         .and_then(|()| file.sync_all())
         .and_then(|()| std::fs::rename(&temporary, path))
         .map_err(|e| failed(format!("{}: {e}", path.display())))
+}
+
+/// Sends a test message with the agent, and returns what it says.
+fn test_notify() -> Result<String, Response> {
+    let out = std::process::Command::new(AGENT_PATH)
+        .arg("--test-notify")
+        .output()
+        .map_err(|e| failed(format!("{AGENT_PATH}: {e}")))?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        Ok(text)
+    } else {
+        Err(failed(format!(
+            "{}{}",
+            text,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
 }
 
 /// Applies one change to the automation file. A file that does not parse

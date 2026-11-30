@@ -2380,6 +2380,9 @@ version = "0.1.0"
 dependencies = [
  "gettext-rs",
  "libc",
+ "serde",
+ "serde_json",
+ "toml",
  "zfs-core",
 ]
 

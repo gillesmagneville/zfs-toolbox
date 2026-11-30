@@ -208,7 +208,7 @@ pub fn items(
         Tab::Datasets => datasets_items(inventory),
         Tab::Snapshots => snapshots_items(inventory),
         Tab::Health => health_items(inventory),
-        Tab::Automation => automation_items(inventory),
+        Tab::Automation => automation_items(server, inventory),
         Tab::Configuration => configuration_items(),
         Tab::Servers => unreachable!(),
     };
@@ -782,7 +782,7 @@ fn servers_items(current: &Server, servers: &[Server], problems: &[String]) -> V
     items
 }
 
-fn automation_items(inventory: &Inventory) -> Vec<Item> {
+fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
     let overview = match &inventory.automation {
         Ok(overview) => overview,
         Err(detail) => return section_error(detail),
@@ -854,6 +854,49 @@ fn automation_items(inventory: &Inventory) -> Vec<Item> {
                 .with_subject(Subject::Replication(Box::new(job.clone()))),
         );
     }
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Health alerts")));
+    let checks_help =
+        gettext("Checked by the agent at every run, even without any job, and sent as below.");
+    items.push(
+        Item::row(gettext("Checks"), labels::alerts(&config.alerts), None)
+            .with_details(vec![
+                (gettext("Checks"), labels::alerts(&config.alerts)),
+                (gettext("Health alerts"), checks_help),
+            ])
+            .with_subject(Subject::Alerts(config.alerts)),
+    );
+    let problems = labels::active_alerts(&overview.state);
+    if problems.is_empty() {
+        items.push(Item::row(
+            gettext("Last run"),
+            gettext("No problem found at the last run."),
+            Some(true),
+        ));
+    }
+    for problem in problems {
+        items.push(Item::row(gettext("Problem"), problem, Some(false)));
+    }
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Desktop notifications")));
+    let followed = zfs_toolbox_common::desktop::DesktopConfig::load().follows(&server.name);
+    let active = zfs_toolbox_common::desktop::timer_active();
+    let status = labels::desktop_status(followed, active);
+    items.push(
+        Item::row(gettext("This desktop"), status.clone(), None)
+            .with_details(vec![
+                (gettext("This desktop"), status),
+                (
+                    gettext("Desktop notifications"),
+                    gettext("On this computer, for the user of this session: failed jobs and health alerts of this server, even when ZFS Toolbox is closed."),
+                ),
+            ])
+            .with_subject(Subject::Desktop {
+                server: server.name.clone(),
+                followed,
+                active,
+            }),
+    );
     items.push(Item::blank());
     items.push(Item::heading(gettext("Notifications")));
     let mut notify = Item::row(gettext("Send"), labels::notify_on(config.notify.on), None);

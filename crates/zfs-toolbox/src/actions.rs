@@ -134,6 +134,10 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
 /// Opens an action: at once when there is nothing to ask, otherwise in a
 /// dialog.
 pub fn open(context: &ActionContext, action: Action) {
+    if action.id.is_local() && action.fields.is_empty() {
+        run_local(context, action, Values::new());
+        return;
+    }
     let needs_dialog = !action.fields.is_empty()
         || action.confirm_name.is_some()
         || action.class == OperationClass::Sensitive
@@ -437,6 +441,11 @@ fn dialog(context: &ActionContext, action: Action) {
             ));
             return;
         }
+        if action.id.is_local() {
+            window_ref.close();
+            run_local(&context, action.clone(), read_values());
+            return;
+        }
         let request = match action.request(&read_values()) {
             Ok(request) => request,
             Err(message) => {
@@ -454,6 +463,29 @@ fn dialog(context: &ActionContext, action: Action) {
     window.present();
 }
 
+/// Runs an action that stays on this computer, then reloads the pages.
+fn run_local(context: &ActionContext, action: Action, values: Values) {
+    let context = context.clone();
+    glib::spawn_future_local(async move {
+        let label = action.label.trim_end_matches('…').to_owned();
+        let result = gio::spawn_blocking(move || actions::run_local(&action, &values))
+            .await
+            .unwrap_or_else(|_| Err(gettext("The action crashed.")));
+        match result {
+            // A toast holds one short line.
+            Ok(message) if message.chars().count() > 80 => {
+                show_message(&context, &label, &message);
+                (context.ui.reload)();
+            }
+            Ok(message) => {
+                context.ui.toasts.add_toast(adw::Toast::new(&message));
+                (context.ui.reload)();
+            }
+            Err(message) => show_message(&context, &label, &message),
+        }
+    });
+}
+
 /// Runs a request in the background, then reloads the pages.
 pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
     let label = label.trim_end_matches('…').to_owned();
@@ -466,6 +498,7 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
         let server = context.server.clone();
         let caps = Capabilities::clone(&context.caps);
         let is_import_list = matches!(envelope.request, Request::ImportList {});
+        let is_test = matches!(envelope.request, Request::NotifyTest {});
         let result =
             gio::spawn_blocking(move || zfs_core::access::execute(&server, &caps, &envelope))
                 .await
@@ -482,6 +515,7 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
                     &actions::import_list_lines(&output).join("\n"),
                 );
             }
+            Ok(output) if is_test => show_message(&context, &label, output.trim()),
             Ok(_) => {
                 context
                     .ui

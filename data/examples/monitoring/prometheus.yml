@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-only
+global:
+  scrape_interval: 60s
+  evaluation_interval: 60s
+
+rule_files:
+  - /etc/prometheus/prometheus-alerts.yml
+
+scrape_configs:
+  - job_name: zfs
+    static_configs:
+      # This server; add the others (their exporter listening on the
+      # network, e.g. 0.0.0.0:9811).
+      - targets: ["127.0.0.1:9811"]
+      # - targets: ["nas.example.org:9811"]

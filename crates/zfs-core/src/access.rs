@@ -503,6 +503,7 @@ pub fn execute(
                     | Step::EditAutomation(_)
                     | Step::WriteWebhook(_)
                     | Step::StartAgent
+                    | Step::TestNotify
                     | Step::ConfigureExporter(_) => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;

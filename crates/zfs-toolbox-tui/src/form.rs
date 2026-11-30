@@ -38,6 +38,8 @@ pub enum Outcome {
     Continue,
     Cancel,
     Submit(Box<Envelope>),
+    /// An action that stays on this computer, with its values.
+    Local(Values),
 }
 
 impl Form {
@@ -176,6 +178,9 @@ impl Form {
             if !field.applies(&self.values) {
                 values.insert(field.key, field.default.clone());
             }
+        }
+        if self.action.id.is_local() {
+            return Outcome::Local(values);
         }
         match self.action.request(&values) {
             Ok(request) => {

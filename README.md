@@ -83,14 +83,41 @@ and stored in `/etc/zfs-toolbox/automation.toml` (see
   datasets are sent raw by default, so the target never needs the key. A
   hold (`ztb-repl-<name>`) keeps the base snapshot on the source, and the
   target has its own retention.
+- **Health alerts**: at every run, even when no job is configured, the
+  agent checks every pool: not ONLINE, read/write/checksum errors on a disk
+  or data errors, used space above a limit (80% by default), last scrub
+  older than a limit (35 days by default). A problem is notified when it
+  appears and when it is resolved. Turning a check off is a sensitive
+  change.
 - **Notifications**: by e-mail (the server's `sendmail`) and to a webhook
   (JSON; the URL is kept in `/etc/zfs-toolbox/webhook`, mode 0600), when a
-  job fails or works again, or after every run.
+  job fails or works again and when a health problem appears or is
+  resolved, or after every run. *Send a test message* checks the chain.
 
 What the agent did last is in `/var/lib/zfs-toolbox/agent-state.json`,
 shown by both interfaces. Each run is also recorded in the journal and in the
 audit log (`via: agent`). `zfs-toolbox-agent --dry-run` shows what would be
 done.
+
+### Desktop notifications
+
+A desktop notification only makes sense on the computer you sit at, so it
+is set up there, per user, and never on the servers. In the *Desktop
+notifications* group of the *Automation* page (or tab 7 of the terminal
+interface), *Show on this desktop* adds the server shown to
+`~/.config/zfs-toolbox/notify.toml` and enables the user timer
+`zfs-toolbox-notify.timer`. Every 5 minutes, even with the application
+closed, it runs `zfs-toolbox-tui notify`, which reads the agent's state of
+each followed server (this computer directly, remote servers over SSH, with
+the same `servers.toml` entries and keys as the application) and shows a
+notification (`notify-send`, or D-Bus through `gdbus`) when a job fails, a
+health problem appears, a server becomes unreachable, or one of these is
+resolved. The SSH key must be usable without a prompt from the user's
+systemd session (a key in the desktop's SSH agent, or a dedicated key).
+
+Over a plain SSH or console session, where there is no desktop, the
+actions are greyed out with the reason: follow the servers from the
+desktop instead, or rely on e-mail and the webhook.
 
 ## Declarative state
 
@@ -148,7 +175,26 @@ zfs-toolbox-tui --server nas metrics            # print the metrics of any serve
 [`data/examples/prometheus-alerts.yml`](data/examples/prometheus-alerts.yml)
 has alerting rules: pool not online, device or data errors, pool almost
 full, scrub older than 35 days, failing or late snapshot and replication
-jobs.
+jobs. The problems found by the agent's health checks are exported too
+(`zfs_toolbox_alerts_active`, `zfs_toolbox_alert_since_timestamp_seconds`).
+
+### Grafana
+
+[`data/grafana/zfs-toolbox-dashboard.json`](data/grafana/zfs-toolbox-dashboard.json)
+(installed in `/usr/share/zfs-toolbox/grafana/`) is a dashboard for these
+metrics: overview (ZFS readable, pools not online, disk errors, fullest
+pool, health alerts, failed jobs), pool space, state and fragmentation,
+days since the last scrub, disk errors, scrub progress, largest datasets,
+snapshot age and count, ARC size and hit ratio, jobs and active alerts. It
+asks for the Prometheus data source and lets you pick one or several
+servers. Import it in Grafana (*Dashboards → New → Import*), or save it
+from the menu of the *Metrics* group (*Save the Grafana dashboard…*) or
+with `zfs-toolbox-tui grafana -o FILE`.
+
+[`data/examples/monitoring/`](data/examples/monitoring/) is a ready
+Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana
+with the data source and dashboard provisioned), listening on 127.0.0.1;
+see its README.
 
 ## Supported systems
 

@@ -13,3 +13,6 @@ publish = false
 zfs-core.workspace = true
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
 libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+toml = "1"

@@ -9,15 +9,19 @@
 //! 2. runs the replications that are due: incremental `zfs send | zfs
 //!    receive`, locally or over SSH, resumable, with a hold that keeps the
 //!    base snapshot on the source, then retention on the receiving side;
-//! 3. writes what happened to `/var/lib/zfs-toolbox/agent-state.json`,
+//! 3. checks the health of the pools (state, disk errors, space, age of
+//!    the last scrub) against the limits of `[alerts]`;
+//! 4. writes what happened to `/var/lib/zfs-toolbox/agent-state.json`,
 //!    the audit log and the journal, and sends the notifications.
 //!
-//! `zfs-toolbox-agent --dry-run` shows what would be done.
+//! `zfs-toolbox-agent --dry-run` shows what would be done;
+//! `zfs-toolbox-agent --test-notify` sends a test message.
 
 use std::io::Write;
 use std::process::{Command as Process, ExitCode, Stdio};
 
 use gettextrs::gettext;
+use zfs_core::alerts::{self, Transition};
 use zfs_core::automation::{
     self, is_due, is_ours, job_key, parse_points, plan_transfer, snapshot_name, to_destroy,
     AgentState, Automation, Candidate, JobKind, JobState, Keep, NotifyOn, Point, Replication,
@@ -27,6 +31,7 @@ use zfs_core::command::{Command, Tool};
 use zfs_core::helper::{rfc3339, AuditRecord, HelperPolicy, DEFAULT_AUDIT_LOG, POLICY_FILE};
 use zfs_core::runner::{LocalRunner, Runner, SshRunner};
 use zfs_toolbox_common::i18n::{self, gettext_f};
+use zfs_toolbox_common::labels;
 
 fn now() -> i64 {
     // For tests only: runs the agent as if it were that time.
@@ -517,24 +522,31 @@ struct Report {
     changed: bool,
 }
 
-fn notify(config: &Automation, reports: &[Report]) {
+/// Sends the reports by e-mail and to the webhook. `test` sends them
+/// whatever the configuration says, and fails when nothing could be sent.
+fn notify(config: &Automation, reports: &[Report], test: bool) -> Result<Vec<String>, String> {
     let notify = &config.notify;
     let wanted: Vec<&Report> = reports
         .iter()
         .filter(|r| match notify.on {
+            _ if test => true,
             NotifyOn::Never => false,
             NotifyOn::Changes => r.changed,
             NotifyOn::Always => true,
         })
         .collect();
+    let mut sent = Vec::new();
     if wanted.is_empty() {
-        return;
+        return Ok(sent);
     }
+    let mut errors = Vec::new();
     let host = hostname();
     let failures = wanted.iter().filter(|r| !r.ok).count();
-    let subject = if failures > 0 {
+    let subject = if test {
+        gettext_f("[ZFS Toolbox] {}: test message", &[&host])
+    } else if failures > 0 {
         gettext_f(
-            "[ZFS Toolbox] {}: {} job(s) failed",
+            "[ZFS Toolbox] {}: {} problem(s)",
             &[&host, &failures.to_string()],
         )
     } else {
@@ -558,12 +570,13 @@ fn notify(config: &Automation, reports: &[Report]) {
             .into_iter()
             .find(|p| std::path::Path::new(p).is_file());
         match sendmail {
-            None => eprintln!("sendmail was not found: no e-mail sent"),
-            Some(program) => {
-                if let Err(e) = feed(Process::new(program).args(["-t", "-oi"]), &message) {
-                    eprintln!("sendmail: {e}");
-                }
-            }
+            None => errors.push(gettext(
+                "sendmail was not found (install a mail transfer agent such as postfix or msmtp-mta): no e-mail sent.",
+            )),
+            Some(program) => match feed(Process::new(program).args(["-t", "-oi"]), &message) {
+                Ok(()) => sent.push(gettext_f("E-mail sent to {}.", &[email])),
+                Err(e) => errors.push(format!("sendmail: {e}")),
+            },
         }
     }
 
@@ -585,11 +598,104 @@ fn notify(config: &Automation, reports: &[Report]) {
                 quote(url),
                 quote(&payload)
             );
-            if let Err(e) = feed(Process::new("curl").args(["-K", "-"]), &config) {
-                eprintln!("webhook: {e}");
+            match feed(Process::new("curl").args(["-K", "-"]), &config) {
+                Ok(()) => sent.push(gettext("Posted to the webhook.")),
+                Err(e) => errors.push(format!("webhook: {e}")),
             }
         }
     }
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    if test && (sent.is_empty() || !errors.is_empty()) {
+        if errors.is_empty() {
+            errors.push(gettext(
+                "No e-mail address and no webhook are set: nothing was sent.",
+            ));
+        }
+        return Err(errors.join("\n"));
+    }
+    Ok(sent)
+}
+
+/// Runs the health checks, updates `state` and returns the reports of
+/// what changed (and, for the "after every run" setting, of what stays).
+fn check_health(
+    config: &Automation,
+    previous: &AgentState,
+    state: &mut AgentState,
+    now: i64,
+) -> Vec<Report> {
+    let runner = LocalRunner;
+    let pools = match zfs_core::pool::list(&runner) {
+        Ok(pools) => pools,
+        Err(e) => {
+            // ZFS not loaded: keep what was known.
+            eprintln!("zpool list: {e}");
+            state.alerts = previous.alerts.clone();
+            state.pools_seen = previous.pools_seen.clone();
+            return Vec::new();
+        }
+    };
+    let statuses = zfs_core::status::status(&runner).unwrap_or_default();
+    state.pools_seen = pools
+        .iter()
+        .map(|p| {
+            let seen = previous.pools_seen.get(&p.name).copied().unwrap_or(now);
+            (p.name.clone(), seen)
+        })
+        .collect();
+    let evaluation = alerts::evaluate(
+        &config.alerts,
+        &pools,
+        &statuses,
+        now,
+        zfs_core::metrics::utc_offset(&runner),
+        &state.pools_seen,
+    );
+    let (active, changes) = alerts::update(&previous.alerts, &evaluation, now);
+    let mut reports = Vec::new();
+    for change in &changes {
+        let (problem, ok) = match change {
+            Transition::Raised(p) => (p, false),
+            Transition::Cleared(p) => (p, true),
+        };
+        let message = if ok {
+            gettext("Resolved.")
+        } else {
+            gettext("New problem.")
+        };
+        println!(
+            "{} {}: {message}",
+            if ok { "ok" } else { "ALERT" },
+            labels::problem(problem)
+        );
+        reports.push(Report {
+            title: labels::problem(problem),
+            ok,
+            message,
+            changed: true,
+        });
+    }
+    let raised: Vec<String> = changes
+        .iter()
+        .filter_map(|c| match c {
+            Transition::Raised(p) => Some(p.key()),
+            Transition::Cleared(_) => None,
+        })
+        .collect();
+    for a in active.values() {
+        if !raised.contains(&a.problem.key()) {
+            reports.push(Report {
+                title: labels::problem(&a.problem),
+                ok: false,
+                message: gettext_f("Present since {}.", &[&labels::date_time(a.since)]),
+                changed: false,
+            });
+        }
+    }
+    state.alerts = active;
+    reports
 }
 
 fn feed(process: &mut Process, input: &str) -> Result<(), String> {
@@ -616,8 +722,9 @@ fn main() -> ExitCode {
     i18n::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dry_run = args.iter().any(|a| a == "--dry-run" || a == "-n");
+    let test = args.iter().any(|a| a == "--test-notify");
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("Usage: zfs-toolbox-agent [--dry-run]\n\nRuns the automation configured in {AUTOMATION_FILE}.");
+        println!("Usage: zfs-toolbox-agent [--dry-run | --test-notify]\n\nRuns the automation configured in {AUTOMATION_FILE}.");
         return ExitCode::SUCCESS;
     }
 
@@ -635,6 +742,24 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if test {
+        let report = Report {
+            title: gettext("Test message"),
+            ok: true,
+            message: gettext("The notifications of ZFS Toolbox reach you."),
+            changed: true,
+        };
+        return match notify(&config, &[report], true) {
+            Ok(sent) => {
+                println!("{}", sent.join("\n"));
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let audit_log = std::fs::read_to_string(POLICY_FILE)
         .ok()
         .and_then(|t| HelperPolicy::parse(&t).ok())
@@ -651,7 +776,7 @@ fn main() -> ExitCode {
     };
     let mut state = AgentState {
         last_run: Some(agent.now),
-        jobs: Default::default(),
+        ..AgentState::default()
     };
     let mut reports = Vec::new();
 
@@ -728,6 +853,8 @@ fn main() -> ExitCode {
         );
     }
 
+    let job_failures = reports.iter().any(|r| !r.ok);
+    reports.extend(check_health(&config, &previous, &mut state, agent.now));
     if dry_run {
         return ExitCode::SUCCESS;
     }
@@ -735,8 +862,9 @@ fn main() -> ExitCode {
     if let Err(e) = write_public(STATE_FILE, &text) {
         eprintln!("{STATE_FILE}: {e}");
     }
-    notify(&config, &reports);
-    if reports.iter().all(|r| r.ok) {
+    let _ = notify(&config, &reports, false);
+    // A problem of a pool is reported, not a failure of the agent.
+    if !job_failures {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

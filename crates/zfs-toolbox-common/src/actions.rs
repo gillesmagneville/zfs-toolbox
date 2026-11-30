@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use gettextrs::gettext;
 use zfs_core::access::{Capabilities, Unavailable};
+use zfs_core::alerts::Alerts;
 use zfs_core::automation::{Edit, Keep, Notify, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
 use zfs_core::metrics::ExporterStatus;
@@ -67,6 +68,16 @@ pub enum Subject {
     Replication(Box<Replication>),
     /// The Prometheus metrics exporter.
     Exporter(Box<ExporterStatus>),
+    /// The health checks of the agent.
+    Alerts(Alerts),
+    /// Desktop notifications of this computer for a server.
+    Desktop {
+        /// Name of the server in the list.
+        server: String,
+        followed: bool,
+        /// Whether the user timer runs.
+        active: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +135,26 @@ pub enum ActionId {
     AutomationRun,
     ExporterStart,
     ExporterStop,
+    AlertsSet,
+    NotifyTest,
+    GrafanaSave,
+    DesktopFollow,
+    DesktopUnfollow,
+    DesktopTest,
+}
+
+impl ActionId {
+    /// Whether the action runs on this computer, as the user, instead of
+    /// going to the server's helper.
+    pub fn is_local(self) -> bool {
+        matches!(
+            self,
+            ActionId::GrafanaSave
+                | ActionId::DesktopFollow
+                | ActionId::DesktopUnfollow
+                | ActionId::DesktopTest
+        )
+    }
 }
 
 /// How a field is entered.
@@ -713,7 +744,67 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
             listen: Some(required(values, "listen", &gettext("Address and port"))?),
         },
         ExporterStop => Request::ExporterSet { listen: None },
+        AlertsSet => {
+            let capacity = parse_number(
+                values,
+                "capacity",
+                &gettext("Space used from which a pool is reported (%)"),
+            )?;
+            Request::AutomationEdit {
+                edit: Edit::SetAlerts(Alerts {
+                    pool_health: flag(values, "pool_health"),
+                    device_errors: flag(values, "device_errors"),
+                    capacity: u8::try_from(capacity).unwrap_or(u8::MAX),
+                    scrub_days: parse_number(
+                        values,
+                        "scrub_days",
+                        &gettext("Days without a scrub before a pool is reported"),
+                    )?,
+                }),
+            }
+        }
+        NotifyTest => Request::NotifyTest {},
+        GrafanaSave | DesktopFollow | DesktopUnfollow | DesktopTest => {
+            return Err(gettext("This action runs on this computer."))
+        }
     })
+}
+
+/// Where the Grafana dashboard is saved by default.
+fn default_dashboard_path() -> String {
+    let dir = std::env::var("XDG_DOWNLOAD_DIR")
+        .ok()
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_else(|| ".".to_owned());
+    format!("{dir}/zfs-toolbox-dashboard.json")
+}
+
+/// The Grafana dashboard (JSON), wired to the metrics of the exporter.
+pub const GRAFANA_DASHBOARD: &str =
+    include_str!("../../../data/grafana/zfs-toolbox-dashboard.json");
+
+/// Runs an action that stays on this computer ([`ActionId::is_local`]).
+/// Returns a translated message.
+pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
+    match (&action.subject, action.id) {
+        (_, ActionId::GrafanaSave) => {
+            let path = required(values, "path", &gettext("File"))?;
+            let path = match path.strip_prefix("~/") {
+                Some(rest) => format!("{}/{rest}", std::env::var("HOME").unwrap_or_default()),
+                None => path,
+            };
+            std::fs::write(&path, GRAFANA_DASHBOARD).map_err(|e| format!("{path}: {e}"))?;
+            Ok(gettext_f("Dashboard saved to {}. In Grafana: Dashboards, New, Import, then choose this file and the Prometheus data source.", &[&path]))
+        }
+        (Subject::Desktop { server, .. }, ActionId::DesktopFollow) => {
+            crate::desktop::follow(server, true)
+        }
+        (Subject::Desktop { server, .. }, ActionId::DesktopUnfollow) => {
+            crate::desktop::follow(server, false)
+        }
+        (_, ActionId::DesktopTest) => crate::desktop::test(),
+        _ => Err(gettext("This action runs on the server.")),
+    }
 }
 
 fn parse_number(values: &Values, key: &str, label: &str) -> Result<u32, String> {
@@ -916,6 +1007,22 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
     drafts
         .into_iter()
         .map(|d| {
+            if d.id.is_local() {
+                let availability = match d.id {
+                    ActionId::GrafanaSave => Ok(()),
+                    _ => crate::desktop::unavailable_reason().map_or(Ok(()), Err),
+                };
+                return Action {
+                    id: d.id,
+                    subject: subject.clone(),
+                    label: d.label,
+                    description: d.description,
+                    fields: d.fields,
+                    class: OperationClass::Read,
+                    confirm_name: d.confirm_name,
+                    availability,
+                };
+            }
             let samples: Values = d
                 .fields
                 .iter()
@@ -1125,12 +1232,13 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 replication_draft(None, true),
                 draft(NotifySet, gettext("Notifications…"), gettext("Sends a report by e-mail (with the server's sendmail) and to the webhook, if any.")).fields(vec![
                     choice("on", gettext("Send"), vec![
-                        ("changes", gettext("When a job fails or works again")),
+                        ("changes", gettext("When a job fails or a problem appears, and when it is resolved")),
                         ("always", gettext("After every run")),
                         ("never", gettext("Never")),
                     ], on),
                     text("email", gettext("E-mail address"), notify.email.clone().unwrap_or_default()),
                 ]),
+                draft(NotifyTest, gettext("Send a test message"), gettext("Sends a test message now, by e-mail and to the webhook, to check that the notifications reach you.")),
                 draft(WebhookSet, if *webhook { gettext("Change the webhook…") } else { gettext("Set a webhook…") }, gettext("The report is also posted as JSON to this address (Slack, Mattermost, Teams, Gotify…). It is stored readable by root only.")).fields(vec![
                     secret("url", gettext("Address (URL)"), false),
                 ]),
@@ -1144,11 +1252,33 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             let start = draft(ExporterStart, if status.active { gettext("Change the address…") } else { gettext("Start…") }, gettext("Serves the metrics in the Prometheus format, now and at every boot. Keep 127.0.0.1 to read them from this server only (through a reverse proxy or node_exporter); 0.0.0.0 or [::] makes them reachable from the network, which reveals the layout of the server.")).fields(vec![
                 with_help(text("listen", gettext("Address and port"), status.listen.clone()), gettext("For example 127.0.0.1:9811, 0.0.0.0:9811 or [::]:9811.")),
             ]);
+            let grafana = draft(GrafanaSave, gettext("Save the Grafana dashboard…"), gettext("Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in Grafana (Dashboards, New, Import) and choose the Prometheus data source that collects this exporter.")).fields(vec![
+                text("path", gettext("File"), default_dashboard_path()),
+            ]);
             if status.active || status.enabled {
-                vec![start, draft(ExporterStop, gettext("Stop"), gettext("Stops serving the metrics, now and at boot. Monitoring that relies on them will report the server as down."))]
+                vec![start, draft(ExporterStop, gettext("Stop"), gettext("Stops serving the metrics, now and at boot. Monitoring that relies on them will report the server as down.")), grafana]
             } else {
-                vec![start]
+                vec![start, grafana]
             }
+        }
+        Subject::Alerts(alerts) => vec![
+            draft(AlertsSet, gettext("Change the checks…"), gettext("At every run (every 15 minutes), the agent checks the pools and reports a problem when it appears and when it is resolved: by e-mail and webhook (Notifications) and on the desktops that follow this server. Turning a check off is a sensitive change.")).fields(vec![
+                toggle("pool_health", gettext("A pool is not ONLINE"), alerts.pool_health),
+                toggle("device_errors", gettext("Disk errors or data errors"), alerts.device_errors),
+                with_help(text("capacity", gettext("Space used from which a pool is reported (%)"), alerts.capacity.to_string()), gettext("0 turns the check off.")),
+                with_help(text("scrub_days", gettext("Days without a scrub before a pool is reported"), alerts.scrub_days.to_string()), gettext("0 turns the check off. A pool never scrubbed is reported once the agent has known it for that long.")),
+            ]),
+        ],
+        Subject::Desktop { followed, active, .. } => {
+            let mut list = Vec::new();
+            if *followed {
+                list.push(draft(DesktopUnfollow, gettext("Stop the notifications"), gettext("This computer no longer shows the problems of this server.")));
+            }
+            if !*followed || !*active {
+                list.push(draft(DesktopFollow, gettext("Show on this desktop"), gettext("Shows a notification on this computer when a problem of this server appears or is resolved (failed job, health alert, server unreachable), even when ZFS Toolbox is closed. A user timer checks every 5 minutes; for a remote server, it reads the agent's state over SSH.")));
+            }
+            list.push(draft(DesktopTest, gettext("Show a test notification"), gettext("Shows a notification now on this computer.")));
+            list
         }
         Subject::SnapshotPolicy(policy) => vec![
             snapshot_policy_draft(Some(policy), false),
@@ -1444,6 +1574,12 @@ mod tests {
                 active: true,
                 listen: "127.0.0.1:9811".into(),
             })),
+            Subject::Alerts(Alerts::default()),
+            Subject::Desktop {
+                server: "nas".into(),
+                followed: false,
+                active: false,
+            },
             Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
                 dataset: "tank/home".into(),
                 recursive: true,
@@ -1468,6 +1604,11 @@ mod tests {
         ];
         for subject in &subjects {
             for action in actions(subject, &caps) {
+                if action.id.is_local() {
+                    // Depends on the desktop session of the test.
+                    assert_eq!(action.class, OperationClass::Read);
+                    continue;
+                }
                 assert!(
                     action.is_available(),
                     "{:?}: {:?}",
@@ -1476,6 +1617,43 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn turning_an_alert_off_is_sensitive() {
+        let caps = helper_caps();
+        let list = actions(&Subject::Alerts(Alerts::default()), &caps);
+        let set = &list[0];
+        assert_eq!(set.class, OperationClass::Standard);
+        let mut values = set.defaults();
+        values.insert("scrub_days", "0".into());
+        let request = set.request(&values).unwrap();
+        assert_eq!(request.class(), OperationClass::Sensitive);
+        assert_eq!(request.operation(), "automation-alerts-set");
+        values.insert("capacity", "120".into());
+        assert!(set.request(&values).is_err());
+    }
+
+    #[test]
+    fn saves_the_grafana_dashboard() {
+        let dashboard: serde_json::Value = serde_json::from_str(GRAFANA_DASHBOARD).unwrap();
+        assert_eq!(dashboard["uid"], "zfs-toolbox");
+        let caps = helper_caps();
+        let status = ExporterStatus {
+            installed: true,
+            enabled: false,
+            active: false,
+            listen: "127.0.0.1:9811".into(),
+        };
+        let list = actions(&Subject::Exporter(Box::new(status)), &caps);
+        let save = list.iter().find(|a| a.id == ActionId::GrafanaSave).unwrap();
+        assert!(save.is_available());
+        let path = std::env::temp_dir().join(format!("ztb-dashboard-{}.json", std::process::id()));
+        let mut values = save.defaults();
+        values.insert("path", path.display().to_string());
+        assert!(run_local(save, &values).is_ok());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), GRAFANA_DASHBOARD);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
