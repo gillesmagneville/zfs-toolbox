@@ -18,7 +18,9 @@ use zfs_core::alerts::Alerts;
 use zfs_core::automation::{Edit, Keep, Notify, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
 use zfs_core::metrics::ExporterStatus;
-use zfs_core::ops::{self, OperationClass, Properties, Request, ScrubAction, Secret};
+use zfs_core::ops::{
+    self, InitializeAction, OperationClass, Properties, Request, ScrubAction, Secret, SpaceKind,
+};
 use zfs_core::properties::{Property, Source};
 use zfs_core::status::ScanKind;
 use zfs_core::tunables::Tunable;
@@ -141,6 +143,25 @@ pub enum ActionId {
     DesktopFollow,
     DesktopUnfollow,
     DesktopTest,
+    Checkpoint,
+    CheckpointDiscard,
+    PoolInitialize,
+    DeviceInitialize,
+    PoolUpgrade,
+    Reguid,
+    Split,
+    PoolHistory,
+    PoolIostat,
+    LabelClear,
+    Events,
+    Bookmark,
+    BookmarkList,
+    BookmarkDestroy,
+    Diff,
+    Userspace,
+    AllowList,
+    Allow,
+    Unallow,
 }
 
 impl ActionId {
@@ -632,6 +653,7 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
             Request::TunableSet {
                 name: tunable.name.clone(),
                 value: required(values, "value", &gettext("Value"))?,
+                persist: flag(values, "persist"),
             }
         }
         AutoSnapshotSet => {
@@ -764,6 +786,97 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
             }
         }
         NotifyTest => Request::NotifyTest {},
+        Checkpoint | CheckpointDiscard => Request::Checkpoint {
+            pool: pool_name(),
+            discard: id == CheckpointDiscard,
+        },
+        PoolInitialize | DeviceInitialize => Request::Initialize {
+            pool: pool_name(),
+            device: (id == DeviceInitialize).then(device),
+            action: match value(values, "action") {
+                "suspend" => InitializeAction::Suspend,
+                "cancel" => InitializeAction::Cancel,
+                _ => InitializeAction::Start,
+            },
+        },
+        PoolUpgrade => Request::PoolUpgrade { pool: pool_name() },
+        Reguid => Request::Reguid { pool: pool_name() },
+        Split => Request::Split {
+            pool: pool_name(),
+            new_pool: required(values, "new_pool", &gettext("New pool"))?,
+        },
+        PoolHistory => Request::PoolHistory { pool: pool_name() },
+        PoolIostat => Request::PoolIostat { pool: pool_name() },
+        LabelClear => Request::LabelClear {
+            device: required(values, "device", &gettext("Device"))?,
+            force: flag(values, "force"),
+        },
+        Events => Request::PoolEvents {},
+        Bookmark => {
+            let name = required(values, "name", &gettext("Name"))?;
+            let snapshot = snapshot();
+            let dataset = snapshot.split('@').next().unwrap_or_default().to_owned();
+            Request::Bookmark {
+                snapshot,
+                bookmark: format!("{dataset}#{name}"),
+            }
+        }
+        BookmarkList => Request::BookmarkList { dataset: dataset() },
+        BookmarkDestroy => {
+            let name = required(values, "name", &gettext("Bookmark"))?;
+            let name = name.rsplit('#').next().unwrap_or_default().to_owned();
+            Request::BookmarkDestroy {
+                bookmark: format!("{}#{name}", dataset()),
+            }
+        }
+        Diff => {
+            let snapshot = snapshot();
+            let dataset = snapshot.split('@').next().unwrap_or_default().to_owned();
+            Request::Diff {
+                snapshot,
+                other: optional(values, "other").map(|o| {
+                    let o = o.trim_start_matches('@');
+                    if o.contains('@') {
+                        o.to_owned()
+                    } else {
+                        format!("{dataset}@{o}")
+                    }
+                }),
+            }
+        }
+        Userspace => Request::Userspace {
+            dataset: dataset(),
+            kind: match value(values, "kind") {
+                "group" => SpaceKind::Group,
+                "project" => SpaceKind::Project,
+                _ => SpaceKind::User,
+            },
+        },
+        AllowList => Request::AllowList { dataset: dataset() },
+        Allow | Unallow => {
+            let kind = value(values, "who");
+            let who = if kind == "everyone" {
+                "everyone".to_owned()
+            } else {
+                format!(
+                    "{kind}:{}",
+                    required(values, "name", &gettext("User or group name"))?
+                )
+            };
+            let permissions: Vec<String> = value(values, "permissions")
+                .split([',', ' '])
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect();
+            Request::Allow {
+                dataset: dataset(),
+                who,
+                permissions,
+                local_only: value(values, "scope") == "local",
+                descendants_only: value(values, "scope") == "descendants",
+                remove: id == Unallow,
+            }
+        }
         GrafanaSave | DesktopFollow | DesktopUnfollow | DesktopTest => {
             return Err(gettext("This action runs on this computer."))
         }
@@ -956,7 +1069,8 @@ fn sample(field: &Field) -> String {
     match (&field.kind, field.key) {
         (FieldKind::Secret { .. }, _) => "sample-passphrase".into(),
         (_, "layout") => "sdz".into(),
-        (_, "new_device") => "sdz".into(),
+        (_, "new_device" | "device") => "sdz".into(),
+        (_, "permissions") => "snapshot".into(),
         (_, "size") => "1G".into(),
         (_, "value") => "1".into(),
         (_, "property") => "comment".into(),
@@ -1106,6 +1220,11 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 text("new_name", gettext("New name (optional)"), ""),
                 toggle("force", gettext("Force (pool last used by another system)"), false),
             ]),
+            draft(Events, gettext("Recent events"), gettext("Shows the recent events of the ZFS module (zpool events): errors, device changes, scrubs.")),
+            draft(LabelClear, gettext("Erase a ZFS label…"), gettext("Removes the ZFS label of a device that no longer belongs to an imported pool, so that it can be reused. Use it only on a device you are sure about.")).fields(vec![
+                with_help(text("device", gettext("Device"), ""), gettext("e.g. /dev/disk/by-id/ata-…")),
+                toggle("force", gettext("Force (label of an exported or foreign pool)"), false),
+            ]),
         ],
         Subject::Pool { name, scan } => {
             let mut list = Vec::new();
@@ -1141,6 +1260,22 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 draft(PoolDestroy, gettext("Destroy…"), gettext("Destroys the pool and everything it contains. This cannot be undone.")).fields(vec![
                     toggle("force", gettext("Force the unmount"), false),
                 ]).confirm(name),
+                draft(PoolHistory, gettext("History"), gettext("Shows every command that changed the pool since its creation (zpool history), with who ran it.")),
+                draft(PoolIostat, gettext("I/O statistics"), gettext("Shows the operations and bandwidth of every device since the pool was imported (zpool iostat -v).")),
+                draft(Checkpoint, gettext("Create a checkpoint"), gettext("Records the whole state of the pool, to go back to it before a risky change (zpool import --rewind-to-checkpoint). Space held by the checkpoint is not freed, and devices cannot be removed while it exists.")),
+                draft(CheckpointDiscard, gettext("Discard the checkpoint"), gettext("Removes the checkpoint and frees the space it holds. The pool can no longer go back to it.")),
+                draft(PoolInitialize, gettext("Initialize…"), gettext("Writes to the unallocated space of every device, to avoid the first-write penalty of some virtual or thin-provisioned disks.")).fields(vec![
+                    choice("action", gettext("Action"), vec![
+                        ("start", gettext("Start or resume")),
+                        ("suspend", gettext("Suspend")),
+                        ("cancel", gettext("Cancel")),
+                    ], "start"),
+                ]),
+                draft(PoolUpgrade, gettext("Enable all features…"), gettext("Enables every feature supported by this version of OpenZFS (zpool upgrade). Systems with an older OpenZFS can then no longer import the pool, and this cannot be undone.")).confirm(name),
+                draft(Split, gettext("Split the mirrors…"), gettext("Detaches one disk of every mirror into a new pool, left exported, holding a copy of the data. The pool keeps the other disks and loses that redundancy.")).fields(vec![
+                    text("new_pool", gettext("New pool"), format!("{name}-split")),
+                ]).confirm(name),
+                draft(Reguid, gettext("New identifier…"), gettext("Gives the pool a new unique identifier (zpool reguid), for instance after cloning its disks. Replication bases are kept.")).confirm(name),
             ]);
             list
         }
@@ -1163,6 +1298,13 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 ]),
                 draft(DeviceAttach, gettext("Add a mirror…"), gettext("Attaches a new device that mirrors this one. Everything stored on the new device is lost.")).fields(vec![
                     text("new_device", gettext("New device"), ""),
+                ]),
+                draft(DeviceInitialize, gettext("Initialize…"), gettext("Writes to the unallocated space of this device, to avoid the first-write penalty of some virtual or thin-provisioned disks.")).fields(vec![
+                    choice("action", gettext("Action"), vec![
+                        ("start", gettext("Start or resume")),
+                        ("suspend", gettext("Suspend")),
+                        ("cancel", gettext("Cancel")),
+                    ], "start"),
                 ]),
             ];
             if *in_mirror {
@@ -1191,6 +1333,12 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                     text("tag", gettext("Tag"), "keep"),
                     toggle("recursive", gettext("Also the snapshots of the same name below"), false),
                 ]),
+                draft(Diff, gettext("Changes since this snapshot…"), gettext("Lists the files created (+), removed (-), modified (M) or renamed (R) since this snapshot (zfs diff).")).fields(vec![
+                    with_help(text("other", gettext("Up to the snapshot"), ""), gettext("Empty: up to the current state.")),
+                ]),
+                draft(Bookmark, gettext("Bookmark…"), gettext("Creates a bookmark of this snapshot: it takes no space, survives the snapshot and can still serve as the base of an incremental send.")).fields(vec![
+                    text("name", gettext("Name"), short),
+                ]),
             ];
             if !holds.is_empty() {
                 list.push(draft(Release, gettext("Release a hold…"), gettext("Removes a hold; the snapshot can be destroyed once it has none.")).fields(vec![
@@ -1217,8 +1365,9 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             }
             list
         }
-        Subject::Tunable(tunable) => vec![draft(TunableEdit, gettext("Change the value…"), gettext("Changes the module parameter until the next reboot. To keep it, add it to /etc/modprobe.d/zfs.conf.")).fields(vec![
+        Subject::Tunable(tunable) => vec![draft(TunableEdit, gettext("Change the value…"), gettext("Changes the module parameter now. Kept at every boot, it is written to /etc/modprobe.d/zfs-toolbox.conf; with the root on ZFS, also rebuild the initramfs (update-initramfs -u or dracut -f).")).fields(vec![
             text("value", gettext("Value"), tunable.value.clone()),
+            toggle("persist", gettext("Also at every boot"), false),
         ])],
         Subject::Automation { notify, webhook } => {
             let on = match notify.on {
@@ -1446,6 +1595,86 @@ fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
     );
     list.push(snapshot_policy_draft(None, false));
     list.push(replication_draft(None, false));
+    list.push(draft(
+        BookmarkList,
+        gettext("Bookmarks"),
+        gettext("Lists the bookmarks of this dataset."),
+    ));
+    list.push(
+        draft(
+            BookmarkDestroy,
+            gettext("Destroy a bookmark…"),
+            gettext("Destroys a bookmark. An incremental send that relies on it will need another base."),
+        )
+        .fields(vec![text("name", gettext("Bookmark"), "")]),
+    );
+    list.push(
+        draft(
+            Userspace,
+            gettext("Space by user…"),
+            gettext("Shows the space used by each user, group or project, and their quotas (zfs userspace)."),
+        )
+        .fields(vec![choice(
+            "kind",
+            gettext("By"),
+            vec![
+                ("user", gettext("User")),
+                ("group", gettext("Group")),
+                ("project", gettext("Project")),
+            ],
+            "user",
+        )]),
+    );
+    list.push(draft(
+        AllowList,
+        gettext("Delegated permissions"),
+        gettext("Shows which users and groups may act on this dataset without administrator rights (zfs allow)."),
+    ));
+    let delegation_fields = || {
+        vec![
+            choice(
+                "who",
+                gettext("To"),
+                vec![
+                    ("user", gettext("User")),
+                    ("group", gettext("Group")),
+                    ("everyone", gettext("Everyone")),
+                ],
+                "user",
+            ),
+            text("name", gettext("User or group name"), ""),
+            with_help(
+                text("permissions", gettext("Permissions"), ""),
+                gettext("Separated by commas, e.g. snapshot,mount,send,hold or compression; @name for a permission set."),
+            ),
+            choice(
+                "scope",
+                gettext("Applies to"),
+                vec![
+                    ("both", gettext("This dataset and those below")),
+                    ("local", gettext("This dataset only")),
+                    ("descendants", gettext("Only the datasets below")),
+                ],
+                "both",
+            ),
+        ]
+    };
+    list.push(
+        draft(
+            Allow,
+            gettext("Delegate permissions…"),
+            gettext("Lets a user or a group run some zfs commands on this dataset without administrator rights (zfs allow). ZFS Toolbox then runs them directly, without the helper."),
+        )
+        .fields(delegation_fields()),
+    );
+    list.push(
+        draft(
+            Unallow,
+            gettext("Remove delegated permissions…"),
+            gettext("Takes back permissions given with zfs allow."),
+        )
+        .fields(delegation_fields()),
+    );
     if dataset.origin.is_some() {
         list.push(draft(
             Promote,
@@ -1481,6 +1710,41 @@ fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
         );
     }
     list
+}
+
+/// Longest output shown in a window; the rest is cut.
+pub const MAX_OUTPUT_LINES: usize = 2000;
+
+/// Whether the result of a request is shown to the user, rather than
+/// only reported as done: reading requests, `zfs diff` and the
+/// notification test.
+pub fn shows_output(request: &Request) -> bool {
+    match request {
+        Request::Ping {} => false,
+        Request::NotifyTest {} | Request::Diff { .. } => true,
+        other => other.class() == OperationClass::Read,
+    }
+}
+
+/// The lines to show for the result of a request (see [`shows_output`]).
+pub fn output_lines(request: &Request, output: &str) -> Vec<String> {
+    if matches!(request, Request::ImportList {}) {
+        return import_list_lines(output);
+    }
+    let mut lines: Vec<String> = output
+        .trim_end()
+        .lines()
+        .map(|l| l.replace('\t', "    "))
+        .collect();
+    if lines.iter().all(|l| l.trim().is_empty()) {
+        return vec![gettext("Nothing to show.")];
+    }
+    if lines.len() > MAX_OUTPUT_LINES {
+        let hidden = (lines.len() - MAX_OUTPUT_LINES).to_string();
+        lines.truncate(MAX_OUTPUT_LINES);
+        lines.push(gettext_f("… {} more lines not shown.", &[&hidden]));
+    }
+    lines
 }
 
 /// Parses the result of [`ActionId::ImportList`] into display lines.

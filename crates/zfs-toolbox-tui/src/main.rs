@@ -23,7 +23,7 @@ use zfs_core::declarative::{Actual, Change, Plan};
 use zfs_core::helper::validate_ticket;
 use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
-use zfs_core::ops::{OperationClass, Request};
+use zfs_core::ops::OperationClass;
 use zfs_core::server::{self, Server};
 use zfs_toolbox_common::actions::{self, Action, Subject, Values};
 use zfs_toolbox_common::declarative as decl;
@@ -64,6 +64,13 @@ enum Popup {
     Message {
         title: String,
         lines: Vec<String>,
+    },
+    /// The result of a reading request, which can be long or wide.
+    Output {
+        title: String,
+        lines: Vec<String>,
+        /// First line and first column shown.
+        scroll: (u16, u16),
     },
     /// A line of text to type: a path or a ticket number.
     Prompt {
@@ -238,27 +245,30 @@ impl App {
         let label = label.trim_end_matches('…').to_owned();
         ratatui::restore();
         println!("{}", gettext_f("{}: in progress…", &[&label]));
-        let is_import_list = matches!(envelope.request, Request::ImportList {});
+        let shows_output = actions::shows_output(&envelope.request);
         let result = zfs_core::access::execute(self.server(), &self.caps, &envelope);
         *terminal = ratatui::init();
-        let lines = match &result {
-            Ok(output) if is_import_list => actions::import_list_lines(output),
-            Ok(output) if matches!(envelope.request, Request::NotifyTest {}) => {
-                output.lines().map(str::to_owned).collect()
-            }
-            Ok(_) => vec![gettext_f("{}: done.", &[&label])],
-            Err(error) => labels::action_error(error)
-                .lines()
-                .map(str::to_owned)
-                .collect(),
+        self.popup = match &result {
+            Ok(output) if shows_output => Popup::Output {
+                title: label,
+                lines: actions::output_lines(&envelope.request, output),
+                scroll: (0, 0),
+            },
+            Ok(_) => Popup::Message {
+                lines: vec![gettext_f("{}: done.", &[&label])],
+                title: label,
+            },
+            Err(error) => Popup::Message {
+                title: label,
+                lines: labels::action_error(error)
+                    .lines()
+                    .map(str::to_owned)
+                    .collect(),
+            },
         };
-        if result.is_ok() && !is_import_list {
+        if result.is_ok() && !shows_output {
             self.load(terminal)?;
         }
-        self.popup = Popup::Message {
-            title: label,
-            lines,
-        };
         Ok(())
     }
 
@@ -532,6 +542,23 @@ impl App {
                 _ => {}
             },
             Popup::Message { .. } => self.popup = Popup::None,
+            Popup::Output { lines, scroll, .. } => {
+                let last = u16::try_from(lines.len().saturating_sub(1)).unwrap_or(u16::MAX);
+                let (row, column) = scroll;
+                match code {
+                    KeyCode::Down | KeyCode::Char('j') => *row = (*row + 1).min(last),
+                    KeyCode::Up | KeyCode::Char('k') => *row = row.saturating_sub(1),
+                    KeyCode::PageDown | KeyCode::Char(' ') => {
+                        *row = row.saturating_add(20).min(last)
+                    }
+                    KeyCode::PageUp => *row = row.saturating_sub(20),
+                    KeyCode::Home | KeyCode::Char('g') => *row = 0,
+                    KeyCode::End | KeyCode::Char('G') => *row = last,
+                    KeyCode::Right | KeyCode::Char('l') => *column = column.saturating_add(8),
+                    KeyCode::Left | KeyCode::Char('h') => *column = column.saturating_sub(8),
+                    _ => self.popup = Popup::None,
+                }
+            }
             Popup::Properties { rows, state, .. } => match code {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => self.popup = Popup::None,
                 KeyCode::Char('a') => self.open_actions(),
@@ -922,6 +949,37 @@ impl App {
                         .wrap(Wrap { trim: false })
                         .block(Block::bordered().title(format!(" {title} "))),
                     area,
+                );
+            }
+            Popup::Output {
+                title,
+                lines,
+                scroll,
+            } => {
+                let area = centered(frame.area(), 90, 85);
+                frame.render_widget(Clear, area);
+                let [body, footer] =
+                    Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+                let text: Vec<Line> = lines.iter().map(|l| Line::from(l.clone())).collect();
+                let position = gettext_f(
+                    "line {} of {}",
+                    &[
+                        &(usize::from(scroll.0) + 1).to_string(),
+                        &lines.len().to_string(),
+                    ],
+                );
+                frame.render_widget(
+                    Paragraph::new(text)
+                        .scroll(*scroll)
+                        .block(Block::bordered().title(format!(" {title} — {position} "))),
+                    body,
+                );
+                frame.render_widget(
+                    Paragraph::new(gettext(
+                        "Arrows, Page Up/Down: scroll · any other key: close",
+                    ))
+                    .dim(),
+                    footer,
                 );
             }
         }

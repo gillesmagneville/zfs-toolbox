@@ -500,6 +500,7 @@ pub fn execute(
                         }
                     }
                     Step::WriteTunable { .. }
+                    | Step::PersistTunable { .. }
                     | Step::EditAutomation(_)
                     | Step::WriteWebhook(_)
                     | Step::StartAgent

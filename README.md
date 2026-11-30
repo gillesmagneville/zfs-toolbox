@@ -7,17 +7,22 @@ mounting and native encryption keys.
 Available in English, French, German and Spanish. The interface follows the
 system language and falls back to English for any other language.
 
-> **Status:** early development. The application reads everything without
-> administrator rights (pools and their layout, datasets and volumes,
-> encryption, snapshots and holds, scrubs and device errors, the complete
-> property lists, ARC figures and module parameters) and makes changes:
-> pools (create, import, export, scrub, trim, add, attach, replace,
-> online/offline...), datasets and volumes (create, encrypt, rename,
-> promote, set and inherit any property, mount), snapshots (create,
-> destroy, roll back, clone, hold), encryption keys and module parameters,
-> automates scheduled snapshots with retention, replication and
-> notifications, exports the state of a server to compare it or apply it
-> again (YAML, Ansible), and serves its metrics to Prometheus.
+> **Status:** first version (0.1.0), see [CHANGELOG.md](CHANGELOG.md).
+> The application reads everything without administrator rights (pools and
+> their layout, datasets and volumes, encryption, snapshots and holds,
+> scrubs and device errors, the complete property lists, ARC figures and
+> module parameters) and makes changes: pools (create, import, export,
+> scrub, trim, initialize, checkpoint, add, attach, replace, split,
+> online/offline, upgrade, new identifier...), datasets and volumes
+> (create, encrypt, rename, promote, set and inherit any property, mount,
+> delegated permissions), snapshots and bookmarks (create, destroy, roll
+> back, clone, hold, compare), encryption keys and module parameters (now
+> or at every boot). It shows the history, I/O statistics and events of the
+> pools and the space used per user, group or project, automates scheduled
+> snapshots with retention, replication and notifications, exports the
+> state of a server to compare it or apply it again (YAML, Ansible), and
+> serves its metrics to Prometheus. [docs/coverage.md](docs/coverage.md)
+> lists which OpenZFS commands and settings are covered.
 
 ## Ways of working
 
@@ -62,6 +67,15 @@ Example `sudo` rule (`/etc/sudoers.d/zfs-toolbox`):
 zfs-toolbox-tui --list-servers
 zfs-toolbox-tui --server nas
 ```
+
+## Module parameters
+
+The Tuning page lists every parameter of the ZFS kernel module with its
+current value. A change applies at once; tick *Also at every boot* to also
+write it to `/etc/modprobe.d/zfs-toolbox.conf` (one `options zfs` line per
+parameter, the file belongs to ZFS Toolbox). When the root file system is
+on ZFS, rebuild the initramfs afterwards (`update-initramfs -u` or
+`dracut -f`) so that the value is used before the pool is imported.
 
 ## Automation
 
@@ -235,7 +249,10 @@ packaging/             AppImage build script.
 
 Reading the state of ZFS needs no administrator rights and never touches the
 content of the data (no `zfs diff`, no `zpool status -v`). Every change goes
-through `zfs-toolbox-helper`. The application sends one JSON request on the
+through `zfs-toolbox-helper`, and so do the readings run on request (pool
+history, I/O statistics, events, space per user, delegated permissions,
+bookmarks), whose result is shown in a window. Comparing snapshots (`zfs diff`) shows file names,
+so it is classed as a sensitive operation and asked for explicitly. The application sends one JSON request on the
 helper's standard input. The helper only knows a fixed list of operations,
 validates every name and runs `zfs`/`zpool` without a shell.
 

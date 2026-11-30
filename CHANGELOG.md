@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to ZFS Toolbox are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
+uses [semantic versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - not released yet
+
+First version.
+
+### Interfaces
+
+- GTK4 + libadwaita application (`zfs-toolbox`), on this computer or driving
+  remote servers over SSH.
+- Terminal interface (`zfs-toolbox-tui`) with the same information and
+  actions, for servers without a desktop or behind an administration
+  bastion.
+- English, French, German and Spanish; follows the system language and
+  falls back to English.
+
+### Monitoring
+
+- Overview, pools and their layout, datasets and volumes, snapshots and
+  holds, health (scrubs, device errors), ARC figures and module parameters.
+- Complete property lists of pools, datasets, volumes and snapshots, with
+  their source.
+- On request: pool history, I/O statistics, ZFS events, bookmarks, space
+  per user, group or project, delegated permissions, and the files changed
+  since a snapshot (`zfs diff`), in a scrollable window.
+
+### Actions
+
+- Pools: create, destroy, import, export, scrub, trim, initialize,
+  checkpoint, clear errors, add, remove, attach, detach, replace, online,
+  offline, split, enable all features, new identifier, erase a ZFS label,
+  set any property.
+- Datasets and volumes: create (including encryption), destroy, rename,
+  promote, mount, unmount, set and inherit any property, delegate and
+  remove permissions (`zfs allow`).
+- Snapshots and bookmarks: create, destroy, roll back, clone, hold, release,
+  bookmark, compare.
+- Encryption keys: load, unload, change.
+- Module parameters: change now, and optionally at every boot through
+  `/etc/modprobe.d/zfs-toolbox.conf`.
+
+### Administration and security
+
+- Configurable elevation per server: read-only, `zfs allow` delegation,
+  polkit, restricted `sudo`, SSH forced command, root, or the site's own
+  command. Unavailable actions are greyed out with the reason.
+- Privileged helper (`zfs-toolbox-helper`) that knows a fixed list of
+  operations, validates every name and runs `zfs`/`zpool` without a shell.
+- Operations classed as read, standard or sensitive; the site policy can
+  require a change ticket number. Every request is recorded in a JSON Lines
+  audit log and in syslog.
+
+### Automation
+
+- Agent run by a systemd timer: scheduled snapshots with retention,
+  replication (incremental, local or over SSH, raw for encrypted datasets)
+  and job reports by e-mail or webhook.
+- Health alerts (pool state, space, scrub age, device errors) with
+  notification when they are resolved.
+- Desktop notifications for the servers followed by the desktop.
+
+### Declarative state
+
+- Export of a server as YAML or as an Ansible playbook; plan (drift
+  detection) and apply.
+
+### Metrics
+
+- Prometheus exporter (off by default, on 127.0.0.1:9811) and a Grafana
+  dashboard, with a Docker Compose example.
+
+### Packaging
+
+- `.deb` (Debian 12+, Ubuntu 22.04+), `.rpm` (RHEL 9 and derivatives) and
+  AppImage.
+
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v0.1.0

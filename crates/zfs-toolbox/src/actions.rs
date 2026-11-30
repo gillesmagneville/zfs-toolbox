@@ -16,7 +16,7 @@ use gettextrs::gettext;
 use gtk::{gio, glib};
 use zfs_core::access::Capabilities;
 use zfs_core::helper::{validate_ticket, Envelope};
-use zfs_core::ops::{OperationClass, Request};
+use zfs_core::ops::OperationClass;
 use zfs_core::server::Server;
 use zfs_toolbox_common::actions::{self, confirm_key, Action, FieldKind, Subject, Values};
 use zfs_toolbox_common::i18n::gettext_f;
@@ -60,11 +60,15 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
 
 /// A row of buttons, for the actions shown directly on a page (create a
 /// pool, import...).
-pub fn button_row(context: &ActionContext, subject: Subject) -> gtk::Box {
-    let row = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(6)
-        .halign(gtk::Align::Start)
+/// The buttons wrap onto several lines when the window is narrow.
+pub fn button_row(context: &ActionContext, subject: Subject) -> gtk::FlowBox {
+    let row = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .max_children_per_line(12)
+        .homogeneous(false)
+        .hexpand(true)
         .build();
     for action in actions::actions(&subject, &context.caps) {
         let button = gtk::Button::builder().label(&action.label).build();
@@ -78,7 +82,7 @@ pub fn button_row(context: &ActionContext, subject: Subject) -> gtk::Box {
                 button.set_tooltip_text(Some(reason));
             }
         }
-        row.append(&button);
+        row.insert(&button, -1);
     }
     row
 }
@@ -489,16 +493,13 @@ fn run_local(context: &ActionContext, action: Action, values: Values) {
 /// Runs a request in the background, then reloads the pages.
 pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
     let label = label.trim_end_matches('…').to_owned();
-    context
-        .ui
-        .toasts
-        .add_toast(adw::Toast::new(&gettext_f("{}: in progress…", &[&label])));
+    let progress = adw::Toast::new(&gettext_f("{}: in progress…", &[&label]));
+    context.ui.toasts.add_toast(progress.clone());
     let context = context.clone();
     glib::spawn_future_local(async move {
         let server = context.server.clone();
         let caps = Capabilities::clone(&context.caps);
-        let is_import_list = matches!(envelope.request, Request::ImportList {});
-        let is_test = matches!(envelope.request, Request::NotifyTest {});
+        let request = envelope.request.clone();
         let result =
             gio::spawn_blocking(move || zfs_core::access::execute(&server, &caps, &envelope))
                 .await
@@ -507,15 +508,13 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
                         "The administration helper crashed.",
                     )))
                 });
+        progress.dismiss();
         match result {
-            Ok(output) if is_import_list => {
-                show_message(
-                    &context,
-                    &label,
-                    &actions::import_list_lines(&output).join("\n"),
-                );
-            }
-            Ok(output) if is_test => show_message(&context, &label, output.trim()),
+            Ok(output) if actions::shows_output(&request) => show_output(
+                &context,
+                &label,
+                &actions::output_lines(&request, &output).join("\n"),
+            ),
             Ok(_) => {
                 context
                     .ui
@@ -571,4 +570,71 @@ pub fn show_message(context: &ActionContext, title: &str, message: &str) {
     content.append(&body);
     window.set_content(Some(&content));
     window.present();
+}
+
+/// A large window with the result of a reading request, in a fixed-width
+/// font so that the columns line up, and scrollable both ways.
+pub fn show_output(context: &ActionContext, title: &str, output: &str) {
+    let window = adw::Window::builder()
+        .modal(true)
+        .default_width(760)
+        .default_height(520)
+        .title(title)
+        .build();
+    if let Some(parent) = context.ui.window.upgrade() {
+        window.set_transient_for(Some(&parent));
+    }
+    let text = gtk::Label::builder()
+        .label(output)
+        .selectable(true)
+        .xalign(0.0)
+        .yalign(0.0)
+        .css_classes(["monospace"])
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(&text)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let copy = gtk::Button::builder().label(gettext("Copy")).build();
+    {
+        let output = output.to_owned();
+        copy.connect_clicked(move |button| button.clipboard().set_text(&output));
+    }
+    let close = gtk::Button::builder()
+        .label(gettext("Close"))
+        .css_classes(["suggested-action"])
+        .build();
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+    let buttons = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(12)
+        .halign(gtk::Align::End)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    buttons.append(&copy);
+    buttons.append(&close);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(
+        &adw::HeaderBar::builder()
+            .title_widget(&adw::WindowTitle::new(title, ""))
+            .build(),
+    );
+    content.append(&scrolled);
+    content.append(&buttons);
+    window.set_content(Some(&content));
+    window.present();
+    // A selectable label that takes the focus selects all its text.
+    close.grab_focus();
+    text.select_region(0, 0);
 }
