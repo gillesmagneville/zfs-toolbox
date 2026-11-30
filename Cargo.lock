@@ -2345,6 +2345,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zfs-toolbox-agent"
+version = "0.1.0"
+dependencies = [
+ "gettext-rs",
+ "serde_json",
+ "zfs-core",
+ "zfs-toolbox-common",
+]
+
+[[package]]
 name = "zfs-toolbox-common"
 version = "0.1.0"
 dependencies = [

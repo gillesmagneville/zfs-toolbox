@@ -8,6 +8,7 @@ use gettextrs::{gettext, ngettext};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use zfs_core::access::Capabilities;
+use zfs_core::automation::JobKind;
 use zfs_core::inventory::Inventory;
 use zfs_core::properties::{Property, Source};
 use zfs_core::server::Server;
@@ -25,7 +26,7 @@ pub enum Tab {
     Snapshots,
     Health,
     Tuning,
-    Replication,
+    Automation,
     Servers,
 }
 
@@ -37,7 +38,7 @@ impl Tab {
         Tab::Snapshots,
         Tab::Health,
         Tab::Tuning,
-        Tab::Replication,
+        Tab::Automation,
         Tab::Servers,
     ];
 
@@ -49,7 +50,7 @@ impl Tab {
             Tab::Snapshots => gettext("Snapshots"),
             Tab::Health => gettext("Health"),
             Tab::Tuning => gettext("Tuning"),
-            Tab::Replication => gettext("Replication"),
+            Tab::Automation => gettext("Automation"),
             Tab::Servers => gettext("Servers"),
         }
     }
@@ -175,14 +176,6 @@ pub fn items(
     if tab == Tab::Servers {
         return servers_items(server, servers, problems);
     }
-    if tab == Tab::Replication {
-        return vec![
-            Item::text(gettext("Copy datasets to another pool or another server.")),
-            Item::text(gettext(
-                "This section will be available in a future version.",
-            )),
-        ];
-    }
     let inventory = match inventory {
         Ok(inventory) => inventory,
         Err(detail) => {
@@ -199,7 +192,8 @@ pub fn items(
         Tab::Datasets => datasets_items(inventory),
         Tab::Snapshots => snapshots_items(inventory),
         Tab::Health => health_items(inventory),
-        Tab::Replication | Tab::Servers => unreachable!(),
+        Tab::Automation => automation_items(inventory),
+        Tab::Servers => unreachable!(),
     };
     if !matches!(tab, Tab::Overview | Tab::Health) {
         items.push(Item::blank());
@@ -768,5 +762,116 @@ fn servers_items(current: &Server, servers: &[Server], problems: &[String]) -> V
             items.push(Item::row(String::new(), problem.clone(), Some(false)));
         }
     }
+    items
+}
+
+fn automation_items(inventory: &Inventory) -> Vec<Item> {
+    let overview = match &inventory.automation {
+        Ok(overview) => overview,
+        Err(detail) => return section_error(detail),
+    };
+    let config = &overview.config;
+    let state_row = |kind: JobKind, id: &str| {
+        let state = overview.state.job(kind, id);
+        let ok = state.map(|s| s.ok);
+        (labels::job_state(state), ok)
+    };
+    let mut status = Item::row(
+        gettext("Agent"),
+        labels::agent_status(overview),
+        Some(overview.installed && overview.timer_active),
+    );
+    status.subject = Some(Subject::Automation {
+        notify: config.notify.clone(),
+        webhook: overview.webhook,
+    });
+    status.details = vec![(gettext("Agent"), labels::agent_status(overview))];
+    let mut items = vec![
+        Item::text(gettext(
+            "Snapshots, retention and replications run on the server by the ZFS Toolbox agent, even when no interface is open. Press a on a line for its actions; on the first line to add a schedule or a replication.",
+        )),
+        Item::blank(),
+        status,
+        Item::blank(),
+        Item::heading(gettext("Scheduled snapshots")),
+    ];
+    if config.snapshots.is_empty() {
+        items.push(Item::text(gettext(
+            "None. Press a on the agent line, or on a dataset, to add one.",
+        )));
+    }
+    for policy in &config.snapshots {
+        let (state, ok) = state_row(JobKind::Snapshot, &policy.dataset);
+        items.push(
+            Item::row(policy.dataset.clone(), labels::snapshot_policy(policy), ok)
+                .with_details(vec![
+                    (gettext("Frequency"), labels::interval(policy.interval)),
+                    (gettext("Retention"), labels::keep(&policy.keep)),
+                    (
+                        gettext("Also the datasets below"),
+                        labels::yes_no(policy.recursive),
+                    ),
+                    (gettext("Last run"), state),
+                ])
+                .with_subject(Subject::SnapshotPolicy(Box::new(policy.clone()))),
+        );
+    }
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Replications")));
+    if config.replications.is_empty() {
+        items.push(Item::text(gettext(
+            "None. Press a on the agent line, or on a dataset, to add one.",
+        )));
+    }
+    for job in &config.replications {
+        let (state, ok) = state_row(JobKind::Replication, &job.name);
+        items.push(
+            Item::row(job.name.clone(), labels::replication(job), ok)
+                .with_details(vec![
+                    (gettext("Source"), job.source.clone()),
+                    (gettext("Target"), job.destination()),
+                    (gettext("Frequency"), labels::interval(job.interval)),
+                    (gettext("Retention on the target"), labels::keep(&job.keep)),
+                    (gettext("Last run"), state),
+                ])
+                .with_subject(Subject::Replication(Box::new(job.clone()))),
+        );
+    }
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Notifications")));
+    let mut notify = Item::row(gettext("Send"), labels::notify_on(config.notify.on), None);
+    notify.subject = Some(Subject::Automation {
+        notify: config.notify.clone(),
+        webhook: overview.webhook,
+    });
+    items.push(notify);
+    let mut email = Item::row(
+        gettext("E-mail address"),
+        config
+            .notify
+            .email
+            .clone()
+            .unwrap_or_else(|| gettext("None")),
+        None,
+    );
+    email.subject = Some(Subject::Automation {
+        notify: config.notify.clone(),
+        webhook: overview.webhook,
+    });
+    items.push(email);
+    let mut webhook = Item::row(
+        gettext("Webhook"),
+        if overview.webhook {
+            gettext("Set (readable by root only)")
+        } else {
+            gettext("None")
+        },
+        None,
+    );
+    webhook.subject = Some(Subject::Automation {
+        notify: config.notify.clone(),
+        webhook: overview.webhook,
+    });
+    items.push(webhook);
     items
 }

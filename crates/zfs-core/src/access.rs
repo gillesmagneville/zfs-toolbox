@@ -499,7 +499,10 @@ pub fn execute(
                             }
                         }
                     }
-                    Step::WriteTunable { .. } => {
+                    Step::WriteTunable { .. }
+                    | Step::EditAutomation(_)
+                    | Step::WriteWebhook(_)
+                    | Step::StartAgent => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;
                     }

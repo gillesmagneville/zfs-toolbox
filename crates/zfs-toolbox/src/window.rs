@@ -17,7 +17,6 @@ use zfs_core::access::Capabilities;
 use crate::actions::{ActionContext, Ui};
 use crate::overview::Overview;
 use crate::pages::{Context, Page};
-use crate::widgets::status_page;
 
 /// Pages of the window, refreshed together.
 struct Pages {
@@ -27,17 +26,19 @@ struct Pages {
     snapshots: Page,
     health: Page,
     tuning: Page,
+    automation: Page,
     servers: Page,
 }
 
 impl Pages {
-    fn all(&self) -> [&Page; 6] {
+    fn all(&self) -> [&Page; 7] {
         [
             &self.pools,
             &self.datasets,
             &self.snapshots,
             &self.health,
             &self.tuning,
+            &self.automation,
             &self.servers,
         ]
     }
@@ -140,6 +141,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         snapshots: Page::snapshots(),
         health: Page::health(),
         tuning: Page::tuning(),
+        automation: Page::automation(),
         servers: Page::servers(),
     });
     stack.add_titled(
@@ -160,16 +162,11 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
     );
     stack.add_titled(pages.health.widget(), Some("health"), &gettext("Health"));
     stack.add_titled(pages.tuning.widget(), Some("tuning"), &gettext("Tuning"));
-    let replication = status_page(
-        "emblem-synchronizing-symbolic",
-        &gettext("Replication"),
-        &format!(
-            "{}\n\n{}",
-            gettext("Copy datasets to another pool or another server."),
-            gettext("This section will be available in a future version.")
-        ),
+    stack.add_titled(
+        pages.automation.widget(),
+        Some("automation"),
+        &gettext("Automation"),
     );
-    stack.add_titled(&replication, Some("replication"), &gettext("Replication"));
     stack.add_titled(pages.servers.widget(), Some("servers"), &gettext("Servers"));
 
     toasts.set_child(Some(&stack));

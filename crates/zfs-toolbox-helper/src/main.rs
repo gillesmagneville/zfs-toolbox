@@ -20,6 +20,7 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
+use zfs_core::automation::{Automation, Edit, AGENT_SERVICE, AUTOMATION_FILE, WEBHOOK_FILE};
 use zfs_core::helper::{
     rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Request, Response,
     DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
@@ -175,6 +176,9 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
                 .run_with_input(&command, input.as_deref().map(str::as_bytes))
                 .map_err(|e| Response::error(ErrorCode::from(&e), e.to_string())),
             Step::WriteTunable { name, value } => write_tunable(&name, &value),
+            Step::EditAutomation(edit) => edit_automation(&edit),
+            Step::WriteWebhook(url) => write_webhook(url.as_deref()),
+            Step::StartAgent => start_agent(),
         };
         match result {
             Ok(text) => output.push_str(&text),
@@ -206,6 +210,82 @@ fn write_tunable(name: &str, value: &str) -> Result<String, Response> {
     std::fs::write(&path, value)
         .map(|()| String::new())
         .map_err(|e| Response::error(ErrorCode::CommandFailed, format!("{}: {e}", path.display())))
+}
+
+fn failed(detail: impl Into<String>) -> Response {
+    Response::error(ErrorCode::CommandFailed, detail)
+}
+
+/// Replaces a file atomically: written next to it, then renamed.
+fn write_atomically(path: &str, content: &[u8], mode: u32) -> Result<(), Response> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = std::path::Path::new(path);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| failed(format!("{}: {e}", dir.display())))?;
+    }
+    let temporary = path.with_extension("new");
+    let _ = std::fs::remove_file(&temporary);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&temporary)
+        .map_err(|e| failed(format!("{}: {e}", temporary.display())))?;
+    file.write_all(content)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| std::fs::rename(&temporary, path))
+        .map_err(|e| failed(format!("{}: {e}", path.display())))
+}
+
+/// Applies one change to the automation file. A file that does not parse
+/// is never overwritten: it may hold a change made by hand.
+fn edit_automation(edit: &Edit) -> Result<String, Response> {
+    let mut automation = match std::fs::read_to_string(AUTOMATION_FILE) {
+        Ok(text) => Automation::parse(&text).map_err(|e| {
+            Response::error(ErrorCode::InvalidRequest, format!("{AUTOMATION_FILE}: {e}"))
+        })?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Automation::default(),
+        Err(e) => return Err(failed(format!("{AUTOMATION_FILE}: {e}"))),
+    };
+    automation
+        .apply(edit)
+        .map_err(|e| Response::error(ErrorCode::InvalidRequest, e.to_string()))?;
+    write_atomically(AUTOMATION_FILE, automation.to_toml().as_bytes(), 0o644)?;
+    Ok(String::new())
+}
+
+/// The webhook often carries a token: readable by root only.
+fn write_webhook(url: Option<&str>) -> Result<String, Response> {
+    match url {
+        Some(url) => write_atomically(WEBHOOK_FILE, format!("{url}\n").as_bytes(), 0o600),
+        None => match std::fs::remove_file(WEBHOOK_FILE) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(failed(format!("{WEBHOOK_FILE}: {e}"))),
+        },
+    }
+    .map(|()| String::new())
+}
+
+/// Starts the agent's service without waiting for it: a replication can
+/// take hours. Its result appears in the state file.
+fn start_agent() -> Result<String, Response> {
+    let systemctl = ["/usr/bin/systemctl", "/bin/systemctl"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).is_file())
+        .ok_or_else(|| failed("systemctl was not found"))?;
+    let output = std::process::Command::new(systemctl)
+        .args(["start", "--no-block", AGENT_SERVICE])
+        .env_clear()
+        .output()
+        .map_err(|e| failed(format!("{systemctl}: {e}")))?;
+    if output.status.success() {
+        Ok(String::new())
+    } else {
+        Err(failed(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ))
+    }
 }
 
 fn main() -> ExitCode {

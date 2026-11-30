@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=Run the ZFS Toolbox automation every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

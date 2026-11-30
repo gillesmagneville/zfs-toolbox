@@ -6,6 +6,7 @@
 
 use gettextrs::{gettext, pgettext};
 use zfs_core::access::{ActionError, Capabilities, Readiness, Unavailable};
+use zfs_core::automation::{JobState, Keep, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
 use zfs_core::helper::{ErrorCode, TicketPolicy};
 use zfs_core::ops::OperationClass;
@@ -305,6 +306,109 @@ pub fn action_error(error: &ActionError) -> String {
             with(reason, detail)
         }
         ActionError::Failed(detail) => with(gettext("The operation failed."), detail),
+    }
+}
+
+// ----- Automation ----------------------------------------------------------
+
+/// A frequency in minutes: “every hour”, “every 45 minutes”.
+pub fn interval(minutes: u32) -> String {
+    match minutes {
+        15 => gettext("Every 15 minutes"),
+        30 => gettext("Every 30 minutes"),
+        60 => gettext("Every hour"),
+        1440 => gettext("Every day"),
+        10080 => gettext("Every week"),
+        m if m % 1440 == 0 => gettext_f("Every {} days", &[&(m / 1440).to_string()]),
+        m if m % 60 == 0 => gettext_f("Every {} hours", &[&(m / 60).to_string()]),
+        m => gettext_f("Every {} minutes", &[&m.to_string()]),
+    }
+}
+
+/// The retention rules that keep something: “4 latest, 24 hourly, 31 daily”.
+pub fn keep(keep: &Keep) -> String {
+    let rules = [
+        (keep.frequent, gettext("{} latest")),
+        (keep.hourly, gettext("{} hourly")),
+        (keep.daily, gettext("{} daily")),
+        (keep.weekly, gettext("{} weekly")),
+        (keep.monthly, gettext("{} monthly")),
+        (keep.yearly, gettext("{} yearly")),
+    ];
+    rules
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, text)| crate::i18n::fill(text, &[&n.to_string()]))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn notify_on(on: NotifyOn) -> String {
+    match on {
+        NotifyOn::Never => gettext("Never"),
+        NotifyOn::Changes => gettext("When a job fails or works again"),
+        NotifyOn::Always => gettext("After every run"),
+    }
+}
+
+/// One line about a snapshot schedule.
+pub fn snapshot_policy(policy: &SnapshotPolicy) -> String {
+    let mut parts = vec![interval(policy.interval)];
+    if policy.recursive {
+        parts.push(gettext("with the datasets below"));
+    }
+    parts.push(gettext_f("keeps {}", &[&keep(&policy.keep)]));
+    if !policy.enabled {
+        parts.push(gettext("paused"));
+    }
+    parts.join(" · ")
+}
+
+/// One line about a replication.
+pub fn replication(job: &Replication) -> String {
+    let mut parts = vec![
+        gettext_f("{} → {}", &[&job.source, &job.destination()]),
+        interval(job.interval),
+    ];
+    if job.raw {
+        parts.push(gettext("raw"));
+    }
+    if !job.enabled {
+        parts.push(gettext("paused"));
+    }
+    parts.join(" · ")
+}
+
+/// What happened the last time a job ran.
+pub fn job_state(state: Option<&JobState>) -> String {
+    match state {
+        None => gettext("Not run yet"),
+        Some(s) if s.ok => gettext_f("OK on {}: {}", &[&date_time(s.last_run), &s.message]),
+        Some(s) => {
+            let mut text = gettext_f("Failed on {}: {}", &[&date_time(s.last_run), &s.message]);
+            if let Some(success) = s.last_success {
+                text.push(' ');
+                text.push_str(&gettext_f("Last success: {}.", &[&date_time(success)]));
+            }
+            text
+        }
+    }
+}
+
+/// Whether the agent runs on the server.
+pub fn agent_status(overview: &zfs_core::automation::Overview) -> String {
+    if !overview.installed {
+        return gettext("The agent is not installed on this server (package zfs-toolbox): nothing runs automatically.");
+    }
+    if !overview.timer_active {
+        return gettext("The agent is installed but its timer is stopped: run “systemctl enable --now zfs-toolbox-agent.timer” on the server.");
+    }
+    match overview.state.last_run {
+        Some(t) => gettext_f(
+            "The agent runs every 15 minutes. Last run: {}.",
+            &[&date_time(t)],
+        ),
+        None => gettext("The agent runs every 15 minutes; it has not run yet."),
     }
 }
 

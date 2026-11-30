@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=ZFS Toolbox automation (scheduled snapshots, retention, replication)
+Documentation=https://github.com/gillesmagneville/zfs-toolbox
+After=zfs.target zfs-mount.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/zfs-toolbox/automation.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/zfs-toolbox/zfs-toolbox-agent
+Nice=10
+IOSchedulingClass=idle
+# The agent only needs zfs, ssh (replication), sendmail and curl.
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=full
+ReadWritePaths=/var/lib/zfs-toolbox /var/log/zfs-toolbox
+StateDirectory=zfs-toolbox
+LogsDirectory=zfs-toolbox
