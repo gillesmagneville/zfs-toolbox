@@ -604,6 +604,9 @@ fn automation_changes(wanted: &Automation, actual: &Automation, changes: &mut Ve
     if wanted.notify != actual.notify {
         changes.push(Change::Automation(Edit::SetNotify(wanted.notify.clone())));
     }
+    if wanted.alerts != actual.alerts {
+        changes.push(Change::Automation(Edit::SetAlerts(wanted.alerts)));
+    }
 }
 
 // ----- Ansible -----------------------------------------------------------

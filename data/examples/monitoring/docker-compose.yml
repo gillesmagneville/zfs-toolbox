@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Prometheus + Grafana for the metrics of zfs-toolbox-exporter.
+# See README.md in this folder. Both listen on 127.0.0.1 only: put them
+# behind a reverse proxy with authentication to open them to the network.
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    # The host network lets Prometheus reach the exporter on 127.0.0.1:9811.
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=90d
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
+      - prometheus:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  prometheus:
+  grafana:

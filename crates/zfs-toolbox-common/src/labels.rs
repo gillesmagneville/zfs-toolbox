@@ -6,6 +6,7 @@
 
 use gettextrs::{gettext, pgettext};
 use zfs_core::access::{ActionError, Capabilities, Readiness, Unavailable};
+use zfs_core::alerts::{Alerts, Problem};
 use zfs_core::automation::{JobState, Keep, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
 use zfs_core::helper::{ErrorCode, TicketPolicy};
@@ -346,7 +347,9 @@ pub fn keep(keep: &Keep) -> String {
 pub fn notify_on(on: NotifyOn) -> String {
     match on {
         NotifyOn::Never => gettext("Never"),
-        NotifyOn::Changes => gettext("When a job fails or works again"),
+        NotifyOn::Changes => {
+            gettext("When a job fails or a problem appears, and when it is resolved")
+        }
         NotifyOn::Always => gettext("After every run"),
     }
 }
@@ -429,6 +432,96 @@ pub fn exporter_status(status: &zfs_core::metrics::ExporterStatus) -> String {
         (false, true) => gettext("The exporter is enabled but not running: see “journalctl -u zfs-toolbox-exporter” on the server."),
         (false, false) => gettext("Off. Start it to let Prometheus collect the state of the pools, disks, scrubs, datasets, snapshots, ARC and automation."),
     }
+}
+
+/// One problem found by the health checks: `tank: 85% full (limit 80%)`.
+pub fn problem(problem: &Problem) -> String {
+    let text = match problem {
+        Problem::PoolHealth { state, .. } => gettext_f(
+            "the pool is {}",
+            &[&health(&Health::parse(state)).to_lowercase()],
+        ),
+        Problem::DeviceErrors {
+            errors,
+            data_errors,
+            ..
+        } => match (errors, data_errors) {
+            (0, _) => gettext("data errors (zpool status -v lists the files)"),
+            (n, false) => gettext_f(
+                "{} read, write or checksum error(s) on the disks",
+                &[&n.to_string()],
+            ),
+            (n, true) => gettext_f(
+                "{} error(s) on the disks, and data errors",
+                &[&n.to_string()],
+            ),
+        },
+        Problem::Capacity { percent, limit, .. } => gettext_f(
+            "{}% full (limit: {}%)",
+            &[&percent.to_string(), &limit.to_string()],
+        ),
+        Problem::Scrub {
+            days: Some(days),
+            limit,
+            ..
+        } => gettext_f(
+            "last scrub {} days ago (limit: {} days)",
+            &[&days.to_string(), &limit.to_string()],
+        ),
+        Problem::Scrub { days: None, .. } => gettext("never scrubbed"),
+    };
+    format!("{}: {text}", problem.pool())
+}
+
+/// The health checks that run, in one line.
+pub fn alerts(alerts: &Alerts) -> String {
+    let mut parts = Vec::new();
+    if alerts.pool_health {
+        parts.push(gettext("pool state"));
+    }
+    if alerts.device_errors {
+        parts.push(gettext("disk errors"));
+    }
+    if alerts.capacity > 0 {
+        parts.push(gettext_f(
+            "space above {}%",
+            &[&alerts.capacity.to_string()],
+        ));
+    }
+    if alerts.scrub_days > 0 {
+        parts.push(gettext_f(
+            "scrub older than {} days",
+            &[&alerts.scrub_days.to_string()],
+        ));
+    }
+    if parts.is_empty() {
+        gettext("No check")
+    } else {
+        parts.join(", ")
+    }
+}
+
+/// Whether this desktop shows the problems of a server.
+pub fn desktop_status(followed: bool, timer_active: bool) -> String {
+    match (followed, timer_active) {
+        (false, _) => gettext("Not shown on this desktop."),
+        (true, true) => gettext("Shown on this desktop (checked every 5 minutes)."),
+        (true, false) => gettext("Followed, but the user timer zfs-toolbox-notify.timer is not running: choose “Show on this desktop” again, or run “systemctl --user enable --now zfs-toolbox-notify.timer”."),
+    }
+}
+
+/// The problems present on a server, one per line, with their start.
+pub fn active_alerts(state: &zfs_core::automation::AgentState) -> Vec<String> {
+    state
+        .alerts
+        .values()
+        .map(|a| {
+            gettext_f(
+                "{} (since {})",
+                &[&problem(&a.problem), &date_time(a.since)],
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -810,8 +810,65 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
     }
     page.add(&replications);
 
+    let alerts = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Health alerts")))
+        .description(escape(&gettext(
+            "Checked by the agent at every run, even without any job, and sent as below.",
+        )))
+        .build();
+    alerts.set_header_suffix(Some(&menu_button(
+        &context.actions,
+        Subject::Alerts(config.alerts),
+    )));
+    alerts.add(&info_row(
+        &gettext("Checks"),
+        &labels::alerts(&config.alerts),
+    ));
+    let problems = labels::active_alerts(&overview.state);
+    if problems.is_empty() {
+        let row = adw::ActionRow::builder()
+            .title(escape(&gettext("No problem found at the last run.")))
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name("emblem-ok-symbolic"));
+        alerts.add(&row);
+    }
+    for problem in problems {
+        let row = adw::ActionRow::builder()
+            .title(escape(&problem))
+            .title_lines(0)
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        alerts.add(&row);
+    }
+    page.add(&alerts);
+
+    let desktop = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Desktop notifications")))
+        .description(escape(&gettext(
+            "On this computer, for the user of this session: failed jobs and health alerts of this server, even when ZFS Toolbox is closed.",
+        )))
+        .build();
+    let followed = zfs_toolbox_common::desktop::DesktopConfig::load().follows(&context.server.name);
+    let active = zfs_toolbox_common::desktop::timer_active();
+    desktop.set_header_suffix(Some(&menu_button(
+        &context.actions,
+        Subject::Desktop {
+            server: context.server.name.clone(),
+            followed,
+            active,
+        },
+    )));
+    desktop.add(&info_row(
+        &gettext("This desktop"),
+        &labels::desktop_status(followed, active),
+    ));
+    page.add(&desktop);
+
     let notify = adw::PreferencesGroup::builder()
         .title(escape(&gettext("Notifications")))
+        .description(escape(&gettext(
+            "Reports of the jobs and health alerts, sent by the server.",
+        )))
         .build();
     notify.set_header_suffix(Some(&menu_button(&context.actions, automation())));
     notify.add(&info_row(

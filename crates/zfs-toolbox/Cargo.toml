@@ -32,6 +32,7 @@ license-file = ["../../LICENSE", "0"]
 section = "admin"
 priority = "optional"
 depends = "$auto, zfsutils-linux, pkexec | policykit-1"
+recommends = "libnotify-bin"
 extended-description = """\
 A native GTK4 desktop application to manage OpenZFS on Linux: pools, datasets, \
 snapshots and retention, replication, disk health and scrubs, mounting and \
@@ -55,10 +56,20 @@ assets = [
     ["../../data/examples/automation.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/state.yaml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/prometheus-alerts.yml", "usr/share/doc/zfs-toolbox/examples/", "644"],
+    ["../../data/examples/monitoring/README.md", "usr/share/doc/zfs-toolbox/examples/monitoring/", "644"],
+    ["../../data/examples/monitoring/docker-compose.yml", "usr/share/doc/zfs-toolbox/examples/monitoring/", "644"],
+    ["../../data/examples/monitoring/prometheus.yml", "usr/share/doc/zfs-toolbox/examples/monitoring/", "644"],
+    ["../../data/examples/monitoring/grafana/datasources/prometheus.yml", "usr/share/doc/zfs-toolbox/examples/monitoring/grafana/datasources/", "644"],
+    ["../../data/examples/monitoring/grafana/dashboards/zfs-toolbox.yml", "usr/share/doc/zfs-toolbox/examples/monitoring/grafana/dashboards/", "644"],
+    ["../../data/grafana/zfs-toolbox-dashboard.json", "usr/share/zfs-toolbox/grafana/", "644"],
+    ["../../data/systemd/user/zfs-toolbox-notify.service", "usr/lib/systemd/user/", "644"],
+    ["../../data/systemd/user/zfs-toolbox-notify.timer", "usr/lib/systemd/user/", "644"],
 ]
-# The agent's timer is enabled and started at installation; the service
-# itself does nothing until /etc/zfs-toolbox/automation.toml exists. The
-# metrics exporter stays off until it is enabled from the application.
+# The agent's timer is enabled and started at installation: with no
+# automation.toml it only runs the health checks (default limits), which
+# feed the desktop notifications. The metrics exporter stays off until it
+# is enabled from the application; so do the desktop notifications, a
+# systemd user timer enabled by each user who wants them.
 maintainer-scripts = "../../data/debian/"
 systemd-units = [
     { unit-name = "zfs-toolbox-agent", unit-scripts = "../../data/systemd/", enable = true, start = true },
@@ -91,12 +102,23 @@ assets = [
     { source = "data/examples/automation.toml", dest = "/usr/share/doc/zfs-toolbox/examples/automation.toml", mode = "644", doc = true },
     { source = "data/examples/state.yaml", dest = "/usr/share/doc/zfs-toolbox/examples/state.yaml", mode = "644", doc = true },
     { source = "data/examples/prometheus-alerts.yml", dest = "/usr/share/doc/zfs-toolbox/examples/prometheus-alerts.yml", mode = "644", doc = true },
+    { source = "data/examples/monitoring/README.md", dest = "/usr/share/doc/zfs-toolbox/examples/monitoring/README.md", mode = "644", doc = true },
+    { source = "data/examples/monitoring/docker-compose.yml", dest = "/usr/share/doc/zfs-toolbox/examples/monitoring/docker-compose.yml", mode = "644", doc = true },
+    { source = "data/examples/monitoring/prometheus.yml", dest = "/usr/share/doc/zfs-toolbox/examples/monitoring/prometheus.yml", mode = "644", doc = true },
+    { source = "data/examples/monitoring/grafana/datasources/prometheus.yml", dest = "/usr/share/doc/zfs-toolbox/examples/monitoring/grafana/datasources/prometheus.yml", mode = "644", doc = true },
+    { source = "data/examples/monitoring/grafana/dashboards/zfs-toolbox.yml", dest = "/usr/share/doc/zfs-toolbox/examples/monitoring/grafana/dashboards/zfs-toolbox.yml", mode = "644", doc = true },
+    { source = "data/grafana/zfs-toolbox-dashboard.json", dest = "/usr/share/zfs-toolbox/grafana/zfs-toolbox-dashboard.json", mode = "644" },
+    { source = "data/systemd/user/zfs-toolbox-notify.service", dest = "/usr/lib/systemd/user/zfs-toolbox-notify.service", mode = "644" },
+    { source = "data/systemd/user/zfs-toolbox-notify.timer", dest = "/usr/lib/systemd/user/zfs-toolbox-notify.timer", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/licenses/zfs-toolbox/LICENSE", mode = "644", doc = true },
 ]
 
 post_install_script = "systemctl daemon-reload >/dev/null 2>&1 || :; systemctl enable --now zfs-toolbox-agent.timer >/dev/null 2>&1 || :"
 pre_uninstall_script = "if [ $1 -eq 0 ]; then systemctl disable --now zfs-toolbox-agent.timer zfs-toolbox-exporter.service >/dev/null 2>&1 || :; fi"
 post_uninstall_script = "systemctl daemon-reload >/dev/null 2>&1 || :"
+
+[package.metadata.generate-rpm.recommends]
+libnotify = "*"
 
 [package.metadata.generate-rpm.requires]
 gtk4 = ">= 4.6"

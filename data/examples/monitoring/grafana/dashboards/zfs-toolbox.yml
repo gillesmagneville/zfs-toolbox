@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Loads every dashboard of this folder (put zfs-toolbox-dashboard.json here).
+apiVersion: 1
+providers:
+  - name: zfs-toolbox
+    folder: ZFS
+    type: file
+    options:
+      path: /etc/grafana/provisioning/dashboards

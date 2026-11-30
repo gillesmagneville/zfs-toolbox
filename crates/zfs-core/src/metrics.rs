@@ -713,6 +713,21 @@ pub fn collect(registry: &mut Registry, inventory: &Inventory, utc_offset: i64) 
                 );
             }
         }
+        registry.gauge(
+            "zfs_toolbox_alerts_active",
+            "Problems found by the agent's health checks, still present.",
+            &[],
+            overview.state.alerts.len() as f64,
+        );
+        for active in overview.state.alerts.values() {
+            let problem = &active.problem;
+            registry.gauge(
+                "zfs_toolbox_alert_since_timestamp_seconds",
+                "Since when a problem found by the agent is present, by pool and check.",
+                &[("pool", problem.pool()), ("check", problem.check())],
+                active.since as f64,
+            );
+        }
     }
 }
 
@@ -836,6 +851,7 @@ mod tests {
                 state: AgentState {
                     last_run: Some(1_000),
                     jobs,
+                    ..AgentState::default()
                 },
                 installed: true,
                 timer_active: true,
@@ -951,6 +967,48 @@ mod tests {
             }
         }
         assert!(checked > 8);
+    }
+
+    #[test]
+    fn grafana_dashboard_uses_existing_metrics() {
+        fn exprs(value: &serde_json::Value, out: &mut Vec<String>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    for (key, v) in map {
+                        match (key.as_str(), v) {
+                            ("expr", serde_json::Value::String(e)) => out.push(e.clone()),
+                            _ => exprs(v, out),
+                        }
+                    }
+                }
+                serde_json::Value::Array(list) => list.iter().for_each(|v| exprs(v, out)),
+                _ => {}
+            }
+        }
+        let text = include_str!("../../../data/grafana/zfs-toolbox-dashboard.json");
+        let dashboard: serde_json::Value = serde_json::from_str(text).unwrap();
+        let mut list = Vec::new();
+        exprs(&dashboard, &mut list);
+        let mut inventory = inventory();
+        inventory.arc = Ok(ArcSummary::default());
+        let rendered = render(&inventory, 0);
+        let mut checked = 0;
+        for expr in &list {
+            for word in expr.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                // Some families only appear with a running scrub or an
+                // active alert: those are looked up in this file.
+                let source = include_str!("metrics.rs");
+                if word.starts_with("zfs_") && word != "zfs_toolbox_up" {
+                    assert!(
+                        rendered.contains(&format!("# TYPE {word} "))
+                            || source.contains(&format!("\"{word}\",")),
+                        "{word} is not a metric"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 25, "{checked}");
     }
 
     #[test]

@@ -57,3 +57,8 @@ automation:
   notify:
     on: changes
     email: admin@example.org
+  alerts:
+    pool_health: true
+    device_errors: true
+    capacity: 80
+    scrub_days: 35

@@ -317,6 +317,8 @@ pub enum Request {
     },
     /// Starts the agent now, in the background.
     AutomationRun {},
+    /// Sends a test message by e-mail and to the webhook.
+    NotifyTest {},
 
     // ----- Metrics -----
     /// Starts the Prometheus exporter on this address (and at boot), or
@@ -343,6 +345,8 @@ pub enum Step {
     WriteWebhook(Option<String>),
     /// `systemctl start --no-block zfs-toolbox-agent.service`.
     StartAgent,
+    /// `zfs-toolbox-agent --test-notify`: sends a test message now.
+    TestNotify,
     /// Writes the exporter's configuration then enables and restarts it,
     /// or disables and stops it.
     ConfigureExporter(Option<String>),
@@ -608,9 +612,11 @@ impl Request {
                 Edit::SetReplication(_) => "automation-replication-set",
                 Edit::RemoveReplication(_) => "automation-replication-remove",
                 Edit::SetNotify(_) => "automation-notify-set",
+                Edit::SetAlerts(_) => "automation-alerts-set",
             },
             Request::WebhookSet { .. } => "webhook-set",
             Request::AutomationRun {} => "automation-run",
+            Request::NotifyTest {} => "notify-test",
             Request::ExporterSet { listen: Some(_) } => "exporter-enable",
             Request::ExporterSet { listen: None } => "exporter-disable",
         }
@@ -639,7 +645,8 @@ impl Request {
             | Request::PoolSet { .. }
             | Request::Online { .. }
             | Request::WebhookSet { .. }
-            | Request::AutomationRun {} => Standard,
+            | Request::AutomationRun {}
+            | Request::NotifyTest {} => Standard,
             // Sending data elsewhere is sensitive; so is stopping the
             // snapshots or backups of a dataset.
             // Serving the metrics beyond this computer publishes the
@@ -650,6 +657,9 @@ impl Request {
             },
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) | Edit::SetNotify(_) => Standard,
+                // Turning a health check off hides problems.
+                Edit::SetAlerts(alerts) if alerts.disables_any() => Sensitive,
+                Edit::SetAlerts(_) => Standard,
                 Edit::RemoveSnapshot(_) | Edit::SetReplication(_) | Edit::RemoveReplication(_) => {
                     Sensitive
                 }
@@ -746,8 +756,11 @@ impl Request {
                 Edit::SetReplication(r) => vec![r.name.clone(), r.source.clone(), r.destination()],
                 Edit::RemoveReplication(n) => one(n),
                 Edit::SetNotify(n) => n.email.iter().cloned().collect(),
+                Edit::SetAlerts(_) => Vec::new(),
             },
-            Request::WebhookSet { .. } | Request::AutomationRun {} => Vec::new(),
+            Request::WebhookSet { .. } | Request::AutomationRun {} | Request::NotifyTest {} => {
+                Vec::new()
+            }
             Request::ExporterSet { listen } => listen.iter().cloned().collect(),
         }
     }
@@ -967,7 +980,7 @@ impl Request {
                 Some(url) => crate::automation::validate_webhook(url.expose()),
                 None => Ok(()),
             },
-            Request::AutomationRun {} => Ok(()),
+            Request::AutomationRun {} | Request::NotifyTest {} => Ok(()),
             Request::ExporterSet { listen } => match listen {
                 Some(listen) => crate::metrics::validate_listen(listen),
                 None => Ok(()),
@@ -1295,6 +1308,7 @@ impl Request {
                 url.as_ref().map(|u| u.expose().to_owned()),
             )],
             Request::AutomationRun {} => vec![Step::StartAgent],
+            Request::NotifyTest {} => vec![Step::TestNotify],
             Request::ExporterSet { listen } => vec![Step::ConfigureExporter(listen.clone())],
         }
     }

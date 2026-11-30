@@ -82,6 +82,7 @@ fn edit_line(edit: &Edit) -> String {
         ),
         Edit::RemoveReplication(n) => gettext_f("Remove the replication {}", &[n]),
         Edit::SetNotify(n) => gettext_f("Notifications: {}", &[&labels::notify_on(n.on)]),
+        Edit::SetAlerts(a) => gettext_f("Health alerts: {}", &[&labels::alerts(a)]),
     }
 }
 

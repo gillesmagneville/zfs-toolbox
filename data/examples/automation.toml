@@ -34,3 +34,12 @@ keep = { frequent = 4, daily = 31, monthly = 12 }   # on the target
 [notify]
 on = "changes"            # never | changes (fails, then works again) | always
 email = "admin@example.org"
+
+# Health alerts: checked at every run, even without any job, and sent like
+# the reports above (a problem when it appears, then when it is resolved).
+# The desktops that follow this server show them too.
+[alerts]
+pool_health = true        # a pool that is not ONLINE
+device_errors = true      # read, write or checksum errors, data errors
+capacity = 80             # % of used space from which a pool is reported (0: off)
+scrub_days = 35           # days without a scrub before a pool is reported (0: off)

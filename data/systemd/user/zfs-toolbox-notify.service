@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Desktop notifications of ZFS Toolbox, for the user of this session.
+# Enabled from the application (Automation page, Desktop notifications).
+[Unit]
+Description=ZFS Toolbox desktop notifications (problems of the followed servers)
+Documentation=https://github.com/gillesmagneville/zfs-toolbox
+ConditionPathExists=%E/zfs-toolbox/notify.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/zfs-toolbox-tui notify
+Nice=10

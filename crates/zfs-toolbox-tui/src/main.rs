@@ -25,7 +25,7 @@ use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
 use zfs_core::ops::{OperationClass, Request};
 use zfs_core::server::{self, Server};
-use zfs_toolbox_common::actions::{self, Action, Subject};
+use zfs_toolbox_common::actions::{self, Action, Subject, Values};
 use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
@@ -197,6 +197,10 @@ impl App {
             self.popup = Popup::Form(Box::new(Form::new(action, &self.caps)));
             return Ok(());
         }
+        if action.id.is_local() {
+            self.run_local(&action, &action.defaults(), terminal);
+            return Ok(());
+        }
         match action.request(&action.defaults()) {
             Ok(request) => self.run(&action.label, Envelope::new(request), terminal),
             Err(message) => {
@@ -207,6 +211,20 @@ impl App {
                 Ok(())
             }
         }
+    }
+
+    /// Runs an action that stays on this computer.
+    fn run_local(&mut self, action: &Action, values: &Values, terminal: &mut DefaultTerminal) {
+        let result = actions::run_local(action, values);
+        if result.is_ok() {
+            let _ = self.load(terminal);
+        }
+        self.popup = Popup::Message {
+            title: action.label.trim_end_matches('…').to_owned(),
+            lines: match result {
+                Ok(m) | Err(m) => m.lines().map(str::to_owned).collect(),
+            },
+        };
     }
 
     /// Runs a request. The terminal is given back meanwhile, so that
@@ -225,6 +243,9 @@ impl App {
         *terminal = ratatui::init();
         let lines = match &result {
             Ok(output) if is_import_list => actions::import_list_lines(output),
+            Ok(output) if matches!(envelope.request, Request::NotifyTest {}) => {
+                output.lines().map(str::to_owned).collect()
+            }
             Ok(_) => vec![gettext_f("{}: done.", &[&label])],
             Err(error) => labels::action_error(error)
                 .lines()
@@ -476,6 +497,11 @@ impl App {
                     let label = form.action.label.clone();
                     self.popup = Popup::None;
                     self.run(&label, *envelope, terminal)?;
+                }
+                Outcome::Local(values) => {
+                    let action = form.action.clone();
+                    self.popup = Popup::None;
+                    self.run_local(&action, &values, terminal);
                 }
             },
             Popup::Actions {
@@ -943,6 +969,8 @@ fn subject_title(subject: &Subject) -> String {
         Subject::SnapshotPolicy(policy) => policy.dataset.clone(),
         Subject::Replication(job) => job.name.clone(),
         Subject::Exporter(_) => gettext("Metrics (Prometheus)"),
+        Subject::Alerts(_) => gettext("Health alerts"),
+        Subject::Desktop { .. } => gettext("Desktop notifications"),
     }
 }
 
@@ -963,7 +991,7 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
 }
 
 fn usage() -> String {
-    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n       zfs-toolbox-tui [--server NAME] plan FILE\n       zfs-toolbox-tui [--server NAME] apply FILE [--ticket NUMBER] [--yes]\n       zfs-toolbox-tui [--server NAME] metrics\n\nShows and manages the pools, datasets, snapshots, health, tuning, automation and declarative state of a ZFS server.\nexport writes the state as YAML (or an Ansible playbook); plan compares a file with the server (exit code 2 when they differ); apply applies it.\nmetrics prints the metrics of the server in the Prometheus format.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
+    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n       zfs-toolbox-tui [--server NAME] plan FILE\n       zfs-toolbox-tui [--server NAME] apply FILE [--ticket NUMBER] [--yes]\n       zfs-toolbox-tui [--server NAME] metrics\n       zfs-toolbox-tui grafana [-o FILE]\n       zfs-toolbox-tui notify [--test]\n\nShows and manages the pools, datasets, snapshots, health, tuning, automation and declarative state of a ZFS server.\nexport writes the state as YAML (or an Ansible playbook); plan compares a file with the server (exit code 2 when they differ); apply applies it.\nmetrics prints the metrics of the server in the Prometheus format; grafana writes the matching Grafana dashboard.\nnotify shows the problems of the servers followed by this desktop (run every 5 minutes by zfs-toolbox-notify.timer).\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
 }
 
 fn main() -> io::Result<()> {
@@ -1005,6 +1033,45 @@ fn main() -> io::Result<()> {
                         std::process::exit(2);
                     }
                 }
+            }
+            "notify" => {
+                // One pass of the desktop notifications (run by the user
+                // timer zfs-toolbox-notify.timer), or a test.
+                let result = if args.any(|a| a == "--test") {
+                    zfs_toolbox_common::desktop::test()
+                } else {
+                    zfs_toolbox_common::desktop::run_once(&servers)
+                        .map(|n| gettext_f("{} notification(s) shown.", &[&n.to_string()]))
+                };
+                match result {
+                    Ok(message) => println!("{message}"),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        std::process::exit(1);
+                    }
+                }
+                return Ok(());
+            }
+            "grafana" => {
+                let rest: Vec<String> = args.by_ref().collect();
+                let output = match rest.as_slice() {
+                    [] => None,
+                    [flag, file] if flag == "-o" || flag == "--output" => Some(file.clone()),
+                    _ => {
+                        eprintln!("{}", usage());
+                        std::process::exit(2);
+                    }
+                };
+                match output {
+                    None => print!("{}", actions::GRAFANA_DASHBOARD),
+                    Some(file) => {
+                        if let Err(e) = std::fs::write(&file, actions::GRAFANA_DASHBOARD) {
+                            eprintln!("{file}: {e}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                return Ok(());
             }
             "export" | "plan" | "apply" | "metrics" => {
                 let mut rest = vec![arg.clone()];
