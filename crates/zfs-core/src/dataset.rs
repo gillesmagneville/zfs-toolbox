@@ -44,6 +44,10 @@ pub struct Dataset {
     pub key_location: Option<String>,
     /// Snapshot this dataset was cloned from.
     pub origin: Option<String>,
+    /// `quota`: limit on the dataset and everything below it.
+    pub quota: Option<u64>,
+    /// `refquota`: limit on the data the dataset itself references.
+    pub refquota: Option<u64>,
 }
 
 impl Dataset {
@@ -122,9 +126,16 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
                 key_format: optional(f[10]),
                 key_location: optional(f[11]),
                 origin: optional(f[12]),
+                quota: limit(f[13]),
+                refquota: limit(f[14]),
             })
         })
         .collect()
+}
+
+/// A quota: `0`, `none` and `-` (volumes) mean no limit.
+fn limit(value: &str) -> Option<u64> {
+    value.parse().ok().filter(|&v| v > 0)
 }
 
 /// Lists every filesystem and volume of the imported pools.
@@ -137,10 +148,10 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "\
-rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone\t-
-rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone\t-
-rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt\t-
-rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone\t-
+rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone\t-\t0\t0
+rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone\t-\t100000000\tnone
+rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt\t-\t0\t0
+rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone\t-\t-\t-
 ";
 
     #[test]
@@ -158,6 +169,10 @@ rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tno
         assert_eq!(ds[3].kind, DatasetKind::Volume);
         assert_eq!(ds[3].mountpoint, None);
         assert_eq!(ds[3].pool(), "rpool");
+        assert_eq!(ds[1].quota, Some(100_000_000));
+        assert_eq!(ds[1].refquota, None);
+        assert_eq!(ds[0].quota, None);
+        assert_eq!(ds[3].quota, None);
     }
 
     #[test]

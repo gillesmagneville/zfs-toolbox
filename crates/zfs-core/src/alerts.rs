@@ -2,7 +2,8 @@
 //! Health alerts: the checks the agent runs on every pool at each pass.
 //!
 //! A pool that is not ONLINE, a disk with errors, a pool fuller than the
-//! limit and a scrub older than the limit are *problems*. The agent keeps
+//! limit, datasets short of space and a scrub older than the limit are
+//! *problems*. The agent keeps
 //! the active ones in its state file, with the time they appeared, and
 //! notifies when one appears or goes away (by e-mail, webhook, and on the
 //! desktops that follow the server).
@@ -13,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::dataset::Dataset;
 use crate::pool::Pool;
+use crate::space::{self, Limit};
 use crate::status::{PoolStatus, ScanKind};
 use crate::{Error, Result};
 
@@ -29,8 +32,15 @@ pub struct Alerts {
     pub pool_health: bool,
     /// Read, write or checksum errors on a disk, or data errors.
     pub device_errors: bool,
-    /// Used space, in percent, from which a pool is reported (0: never).
+    /// Raw fill of the pool (`zpool list` CAP), in percent, from which a
+    /// pool is reported (0: never).
     pub capacity: u8,
+    /// Share of the space usable by the datasets (reservations counted
+    /// as used) from which a pool, or a dataset limited by its quota, is
+    /// reported as a warning (0: never).
+    pub space_warning: u8,
+    /// Same, reported as critical (0: never).
+    pub space_critical: u8,
     /// Days after which a pool not scrubbed is reported (0: never).
     pub scrub_days: u32,
 }
@@ -41,6 +51,8 @@ impl Default for Alerts {
             pool_health: true,
             device_errors: true,
             capacity: 80,
+            space_warning: 80,
+            space_critical: 90,
             scrub_days: 35,
         }
     }
@@ -48,9 +60,17 @@ impl Default for Alerts {
 
 impl Alerts {
     pub fn validate(&self) -> Result<()> {
-        if self.capacity > 100 {
+        if self.capacity > 100 || self.space_warning > 100 || self.space_critical > 100 {
             return Err(Error::InvalidConfig {
-                reason: "the capacity limit is a percentage (0 to 100)".into(),
+                reason: "the space limits are percentages (0 to 100)".into(),
+            });
+        }
+        if self.space_warning > 0
+            && self.space_critical > 0
+            && self.space_warning >= self.space_critical
+        {
+            return Err(Error::InvalidConfig {
+                reason: "the space warning must be below the critical limit".into(),
             });
         }
         if self.scrub_days > MAX_SCRUB_DAYS {
@@ -63,7 +83,12 @@ impl Alerts {
 
     /// Whether a check is turned off: hiding problems is sensitive.
     pub fn disables_any(&self) -> bool {
-        !self.pool_health || !self.device_errors || self.capacity == 0 || self.scrub_days == 0
+        !self.pool_health
+            || !self.device_errors
+            || self.capacity == 0
+            || self.space_warning == 0
+            || self.space_critical == 0
+            || self.scrub_days == 0
     }
 }
 
@@ -85,6 +110,18 @@ pub enum Problem {
         percent: u8,
         limit: u8,
     },
+    /// Little space left for the datasets of a pool (`dataset` is then
+    /// the pool's name), or for a dataset limited by its own quota.
+    Space {
+        pool: String,
+        dataset: String,
+        /// `pool`, `quota` or `refquota`.
+        limited_by: String,
+        percent: u8,
+        available: u64,
+        limit: u8,
+        critical: bool,
+    },
     /// The last scrub is older than the limit; `days` is `None` when the
     /// pool was never scrubbed.
     Scrub {
@@ -100,13 +137,27 @@ impl Problem {
             Problem::PoolHealth { pool, .. }
             | Problem::DeviceErrors { pool, .. }
             | Problem::Capacity { pool, .. }
+            | Problem::Space { pool, .. }
             | Problem::Scrub { pool, .. } => pool,
         }
     }
 
-    /// Identifies the check: `pool:tank:health`.
+    /// What the problem is about: the pool, or a dataset with a quota.
+    pub fn subject(&self) -> &str {
+        match self {
+            Problem::Space { dataset, .. } => dataset,
+            _ => self.pool(),
+        }
+    }
+
+    /// Identifies the check: `pool:tank:health`, `dataset:tank/home:space`.
     pub fn key(&self) -> String {
-        check_key(self.pool(), self.check())
+        match self {
+            Problem::Space { dataset, pool, .. } if dataset != pool => {
+                dataset_key(dataset, self.check())
+            }
+            _ => check_key(self.pool(), self.check()),
+        }
     }
 
     pub fn check(&self) -> &'static str {
@@ -114,6 +165,10 @@ impl Problem {
             Problem::PoolHealth { .. } => "health",
             Problem::DeviceErrors { .. } => "devices",
             Problem::Capacity { .. } => "capacity",
+            Problem::Space {
+                critical: false, ..
+            } => "space",
+            Problem::Space { critical: true, .. } => "space-critical",
             Problem::Scrub { .. } => "scrub",
         }
     }
@@ -121,6 +176,10 @@ impl Problem {
 
 pub fn check_key(pool: &str, check: &str) -> String {
     format!("pool:{pool}:{check}")
+}
+
+fn dataset_key(dataset: &str, check: &str) -> String {
+    format!("dataset:{dataset}:{check}")
 }
 
 /// A problem still present, and since when.
@@ -140,7 +199,8 @@ pub struct Evaluation {
 
 /// Runs the checks.
 ///
-/// `first_seen` gives, for each pool, when the agent first saw it: a pool
+/// `datasets` is `None` when they could not be listed: the space checks
+/// do not run. `first_seen` gives, for each pool, when the agent first saw it: a pool
 /// never scrubbed is reported only once it has existed longer than the
 /// limit. `utc_offset` is the server's offset from UTC (`zpool status`
 /// prints local times).
@@ -148,6 +208,7 @@ pub fn evaluate(
     alerts: &Alerts,
     pools: &[Pool],
     statuses: &[PoolStatus],
+    datasets: Option<&[Dataset]>,
     now: i64,
     utc_offset: i64,
     first_seen: &BTreeMap<String, i64>,
@@ -229,7 +290,49 @@ pub fn evaluate(
             }
         }
     }
+    if let Some(datasets) = datasets {
+        space_checks(alerts, datasets, &mut eval);
+    }
     eval
+}
+
+/// One warning or critical problem per pool, and per dataset limited by
+/// its own quota. When critical, the warning is dropped without a
+/// "resolved" notification: only the worse one stays.
+fn space_checks(alerts: &Alerts, datasets: &[Dataset], eval: &mut Evaluation) {
+    if alerts.space_warning == 0 && alerts.space_critical == 0 {
+        return;
+    }
+    for usage in space::usages(datasets) {
+        let key = |check: &str| match usage.limit {
+            Limit::Pool => check_key(&usage.pool, check),
+            _ => dataset_key(&usage.dataset, check),
+        };
+        let percent = usage.percent();
+        let critical = alerts.space_critical > 0 && percent >= alerts.space_critical;
+        if alerts.space_critical > 0 {
+            eval.checked.insert(key("space-critical"));
+        }
+        if alerts.space_warning > 0 && !critical {
+            eval.checked.insert(key("space"));
+        }
+        let limit = if critical {
+            alerts.space_critical
+        } else if alerts.space_warning > 0 && percent >= alerts.space_warning {
+            alerts.space_warning
+        } else {
+            continue;
+        };
+        eval.problems.push(Problem::Space {
+            pool: usage.pool.clone(),
+            dataset: usage.dataset.clone(),
+            limited_by: usage.limit.name().into(),
+            percent,
+            available: usage.available,
+            limit,
+            critical,
+        });
+    }
 }
 
 fn health_name(health: &crate::pool::Health) -> String {
@@ -342,7 +445,15 @@ errors: No known data errors
         let statuses = parse_status(DEGRADED);
         let mut seen = BTreeMap::new();
         seen.insert("data".to_owned(), NOW - 10 * DAY);
-        let eval = evaluate(&Alerts::default(), &pools, &statuses, NOW, 3600, &seen);
+        let eval = evaluate(
+            &Alerts::default(),
+            &pools,
+            &statuses,
+            None,
+            NOW,
+            3600,
+            &seen,
+        );
         assert_eq!(
             eval.problems,
             vec![
@@ -371,7 +482,15 @@ errors: No known data errors
 
         // "data" was never scrubbed, but is new: only reported later.
         seen.insert("data".to_owned(), NOW - 40 * DAY);
-        let eval = evaluate(&Alerts::default(), &pools, &statuses, NOW, 3600, &seen);
+        let eval = evaluate(
+            &Alerts::default(),
+            &pools,
+            &statuses,
+            None,
+            NOW,
+            3600,
+            &seen,
+        );
         assert!(eval.problems.contains(&Problem::Scrub {
             pool: "data".into(),
             days: None,
@@ -383,11 +502,14 @@ errors: No known data errors
             pool_health: false,
             device_errors: false,
             capacity: 0,
+            space_warning: 0,
+            space_critical: 0,
             scrub_days: 0,
         };
         assert!(off.disables_any());
         assert!(!Alerts::default().disables_any());
-        let eval = evaluate(&off, &pools, &statuses, NOW, 0, &seen);
+        let datasets = space_sample(70, 95);
+        let eval = evaluate(&off, &pools, &statuses, Some(&datasets), NOW, 0, &seen);
         assert!(eval.checked.is_empty() && eval.problems.is_empty());
     }
 
@@ -438,8 +560,93 @@ errors: No known data errors
             ..Alerts::default()
         };
         assert!(bad.validate().is_err());
+        let bad = Alerts {
+            space_warning: 90,
+            space_critical: 90,
+            ..Alerts::default()
+        };
+        assert!(bad.validate().is_err());
+        let only_critical = Alerts {
+            space_warning: 0,
+            ..Alerts::default()
+        };
+        assert!(only_critical.validate().is_ok());
+        assert!(only_critical.disables_any());
+        // A configuration written before the space checks gets them.
         let parsed: Alerts = toml::from_str("capacity = 90").unwrap();
         assert_eq!(parsed.capacity, 90);
+        assert_eq!((parsed.space_warning, parsed.space_critical), (80, 90));
         assert!(parsed.pool_health);
+    }
+
+    /// A pool whose datasets use `pool`% of their space, and a dataset
+    /// with a quota using `home`% of it.
+    fn space_sample(pool: u64, home: u64) -> Vec<Dataset> {
+        let line = |name: &str, used: u64, avail: u64, quota: u64| {
+            format!("{name}\tfilesystem\t{used}\t{avail}\t{used}\t-\tyes\toff\t-\t-\tnone\tnone\t-\t{quota}\t0\n")
+        };
+        let text = line("tank", pool, 100 - pool, 0) + &line("tank/home", home, 100 - home, 100);
+        crate::dataset::parse_dataset_list(&text).unwrap()
+    }
+
+    #[test]
+    fn checks_the_space_of_the_datasets() {
+        let alerts = Alerts::default();
+        let run = |datasets: &[Dataset]| {
+            evaluate(&alerts, &[], &[], Some(datasets), NOW, 0, &BTreeMap::new())
+        };
+
+        let eval = run(&space_sample(70, 50));
+        assert!(eval.problems.is_empty());
+        assert_eq!(eval.checked.len(), 4);
+
+        let eval = run(&space_sample(85, 95));
+        assert_eq!(
+            eval.problems,
+            vec![
+                Problem::Space {
+                    pool: "tank".into(),
+                    dataset: "tank".into(),
+                    limited_by: "pool".into(),
+                    percent: 85,
+                    available: 15,
+                    limit: 80,
+                    critical: false,
+                },
+                Problem::Space {
+                    pool: "tank".into(),
+                    dataset: "tank/home".into(),
+                    limited_by: "quota".into(),
+                    percent: 95,
+                    available: 5,
+                    limit: 90,
+                    critical: true,
+                },
+            ]
+        );
+        assert_eq!(eval.problems[0].key(), "pool:tank:space");
+        assert_eq!(eval.problems[1].key(), "dataset:tank/home:space-critical");
+        assert_eq!(eval.problems[1].subject(), "tank/home");
+        // Critical: the warning of tank/home is not checked, so it goes
+        // away without a "resolved" notification.
+        assert!(!eval.checked.contains("dataset:tank/home:space"));
+
+        // From warning to critical: one new problem, nothing resolved.
+        let (active, _) = update(&BTreeMap::new(), &run(&space_sample(85, 50)), NOW);
+        let (active, changes) = update(&active, &run(&space_sample(92, 50)), NOW + 900);
+        assert_eq!(changes.len(), 1);
+        assert!(matches!(
+            &changes[0],
+            Transition::Raised(Problem::Space { critical: true, .. })
+        ));
+        assert_eq!(active.len(), 1);
+
+        // Back to normal: the critical one is resolved.
+        let (active, changes) = update(&active, &run(&space_sample(60, 50)), NOW + 1800);
+        assert!(active.is_empty());
+        assert!(matches!(
+            &changes[0],
+            Transition::Cleared(Problem::Space { critical: true, .. })
+        ));
     }
 }

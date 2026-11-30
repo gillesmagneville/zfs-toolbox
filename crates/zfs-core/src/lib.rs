@@ -26,6 +26,7 @@ pub mod properties;
 pub mod runner;
 pub mod server;
 pub mod snapshot;
+pub mod space;
 pub mod status;
 pub mod tunables;
 pub mod units;

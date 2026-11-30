@@ -288,11 +288,8 @@ fn overview_items(server: &Server, inventory: &Inventory, caps: &Capabilities) -
                     )
                     .with_details(vec![
                         (
-                            gettext("Used"),
-                            gettext_f(
-                                "{} used of {}",
-                                &[&labels::size(pool.allocated), &labels::size(pool.size)],
-                            ),
+                            gettext("Space"),
+                            labels::pool_summary(pool, inventory.datasets.as_deref().ok()),
                         ),
                         (gettext("Scrub"), scan),
                     ]),
@@ -323,26 +320,47 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
     }
     for pool in pools {
         let status = inventory.status_of(&pool.name);
-        let mut details = vec![
+        let space = inventory
+            .datasets
+            .as_ref()
+            .ok()
+            .and_then(|d| zfs_core::space::pool_space(pool, d));
+        let mut details = Vec::new();
+        match &space {
+            Some(space) => {
+                details.push((
+                    gettext("Available to the datasets"),
+                    labels::pool_available(space),
+                ));
+                details.push((
+                    gettext("Free in the pool (raw)"),
+                    labels::pool_raw_free(space),
+                ));
+                if space.set_aside > 0 {
+                    details.push((gettext("Difference"), labels::pool_set_aside_help()));
+                }
+            }
+            None => details.push((gettext("Free"), labels::size(pool.free))),
+        }
+        details.extend([
             (
-                gettext("Used"),
+                gettext("Allocated (raw)"),
                 gettext_f(
-                    "{} used of {}",
+                    "{} of {}",
                     &[&labels::size(pool.allocated), &labels::size(pool.size)],
                 ),
             ),
             (
-                gettext("Capacity"),
+                gettext("Raw fill (zpool CAP)"),
                 labels::percent(f32::from(pool.capacity)),
             ),
-            (gettext("Free"), labels::size(pool.free)),
             (
                 gettext("Fragmentation"),
                 pool.fragmentation
                     .map(|f| labels::percent(f32::from(f)))
                     .unwrap_or_else(|| "-".into()),
             ),
-        ];
+        ]);
         if let Some(status) = status {
             details.push((gettext("Scrub"), labels::scan(status.scan.as_ref())));
             for (label, value) in [

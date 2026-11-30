@@ -41,5 +41,10 @@ email = "admin@example.org"
 [alerts]
 pool_health = true        # a pool that is not ONLINE
 device_errors = true      # read, write or checksum errors, data errors
-capacity = 80             # % of used space from which a pool is reported (0: off)
+capacity = 80             # raw fill of the pool (zpool list CAP) from which it is reported (0: off)
+# Space the datasets can really use: of each pool (AVAIL of its root dataset,
+# reservations of volumes counted as used) and of each dataset limited by its
+# own quota or refquota.
+space_warning = 80        # % used from which a warning is sent (0: off)
+space_critical = 90       # % used from which a critical alert is sent (0: off)
 scrub_days = 35           # days without a scrub before a pool is reported (0: off)

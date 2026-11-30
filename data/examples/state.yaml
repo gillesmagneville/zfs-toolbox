@@ -61,4 +61,6 @@ automation:
     pool_health: true
     device_errors: true
     capacity: 80
+    space_warning: 80
+    space_critical: 90
     scrub_days: 35
