@@ -10,8 +10,9 @@ use crate::pool::Pool;
 use crate::runner::Runner;
 use crate::snapshot::{Hold, Snapshot};
 use crate::status::PoolStatus;
+use crate::tunables::{ArcSummary, Tunable};
 use crate::version::ZfsVersion;
-use crate::{dataset, pool, snapshot, status, version, Error, Result};
+use crate::{dataset, pool, snapshot, status, tunables, version, Error, Result};
 
 /// A section that failed to load carries the error message instead, so
 /// that one failure does not hide the rest.
@@ -27,6 +28,9 @@ pub struct Inventory {
     pub datasets: Section<Vec<Dataset>>,
     pub snapshots: Section<Vec<Snapshot>>,
     pub holds: Section<Vec<Hold>>,
+    /// Module parameters (empty when the module is not loaded).
+    pub tunables: Section<Vec<Tunable>>,
+    pub arc: Section<ArcSummary>,
 }
 
 impl Inventory {
@@ -41,6 +45,18 @@ impl Inventory {
             .unwrap_or_default()
             .iter()
             .filter(move |h| h.snapshot == snapshot)
+    }
+
+    pub fn dataset(&self, name: &str) -> Option<&crate::dataset::Dataset> {
+        self.datasets.as_ref().ok()?.iter().find(|d| d.name == name)
+    }
+
+    /// Names of every dataset, for the `zfs allow` check.
+    pub fn dataset_names(&self) -> Vec<String> {
+        self.datasets
+            .as_ref()
+            .map(|list| list.iter().map(|d| d.name.clone()).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -82,5 +98,7 @@ pub fn load(runner: &dyn Runner) -> Result<Inventory> {
         datasets: dataset::list(runner).map_err(text),
         snapshots,
         holds,
+        tunables: tunables::list(runner).map_err(text),
+        arc: tunables::arc(runner).map_err(text),
     })
 }

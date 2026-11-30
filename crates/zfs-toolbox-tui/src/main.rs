@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `zfs-toolbox-tui`: the terminal interface of ZFS Toolbox.
 //!
-//! It shows the same sections and information as the GTK application,
-//! with the same labels and translations, for servers without a desktop or
-//! reached through an administration bastion.
+//! It shows the same sections, information and actions as the GTK
+//! application, with the same labels and translations, for servers without
+//! a desktop or reached through an administration bastion.
 
+mod form;
 mod views;
 
 use std::io;
@@ -16,11 +17,16 @@ use ratatui::style::{Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph, Tabs, Wrap};
 use ratatui::{DefaultTerminal, Frame};
+use zfs_core::access::Capabilities;
+use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
+use zfs_core::ops::{OperationClass, Request};
 use zfs_core::server::{self, Server};
+use zfs_toolbox_common::actions::{self, Action, Subject};
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 
+use form::{Form, Outcome};
 use views::{Item, PropertyTarget, Tab};
 
 /// A popup over the main view.
@@ -35,6 +41,19 @@ enum Popup {
     /// Choice of the server.
     Servers(ListState),
     Help,
+    /// Actions of the selected line.
+    Actions {
+        title: String,
+        actions: Vec<Action>,
+        state: ListState,
+        /// Opened from the property list, to return to it.
+        from_properties: bool,
+    },
+    Form(Box<Form>),
+    Message {
+        title: String,
+        lines: Vec<String>,
+    },
 }
 
 struct App {
@@ -42,6 +61,7 @@ struct App {
     config_problems: Vec<String>,
     current: usize,
     inventory: Result<Inventory, String>,
+    caps: Capabilities,
     tab: usize,
     items: Vec<Item>,
     list: ListState,
@@ -51,11 +71,13 @@ struct App {
 
 impl App {
     fn new(servers: Vec<Server>, config_problems: Vec<String>, current: usize) -> Self {
+        let caps = Capabilities::read_only(&servers[current]);
         Self {
             servers,
             config_problems,
             current,
             inventory: Err(String::new()),
+            caps,
             tab: 0,
             items: Vec::new(),
             list: ListState::default(),
@@ -78,7 +100,118 @@ impl App {
         })?;
         let runner = self.server().runner();
         self.inventory = zfs_core::inventory::load(runner.as_ref()).map_err(|e| e.to_string());
+        self.caps = match &self.inventory {
+            Ok(inventory) => {
+                Capabilities::probe(self.server(), runner.as_ref(), &inventory.dataset_names())
+            }
+            Err(_) => Capabilities::read_only(self.server()),
+        };
+        let selected = self.list.selected();
         self.rebuild();
+        // Stay near the same line after a change.
+        if let Some(index) = selected.filter(|&i| i < self.items.len()) {
+            if self.items[index].selectable {
+                self.list.select(Some(index));
+            }
+        }
+        Ok(())
+    }
+
+    /// Opens the actions of the selected line (or property).
+    fn open_actions(&mut self) {
+        let (subject, from_properties) = match &self.popup {
+            Popup::Properties { rows, state, .. } => (
+                state
+                    .selected()
+                    .and_then(|i| rows.get(i))
+                    .and_then(|i| i.subject.clone()),
+                true,
+            ),
+            _ => (
+                self.list
+                    .selected()
+                    .and_then(|i| self.items.get(i))
+                    .and_then(|i| i.subject.clone()),
+                false,
+            ),
+        };
+        let Some(subject) = subject else {
+            return;
+        };
+        let title = subject_title(&subject);
+        let list = actions::actions(&subject, &self.caps);
+        if list.is_empty() {
+            return;
+        }
+        let mut state = ListState::default();
+        state.select(Some(0));
+        self.popup = Popup::Actions {
+            title,
+            actions: list,
+            state,
+            from_properties,
+        };
+    }
+
+    /// Opens the form of an action, or runs it at once when there is
+    /// nothing to ask.
+    fn start_action(&mut self, action: Action, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        if let Err(reason) = &action.availability {
+            self.popup = Popup::Message {
+                title: action.label.clone(),
+                lines: vec![reason.clone()],
+            };
+            return Ok(());
+        }
+        let needs_form = !action.fields.is_empty()
+            || action.confirm_name.is_some()
+            || action.class == OperationClass::Sensitive
+            || action.ticket_required(&self.caps);
+        if needs_form {
+            self.popup = Popup::Form(Box::new(Form::new(action, &self.caps)));
+            return Ok(());
+        }
+        match action.request(&action.defaults()) {
+            Ok(request) => self.run(&action.label, Envelope::new(request), terminal),
+            Err(message) => {
+                self.popup = Popup::Message {
+                    title: action.label.clone(),
+                    lines: vec![message],
+                };
+                Ok(())
+            }
+        }
+    }
+
+    /// Runs a request. The terminal is given back meanwhile, so that
+    /// `pkexec` or the site's command can ask for a password.
+    fn run(
+        &mut self,
+        label: &str,
+        envelope: Envelope,
+        terminal: &mut DefaultTerminal,
+    ) -> io::Result<()> {
+        let label = label.trim_end_matches('…').to_owned();
+        ratatui::restore();
+        println!("{}", gettext_f("{}: in progress…", &[&label]));
+        let is_import_list = matches!(envelope.request, Request::ImportList {});
+        let result = zfs_core::access::execute(self.server(), &self.caps, &envelope);
+        *terminal = ratatui::init();
+        let lines = match &result {
+            Ok(output) if is_import_list => actions::import_list_lines(output),
+            Ok(_) => vec![gettext_f("{}: done.", &[&label])],
+            Err(error) => labels::action_error(error)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+        };
+        if result.is_ok() && !is_import_list {
+            self.load(terminal)?;
+        }
+        self.popup = Popup::Message {
+            title: label,
+            lines,
+        };
         Ok(())
     }
 
@@ -89,6 +222,7 @@ impl App {
             &self.servers,
             &self.config_problems,
             &self.inventory,
+            &self.caps,
         );
         let first = self.items.iter().position(|i| i.selectable);
         self.list.select(first);
@@ -131,7 +265,7 @@ impl App {
             ),
         };
         let rows = match result {
-            Ok(properties) => views::property_items(&properties),
+            Ok(properties) => views::property_items(&target, &properties),
             Err(e) => vec![
                 Item::text(gettext("Could not read the properties")),
                 Item::text(e.to_string()),
@@ -153,8 +287,46 @@ impl App {
             return Ok(());
         }
         match &mut self.popup {
+            Popup::Form(form) => match form.key(code) {
+                Outcome::Continue => {}
+                Outcome::Cancel => self.popup = Popup::None,
+                Outcome::Submit(envelope) => {
+                    let label = form.action.label.clone();
+                    self.popup = Popup::None;
+                    self.run(&label, *envelope, terminal)?;
+                }
+            },
+            Popup::Actions {
+                actions,
+                state,
+                from_properties,
+                ..
+            } => match code {
+                KeyCode::Esc | KeyCode::Char('q') => {
+                    if *from_properties {
+                        self.popup = Popup::None;
+                        self.open_properties();
+                    } else {
+                        self.popup = Popup::None;
+                    }
+                }
+                KeyCode::Down | KeyCode::Char('j') => state.select(Some(
+                    (state.selected().unwrap_or(0) + 1).min(actions.len().saturating_sub(1)),
+                )),
+                KeyCode::Up | KeyCode::Char('k') => {
+                    state.select(Some(state.selected().unwrap_or(0).saturating_sub(1)))
+                }
+                KeyCode::Enter => {
+                    let action = actions[state.selected().unwrap_or(0)].clone();
+                    self.popup = Popup::None;
+                    self.start_action(action, terminal)?;
+                }
+                _ => {}
+            },
+            Popup::Message { .. } => self.popup = Popup::None,
             Popup::Properties { rows, state, .. } => match code {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => self.popup = Popup::None,
+                KeyCode::Char('a') => self.open_actions(),
                 KeyCode::Down | KeyCode::Char('j') => state.select(Some(
                     (state.selected().unwrap_or(0) + 1).min(rows.len().saturating_sub(1)),
                 )),
@@ -195,7 +367,7 @@ impl App {
                     self.tab = (self.tab + Tab::ALL.len() - 1) % Tab::ALL.len();
                     self.rebuild();
                 }
-                KeyCode::Char(c @ '1'..='8') => {
+                KeyCode::Char(c @ '1'..='9') => {
                     let index = c as usize - '1' as usize;
                     if index < Tab::ALL.len() {
                         self.tab = index;
@@ -207,6 +379,7 @@ impl App {
                 KeyCode::PageDown => self.move_selection(true, 10),
                 KeyCode::PageUp => self.move_selection(false, 10),
                 KeyCode::Enter | KeyCode::Char('p') => self.open_properties(),
+                KeyCode::Char('a') => self.open_actions(),
                 KeyCode::Char('r') => self.load(terminal)?,
                 KeyCode::Char('s') => {
                     let mut state = ListState::default();
@@ -290,7 +463,7 @@ impl App {
         );
 
         frame.render_widget(
-            Paragraph::new(gettext("←/→ sections · ↑/↓ select · Enter properties · s server · r refresh · ? help · q quit")).dim(),
+            Paragraph::new(gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · ? help · q quit")).dim(),
             footer,
         );
 
@@ -342,11 +515,12 @@ impl App {
                     gettext("←/→, Tab, 1-8: change section"),
                     gettext("↑/↓, Page Up/Down: select"),
                     gettext("Enter or p: all properties of the selection"),
+                    gettext("a: actions on the selection (also on a property)"),
                     gettext("s: choose the server"),
                     gettext("r: refresh"),
                     gettext("q or Esc: quit"),
                     String::new(),
-                    labels::read_only_reason(self.server()),
+                    labels::changes_summary(&self.caps),
                 ];
                 frame.render_widget(
                     Paragraph::new(lines.map(Line::from).to_vec())
@@ -355,7 +529,91 @@ impl App {
                     area,
                 );
             }
+            Popup::Actions {
+                title,
+                actions,
+                state,
+                ..
+            } => {
+                let area = centered(frame.area(), 70, 70);
+                frame.render_widget(Clear, area);
+                let [list_area, reason_area] =
+                    Layout::vertical([Constraint::Min(3), Constraint::Length(5)]).areas(area);
+                let items: Vec<ListItem> = actions
+                    .iter()
+                    .map(|a| {
+                        let mut line = Line::from(a.label.clone());
+                        if !a.is_available() {
+                            line = line.dim();
+                        } else if a.class == OperationClass::Sensitive {
+                            line = line.red();
+                        }
+                        ListItem::new(line)
+                    })
+                    .collect();
+                frame.render_stateful_widget(
+                    List::new(items)
+                        .block(Block::bordered().title(format!(
+                            " {} · {} ",
+                            title,
+                            gettext("Actions")
+                        )))
+                        .highlight_style(Style::new().reversed())
+                        .highlight_symbol("› "),
+                    list_area,
+                    state,
+                );
+                let selected = state.selected().and_then(|i| actions.get(i));
+                let text = match selected.map(|a| &a.availability) {
+                    Some(Err(reason)) => reason.clone(),
+                    _ => selected.map(|a| a.description.clone()).unwrap_or_default(),
+                };
+                frame.render_widget(
+                    Paragraph::new(text)
+                        .wrap(Wrap { trim: false })
+                        .block(Block::bordered()),
+                    reason_area,
+                );
+            }
+            Popup::Form(form) => {
+                let area = centered(frame.area(), 80, 80);
+                frame.render_widget(Clear, area);
+                frame.render_widget(
+                    Paragraph::new(form.lines())
+                        .wrap(Wrap { trim: false })
+                        .block(Block::bordered().title(format!(" {} ", form.action.label))),
+                    area,
+                );
+            }
+            Popup::Message { title, lines } => {
+                let area = centered(frame.area(), 70, 50);
+                frame.render_widget(Clear, area);
+                let mut text: Vec<Line> = lines.iter().map(|l| Line::from(l.clone())).collect();
+                text.push(Line::from(""));
+                text.push(Line::from(gettext("Press any key.")).dim());
+                frame.render_widget(
+                    Paragraph::new(text)
+                        .wrap(Wrap { trim: false })
+                        .block(Block::bordered().title(format!(" {title} "))),
+                    area,
+                );
+            }
         }
+    }
+}
+
+/// Title of the actions popup.
+fn subject_title(subject: &Subject) -> String {
+    match subject {
+        Subject::Server => gettext("This server"),
+        Subject::Pool { name, .. } => name.clone(),
+        Subject::Device { device, .. } => device.clone(),
+        Subject::Dataset(dataset) => dataset.name.clone(),
+        Subject::Snapshot { name, .. } => name.clone(),
+        Subject::Property {
+            target, property, ..
+        } => format!("{target} · {}", property.name),
+        Subject::Tunable(tunable) => tunable.name.clone(),
     }
 }
 
@@ -376,7 +634,7 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
 }
 
 fn usage() -> String {
-    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n\nShows the pools, datasets, snapshots and health of a ZFS server, read-only.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
+    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n\nShows and manages the pools, datasets, snapshots, health and tuning of a ZFS server.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
 }
 
 fn main() -> io::Result<()> {

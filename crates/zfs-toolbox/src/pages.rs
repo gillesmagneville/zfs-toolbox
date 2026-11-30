@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The read-only pages: pools, datasets, snapshots, health and servers.
+//! The pages: pools, datasets, snapshots, health, tuning and servers.
 //!
 //! Each page is rebuilt from the [`Inventory`] of the selected server.
-//! The terminal interface shows the same sections with the same labels.
+//! Every object has a "⋮" menu with its actions (see [`crate::actions`]).
+//! The terminal interface shows the same sections with the same labels
+//! and actions.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +16,9 @@ use zfs_core::status::PoolStatus;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
 
+use zfs_toolbox_common::actions::Subject;
+
+use crate::actions::{button_row, menu_button, ActionContext};
 use crate::widgets::{
     escape, indented, info_row, properties_expander, spinner, status_label, status_page,
     PropertyTarget,
@@ -26,6 +31,8 @@ pub struct Context {
     pub servers: Vec<Server>,
     pub config_problems: Vec<String>,
     pub inventory: Result<Inventory, String>,
+    /// The server's capabilities and the window, for the actions.
+    pub actions: ActionContext,
 }
 
 /// A page of the main window.
@@ -79,6 +86,9 @@ impl Page {
     pub fn health() -> Self {
         Self::new(health_page)
     }
+    pub fn tuning() -> Self {
+        Self::new(tuning_page)
+    }
     pub fn servers() -> Self {
         Self {
             needs_inventory: false,
@@ -87,10 +97,25 @@ impl Page {
     }
 }
 
-fn read_only_note(context: &Context) -> adw::PreferencesGroup {
+/// How changes are made on this server, or why they are not possible.
+fn changes_note(context: &Context) -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder()
-        .description(escape(&labels::read_only_reason(&context.server)))
+        .description(escape(&labels::changes_summary(&context.actions.caps)))
         .build()
+}
+
+/// A header suffix with a status and the actions menu.
+fn suffix(status: Option<gtk::Label>, menu: gtk::MenuButton) -> gtk::Box {
+    let suffix = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    if let Some(status) = status {
+        suffix.append(&status);
+    }
+    suffix.append(&menu);
+    suffix
 }
 
 fn section_error(detail: &str) -> gtk::Widget {
@@ -104,8 +129,13 @@ fn section_error(detail: &str) -> gtk::Widget {
 
 // ----- Pools -------------------------------------------------------------
 
-fn device_rows(group: &adw::ExpanderRow, status: &PoolStatus) {
+fn device_rows(context: &Context, group: &adw::ExpanderRow, status: &PoolStatus) {
+    // Parent of each device, to know which ones are in a mirror.
+    let mut parents: Vec<&str> = Vec::new();
     for device in &status.devices {
+        parents.truncate(device.depth);
+        let parent = parents.last().copied().unwrap_or("");
+        parents.push(device.name.as_str());
         let title = if device.is_heading {
             labels::device_heading(&device.name, device.class)
         } else {
@@ -141,6 +171,19 @@ fn device_rows(group: &adw::ExpanderRow, status: &PoolStatus) {
                 matches!(state.as_str(), "ONLINE" | "AVAIL" | "INUSE") && device.error_count() == 0;
             row.add_suffix(&status_label(&labels::device_state(state), healthy));
         }
+        if device.depth > 0 {
+            row.add_suffix(&menu_button(
+                &context.actions,
+                Subject::Device {
+                    pool: status.name.clone(),
+                    device: device.name.clone(),
+                    top_level: device.depth == 1,
+                    in_mirror: parent.starts_with("mirror")
+                        || parent.starts_with("replacing")
+                        || parent.starts_with("spare-"),
+                },
+            ));
+        }
         group.add_row(&row);
     }
 }
@@ -150,11 +193,18 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         Ok(pools) => pools,
         Err(detail) => return section_error(detail),
     };
-    if pools.is_empty() {
-        return status_page("drive-multidisk-symbolic", &gettext("No imported pool"), "").upcast();
-    }
     let page = adw::PreferencesPage::new();
-    page.add(&read_only_note(context));
+    let server_group = changes_note(context);
+    server_group.set_title(&escape(&gettext("This server")));
+    server_group.add(&button_row(&context.actions, Subject::Server));
+    page.add(&server_group);
+    if pools.is_empty() {
+        page.add(
+            &adw::PreferencesGroup::builder()
+                .title(escape(&gettext("No imported pool")))
+                .build(),
+        );
+    }
     for pool in pools {
         let group = adw::PreferencesGroup::builder()
             .title(escape(&pool.name))
@@ -163,9 +213,22 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 &[&labels::size(pool.allocated), &labels::size(pool.size)],
             )))
             .build();
-        group.set_header_suffix(Some(&status_label(
-            &labels::health(&pool.health),
-            !pool.health.is_problem(),
+        let scan = inventory
+            .status_of(&pool.name)
+            .and_then(|s| s.scan.as_ref())
+            .map(|s| s.kind);
+        group.set_header_suffix(Some(&suffix(
+            Some(status_label(
+                &labels::health(&pool.health),
+                !pool.health.is_problem(),
+            )),
+            menu_button(
+                &context.actions,
+                Subject::Pool {
+                    name: pool.name.clone(),
+                    scan,
+                },
+            ),
         )));
 
         group.add(&info_row(
@@ -225,11 +288,11 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                     ),
                 ))
                 .build();
-            device_rows(&layout, status);
+            device_rows(context, &layout, status);
             group.add(&layout);
         }
         group.add(&properties_expander(
-            &context.server,
+            &context.actions,
             PropertyTarget::Pool(pool.name.clone()),
         ));
         page.add(&group);
@@ -248,7 +311,7 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         return status_page("folder-symbolic", &gettext("No dataset"), "").upcast();
     }
     let page = adw::PreferencesPage::new();
-    page.add(&read_only_note(context));
+    page.add(&changes_note(context));
     let mut groups: BTreeMap<&str, adw::PreferencesGroup> = BTreeMap::new();
     for dataset in datasets {
         let group = groups.entry(dataset.pool()).or_insert_with(|| {
@@ -314,8 +377,12 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             .unwrap_or(0);
         row.add_row(&info_row(&gettext("Snapshots"), &snapshots.to_string()));
         row.add_row(&properties_expander(
-            &context.server,
+            &context.actions,
             PropertyTarget::Dataset(dataset.name.clone()),
+        ));
+        row.add_action(&menu_button(
+            &context.actions,
+            Subject::Dataset(Box::new(dataset.clone())),
         ));
         group.add(&row);
     }
@@ -333,7 +400,7 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         return status_page("document-open-recent-symbolic", &gettext("No snapshot"), "").upcast();
     }
     let page = adw::PreferencesPage::new();
-    page.add(&read_only_note(context));
+    page.add(&changes_note(context));
     if let Err(detail) = &inventory.holds {
         page.add(
             &adw::PreferencesGroup::builder()
@@ -400,6 +467,13 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 icon.set_tooltip_text(Some(&gettext("Held: cannot be destroyed")));
                 row.add_suffix(&icon);
             }
+            row.add_suffix(&menu_button(
+                &context.actions,
+                Subject::Snapshot {
+                    name: snapshot.name.clone(),
+                    holds: tags.clone(),
+                },
+            ));
             expander.add_row(&row);
         }
         group.add(&expander);
@@ -489,6 +563,97 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
     page.upcast()
 }
 
+// ----- Tuning ------------------------------------------------------------
+
+fn tuning_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let page = adw::PreferencesPage::new();
+    page.add(&changes_note(context));
+
+    let arc = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("ARC cache")))
+        .build();
+    match &inventory.arc {
+        Ok(stats) => {
+            let ratio = |r: Option<f32>| r.map(labels::percent).unwrap_or_else(|| "-".into());
+            arc.add(&info_row(
+                &gettext("Current size"),
+                &labels::size(stats.size),
+            ));
+            arc.add(&info_row(
+                &gettext("Target size"),
+                &labels::size(stats.target),
+            ));
+            arc.add(&info_row(
+                &gettext("Limits"),
+                &gettext_f(
+                    "{} to {}",
+                    &[&labels::size(stats.min), &labels::size(stats.max)],
+                ),
+            ));
+            arc.add(&info_row(&gettext("Hit ratio"), &ratio(stats.hit_ratio())));
+            if stats.l2_size > 0 || stats.l2_hits > 0 {
+                arc.add(&info_row(
+                    &gettext("L2ARC size"),
+                    &labels::size(stats.l2_size),
+                ));
+                arc.add(&info_row(
+                    &gettext("L2ARC hit ratio"),
+                    &ratio(stats.l2_hit_ratio()),
+                ));
+            }
+        }
+        Err(detail) => arc.add(&info_row(
+            &gettext("Could not read the ARC statistics"),
+            detail,
+        )),
+    }
+    page.add(&arc);
+
+    let group = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Module parameters")))
+        .description(escape(&gettext(
+            "Changes apply at once and last until the next reboot. To keep them, add them to /etc/modprobe.d/zfs.conf.",
+        )))
+        .build();
+    match &inventory.tunables {
+        Ok(list) if list.is_empty() => {
+            group.add(&info_row(&gettext("The ZFS module is not loaded."), ""));
+        }
+        Ok(list) => {
+            let search = gtk::SearchEntry::builder()
+                .placeholder_text(gettext("Filter the parameters"))
+                .valign(gtk::Align::Center)
+                .build();
+            group.set_header_suffix(Some(&search));
+            let mut rows = Vec::new();
+            for tunable in list {
+                let row = adw::ActionRow::builder()
+                    .title(escape(&tunable.name))
+                    .build();
+                row.add_suffix(&crate::widgets::value_label(&tunable.value));
+                row.add_suffix(&menu_button(
+                    &context.actions,
+                    Subject::Tunable(tunable.clone()),
+                ));
+                group.add(&row);
+                rows.push((tunable.name.clone(), row));
+            }
+            search.connect_search_changed(move |search| {
+                let filter = search.text().to_lowercase();
+                for (name, row) in &rows {
+                    row.set_visible(filter.is_empty() || name.contains(filter.as_str()));
+                }
+            });
+        }
+        Err(detail) => group.add(&info_row(
+            &gettext("Could not read the module parameters"),
+            detail,
+        )),
+    }
+    page.add(&group);
+    page.upcast()
+}
+
 // ----- Servers -----------------------------------------------------------
 
 fn servers_page(context: &Context) -> gtk::Widget {
@@ -519,10 +684,12 @@ fn servers_page(context: &Context) -> gtk::Widget {
         if let Some(command) = &server.elevation_command {
             row.add_row(&info_row(&gettext("Elevation command"), command));
         }
-        row.add_row(&info_row(
-            &gettext("Changes"),
-            &labels::read_only_reason(server),
-        ));
+        if server.elevation == zfs_core::server::Elevation::None {
+            row.add_row(&info_row(
+                &gettext("Changes"),
+                &labels::unavailable(&zfs_core::access::Unavailable::ReadOnly),
+            ));
+        }
         if server.name == context.server.name {
             row.add_action(&gtk::Image::from_icon_name("object-select-symbolic"));
         }

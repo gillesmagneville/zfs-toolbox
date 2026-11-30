@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! ZFS Toolbox: a GTK4 desktop application to manage OpenZFS on Linux.
 
+mod actions;
 mod config;
-mod helper_client;
 mod overview;
 mod pages;
 mod widgets;

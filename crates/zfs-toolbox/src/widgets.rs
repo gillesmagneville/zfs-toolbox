@@ -7,9 +7,11 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
-use zfs_core::properties::Property;
-use zfs_core::server::Server;
+use zfs_core::properties::{Property, Source};
+use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::labels;
+
+use crate::actions::{menu_button, ActionContext};
 
 /// A row showing a value on the right, selectable so it can be copied.
 pub fn info_row(title: &str, value: &str) -> adw::ActionRow {
@@ -83,13 +85,13 @@ pub enum PropertyTarget {
 
 /// An expander that loads the complete property list the first time it is
 /// opened, so that large servers stay fast to display.
-pub fn properties_expander(server: &Server, target: PropertyTarget) -> adw::ExpanderRow {
+pub fn properties_expander(context: &ActionContext, target: PropertyTarget) -> adw::ExpanderRow {
     let expander = adw::ExpanderRow::builder()
         .title(escape(&gettext("All properties")))
         .subtitle(escape(&gettext("Value and origin of every property")))
         .build();
     let loaded = Rc::new(Cell::new(false));
-    let server = server.clone();
+    let context = context.clone();
     expander.connect_expanded_notify(move |expander| {
         if !expander.is_expanded() || loaded.replace(true) {
             return;
@@ -99,12 +101,14 @@ pub fn properties_expander(server: &Server, target: PropertyTarget) -> adw::Expa
             .build();
         expander.add_row(&waiting);
         let expander = expander.clone();
-        let server = server.clone();
+        let server = context.server.clone();
+        let context = context.clone();
         let target = target.clone();
         glib::spawn_future_local(async move {
+            let read = target.clone();
             let result = gio::spawn_blocking(move || {
                 let runner = server.runner();
-                match &target {
+                match &read {
                     PropertyTarget::Pool(name) => {
                         zfs_core::properties::pool_properties(runner.as_ref(), name)
                     }
@@ -118,7 +122,7 @@ pub fn properties_expander(server: &Server, target: PropertyTarget) -> adw::Expa
             .unwrap_or_else(|_| Err(gettext("The status check crashed.")));
             expander.remove(&waiting);
             match result {
-                Ok(properties) => add_property_rows(&expander, &properties),
+                Ok(properties) => add_property_rows(&context, &target, &expander, &properties),
                 Err(detail) => expander.add_row(&info_row(
                     &gettext("Could not read the properties"),
                     &detail,
@@ -129,7 +133,16 @@ pub fn properties_expander(server: &Server, target: PropertyTarget) -> adw::Expa
     expander
 }
 
-fn add_property_rows(expander: &adw::ExpanderRow, properties: &[Property]) {
+fn add_property_rows(
+    context: &ActionContext,
+    target: &PropertyTarget,
+    expander: &adw::ExpanderRow,
+    properties: &[Property],
+) {
+    let (name, is_pool) = match target {
+        PropertyTarget::Pool(name) => (name, true),
+        PropertyTarget::Dataset(name) => (name, false),
+    };
     for property in properties {
         let row = adw::ActionRow::builder()
             .title(escape(&property.name))
@@ -138,6 +151,17 @@ fn add_property_rows(expander: &adw::ExpanderRow, properties: &[Property]) {
         row.add_suffix(&value_label(&property.value));
         if property.source.is_set_here() {
             row.add_css_class("property-set-here");
+        }
+        // Statistics and read-only values (source `-`) cannot be changed.
+        if property.source != Source::None {
+            row.add_suffix(&menu_button(
+                context,
+                Subject::Property {
+                    target: name.clone(),
+                    is_pool,
+                    property: property.clone(),
+                },
+            ));
         }
         expander.add_row(&row);
     }

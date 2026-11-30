@@ -47,17 +47,21 @@ pub enum Elevation {
     ForcedCommand,
     /// `pkexec` and polkit (local desktop session).
     Polkit,
+    /// The account is root already (e.g. `ssh root@server`, or the
+    /// terminal interface started as root): the helper runs directly.
+    Direct,
     /// The site's own elevation command (see `elevation_command`).
     Custom,
 }
 
 impl Elevation {
-    pub const ALL: [Elevation; 6] = [
+    pub const ALL: [Elevation; 7] = [
         Elevation::None,
         Elevation::ZfsAllow,
         Elevation::SudoHelper,
         Elevation::ForcedCommand,
         Elevation::Polkit,
+        Elevation::Direct,
         Elevation::Custom,
     ];
 }

@@ -7,11 +7,13 @@ use std::collections::BTreeMap;
 use gettextrs::{gettext, ngettext};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
+use zfs_core::access::Capabilities;
 use zfs_core::inventory::Inventory;
-use zfs_core::properties::Property;
+use zfs_core::properties::{Property, Source};
 use zfs_core::server::Server;
 use zfs_core::status::ScanKind;
 use zfs_core::version::ZfsVersion;
+use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
 
@@ -22,17 +24,19 @@ pub enum Tab {
     Datasets,
     Snapshots,
     Health,
+    Tuning,
     Replication,
     Servers,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Overview,
         Tab::Pools,
         Tab::Datasets,
         Tab::Snapshots,
         Tab::Health,
+        Tab::Tuning,
         Tab::Replication,
         Tab::Servers,
     ];
@@ -44,6 +48,7 @@ impl Tab {
             Tab::Datasets => gettext("Datasets"),
             Tab::Snapshots => gettext("Snapshots"),
             Tab::Health => gettext("Health"),
+            Tab::Tuning => gettext("Tuning"),
             Tab::Replication => gettext("Replication"),
             Tab::Servers => gettext("Servers"),
         }
@@ -61,6 +66,8 @@ pub struct Item {
     pub line: Line<'static>,
     pub details: Vec<(String, String)>,
     pub properties: Option<PropertyTarget>,
+    /// What the actions of this line apply to.
+    pub subject: Option<Subject>,
     pub selectable: bool,
 }
 
@@ -70,6 +77,7 @@ impl Item {
             line: Line::from(text.into()),
             details: Vec::new(),
             properties: None,
+            subject: None,
             selectable: true,
         }
     }
@@ -79,6 +87,7 @@ impl Item {
             line: Line::from(text.into()).bold(),
             details: Vec::new(),
             properties: None,
+            subject: None,
             selectable: false,
         }
     }
@@ -102,6 +111,7 @@ impl Item {
             line: Line::from(spans),
             details: Vec::new(),
             properties: None,
+            subject: None,
             selectable: true,
         }
     }
@@ -115,13 +125,22 @@ impl Item {
         self.properties = Some(target);
         self
     }
+
+    fn with_subject(mut self, subject: Subject) -> Self {
+        self.subject = Some(subject);
+        self
+    }
 }
 
 fn indent(depth: usize) -> String {
     "  ".repeat(depth)
 }
 
-pub fn property_items(properties: &[Property]) -> Vec<Item> {
+pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<Item> {
+    let (name, is_pool) = match target {
+        PropertyTarget::Pool(name) => (name, true),
+        PropertyTarget::Dataset(name) => (name, false),
+    };
     let width = properties.iter().map(|p| p.name.len()).max().unwrap_or(0);
     properties
         .iter()
@@ -132,6 +151,14 @@ pub fn property_items(properties: &[Property]) -> Vec<Item> {
                 Span::raw(p.value.clone()).bold(),
                 Span::raw(format!("  ({})", labels::property_source(&p.source))).dim(),
             ]);
+            // Statistics and read-only values (source `-`) cannot change.
+            if p.source != Source::None {
+                item.subject = Some(Subject::Property {
+                    target: name.clone(),
+                    is_pool,
+                    property: p.clone(),
+                });
+            }
             item
         })
         .collect()
@@ -143,6 +170,7 @@ pub fn items(
     servers: &[Server],
     problems: &[String],
     inventory: &Result<Inventory, String>,
+    caps: &Capabilities,
 ) -> Vec<Item> {
     if tab == Tab::Servers {
         return servers_items(server, servers, problems);
@@ -165,8 +193,9 @@ pub fn items(
         }
     };
     let mut items = match tab {
-        Tab::Overview => overview_items(server, inventory),
+        Tab::Overview => overview_items(server, inventory, caps),
         Tab::Pools => pools_items(inventory),
+        Tab::Tuning => tuning_items(inventory),
         Tab::Datasets => datasets_items(inventory),
         Tab::Snapshots => snapshots_items(inventory),
         Tab::Health => health_items(inventory),
@@ -174,7 +203,7 @@ pub fn items(
     };
     if !matches!(tab, Tab::Overview | Tab::Health) {
         items.push(Item::blank());
-        let mut note = Item::text(labels::read_only_reason(server));
+        let mut note = Item::text(labels::changes_summary(caps));
         note.line = note.line.dim();
         note.selectable = false;
         items.push(note);
@@ -189,7 +218,7 @@ fn section_error(detail: &str) -> Vec<Item> {
     ]
 }
 
-fn overview_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
+fn overview_items(server: &Server, inventory: &Inventory, caps: &Capabilities) -> Vec<Item> {
     let mut items = vec![
         Item::heading(labels::server_name(server)),
         Item::row(gettext("Connection"), labels::transport(server), None),
@@ -216,6 +245,14 @@ fn overview_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
         None,
     ));
     items.push(Item::row(gettext("Kernel module"), module, None));
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Changes")));
+    items.push(Item::text(labels::changes_summary(caps)));
+    items.push(Item::row(
+        gettext("Ticket number"),
+        labels::ticket_policy(caps.policy.require_ticket),
+        None,
+    ));
     items.push(Item::blank());
     items.push(Item::heading(gettext("Pools")));
     match &inventory.pools {
@@ -260,10 +297,19 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
         Ok(pools) => pools,
         Err(detail) => return section_error(detail),
     };
+    let mut items = vec![
+        Item::row(
+            gettext("This server"),
+            gettext("Create or import a pool: press a"),
+            None,
+        )
+        .with_subject(Subject::Server),
+        Item::blank(),
+    ];
     if pools.is_empty() {
-        return vec![Item::text(gettext("No imported pool"))];
+        items.push(Item::text(gettext("No imported pool")));
+        return items;
     }
-    let mut items = Vec::new();
     for pool in pools {
         let status = inventory.status_of(&pool.name);
         let mut details = vec![
@@ -311,15 +357,22 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
                 Some(!pool.health.is_problem()),
             )
             .with_details(details)
-            .with_properties(PropertyTarget::Pool(pool.name.clone())),
+            .with_properties(PropertyTarget::Pool(pool.name.clone()))
+            .with_subject(Subject::Pool {
+                name: pool.name.clone(),
+                scan: status.and_then(|s| s.scan.as_ref()).map(|s| s.kind),
+            }),
         );
         // Layout and devices.
         if let Some(status) = status {
-            for device in status
-                .devices
-                .iter()
-                .filter(|d| d.depth > 0 || d.is_heading)
-            {
+            let mut parents: Vec<&str> = Vec::new();
+            for device in &status.devices {
+                parents.truncate(device.depth);
+                let parent = parents.last().copied().unwrap_or("");
+                parents.push(device.name.as_str());
+                if device.depth == 0 && !device.is_heading {
+                    continue;
+                }
                 if device.is_heading {
                     let mut item = Item::text(format!(
                         "{}{}",
@@ -364,7 +417,15 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
                         state,
                         Some(ok),
                     )
-                    .with_details(details),
+                    .with_details(details)
+                    .with_subject(Subject::Device {
+                        pool: status.name.clone(),
+                        device: device.name.clone(),
+                        top_level: device.depth == 1,
+                        in_mirror: parent.starts_with("mirror")
+                            || parent.starts_with("replacing")
+                            || parent.starts_with("spare-"),
+                    }),
                 );
             }
         }
@@ -421,6 +482,7 @@ fn datasets_items(inventory: &Inventory) -> Vec<Item> {
             Item::row(format!("{}{short}", indent(dataset.depth())), summary, None)
                 .with_details(details)
                 .with_properties(PropertyTarget::Dataset(dataset.name.clone()))
+                .with_subject(Subject::Dataset(Box::new(dataset.clone())))
         })
         .collect()
 }
@@ -490,7 +552,11 @@ fn snapshots_items(inventory: &Inventory) -> Vec<Item> {
             items.push(
                 Item::row(format!("  {}", snapshot.short_name()), value, None)
                     .with_details(details)
-                    .with_properties(PropertyTarget::Dataset(snapshot.name.clone())),
+                    .with_properties(PropertyTarget::Dataset(snapshot.name.clone()))
+                    .with_subject(Subject::Snapshot {
+                        name: snapshot.name.clone(),
+                        holds: tags.clone(),
+                    }),
             );
         }
     }
@@ -580,6 +646,85 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
     items
 }
 
+fn tuning_items(inventory: &Inventory) -> Vec<Item> {
+    let mut items = vec![Item::heading(gettext("ARC cache"))];
+    match &inventory.arc {
+        Ok(stats) => {
+            let ratio = |r: Option<f32>| r.map(labels::percent).unwrap_or_else(|| "-".into());
+            items.push(Item::row(
+                gettext("Current size"),
+                labels::size(stats.size),
+                None,
+            ));
+            items.push(Item::row(
+                gettext("Target size"),
+                labels::size(stats.target),
+                None,
+            ));
+            items.push(Item::row(
+                gettext("Limits"),
+                gettext_f(
+                    "{} to {}",
+                    &[&labels::size(stats.min), &labels::size(stats.max)],
+                ),
+                None,
+            ));
+            items.push(Item::row(
+                gettext("Hit ratio"),
+                ratio(stats.hit_ratio()),
+                None,
+            ));
+            if stats.l2_size > 0 || stats.l2_hits > 0 {
+                items.push(Item::row(
+                    gettext("L2ARC size"),
+                    labels::size(stats.l2_size),
+                    None,
+                ));
+                items.push(Item::row(
+                    gettext("L2ARC hit ratio"),
+                    ratio(stats.l2_hit_ratio()),
+                    None,
+                ));
+            }
+        }
+        Err(detail) => items.push(Item::row(
+            gettext("Could not read the ARC statistics"),
+            detail.clone(),
+            Some(false),
+        )),
+    }
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Module parameters")));
+    let mut note = Item::text(gettext(
+        "Changes apply at once and last until the next reboot. To keep them, add them to /etc/modprobe.d/zfs.conf.",
+    ));
+    note.line = note.line.dim();
+    note.selectable = false;
+    items.push(note);
+    match &inventory.tunables {
+        Ok(list) if list.is_empty() => {
+            items.push(Item::text(gettext("The ZFS module is not loaded.")))
+        }
+        Ok(list) => {
+            let width = list.iter().map(|t| t.name.len()).max().unwrap_or(0);
+            for tunable in list {
+                let mut item = Item::text("");
+                item.line = Line::from(vec![
+                    Span::raw(format!("{:width$}  ", tunable.name)),
+                    Span::raw(tunable.value.clone()).bold(),
+                ]);
+                items.push(item.with_subject(Subject::Tunable(tunable.clone())));
+            }
+        }
+        Err(detail) => items.push(Item::row(
+            gettext("Could not read the module parameters"),
+            detail.clone(),
+            Some(false),
+        )),
+    }
+    items
+}
+
 fn servers_items(current: &Server, servers: &[Server], problems: &[String]) -> Vec<Item> {
     let mut items = vec![Item::heading(gettext_f(
         "The list is read from {} and from {}.",
@@ -601,7 +746,12 @@ fn servers_items(current: &Server, servers: &[Server], problems: &[String]) -> V
         if let Some(command) = &server.elevation_command {
             details.push((gettext("Elevation command"), command.clone()));
         }
-        details.push((gettext("Changes"), labels::read_only_reason(server)));
+        if server.elevation == zfs_core::server::Elevation::None {
+            details.push((
+                gettext("Changes"),
+                labels::unavailable(&zfs_core::access::Unavailable::ReadOnly),
+            ));
+        }
         items.push(
             Item::row(
                 format!("{marker}{}", labels::server_name(server)),

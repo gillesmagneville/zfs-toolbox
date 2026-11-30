@@ -12,12 +12,44 @@ use crate::{Error, Result};
 /// On Debian, `/usr/sbin` is not in the `PATH` of ordinary users.
 const ZFS_PATH: &str = "/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin";
 
+/// What a program printed and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Output {
+    pub code: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: String,
+}
+
+impl Output {
+    pub fn success(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    pub fn stdout_text(&self) -> String {
+        String::from_utf8_lossy(&self.stdout).into_owned()
+    }
+}
+
 /// Runs a [`Command`] and returns its standard output.
 pub trait Runner: Send + Sync {
-    fn run(&self, command: &Command) -> Result<String>;
+    /// Runs `zfs` or `zpool`, writing `input` on its standard input.
+    fn run_with_input(&self, command: &Command, input: Option<&[u8]>) -> Result<String>;
+
+    /// Runs another program (`id`, `sudo`, the helper...) given as an
+    /// argument vector, and returns its output whatever its exit code.
+    fn exec(&self, argv: &[String], input: Option<&[u8]>) -> Result<Output>;
 
     /// Short description of where commands run, for messages and logs.
     fn location(&self) -> String;
+
+    fn run(&self, command: &Command) -> Result<String> {
+        self.run_with_input(command, None)
+    }
+
+    /// Runs several commands; over SSH they share one connection.
+    fn run_batch(&self, commands: &[Command]) -> Vec<Result<String>> {
+        commands.iter().map(|c| self.run(c)).collect()
+    }
 }
 
 fn check_status(program: &str, output: std::process::Output) -> Result<String> {
@@ -31,26 +63,86 @@ fn check_status(program: &str, output: std::process::Output) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Starts a process, writes `input` and collects its output.
+fn spawn(
+    mut command: std::process::Command,
+    program: &str,
+    input: Option<&[u8]>,
+) -> Result<std::process::Output> {
+    use std::io::Write;
+    use std::process::Stdio;
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|source| Error::Spawn {
+        program: program.to_owned(),
+        source,
+    })?;
+    if let (Some(data), Some(mut stdin)) = (input, child.stdin.take()) {
+        // A write error means the program exited early; its status says why.
+        let _ = stdin.write_all(data);
+    }
+    child.wait_with_output().map_err(|source| Error::Spawn {
+        program: program.to_owned(),
+        source,
+    })
+}
+
+fn to_output(output: std::process::Output) -> Output {
+    Output {
+        code: output.status.code(),
+        stdout: output.stdout,
+        stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+    }
+}
+
+/// Finds a program in the fixed system directories (never `$PATH`).
+pub fn locate_program(name: &str) -> Option<std::path::PathBuf> {
+    if name.starts_with('/') {
+        let path = std::path::PathBuf::from(name);
+        return path.is_file().then_some(path);
+    }
+    ZFS_PATH
+        .split(':')
+        .map(|dir| std::path::Path::new(dir).join(name))
+        .find(|path| path.is_file())
+}
+
 /// Runs commands on the local system, with a minimal fixed environment.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LocalRunner;
 
 impl Runner for LocalRunner {
-    fn run(&self, command: &Command) -> Result<String> {
+    fn run_with_input(&self, command: &Command, input: Option<&[u8]>) -> Result<String> {
         let program = command.tool.program();
         let path = command.tool.locate().ok_or(Error::ToolNotFound(program))?;
-        let output = std::process::Command::new(&path)
+        let mut process = std::process::Command::new(&path);
+        process
             .args(&command.args)
             .env_clear()
             .env("PATH", ZFS_PATH)
-            .env("LC_ALL", "C")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|source| Error::Spawn {
-                program: program.to_owned(),
-                source,
-            })?;
-        check_status(program, output)
+            .env("LC_ALL", "C");
+        check_status(program, spawn(process, program, input)?)
+    }
+
+    fn exec(&self, argv: &[String], input: Option<&[u8]>) -> Result<Output> {
+        let (program, args) = argv.split_first().ok_or(Error::InvalidConfig {
+            reason: "empty command".into(),
+        })?;
+        let path = locate_program(program).ok_or_else(|| Error::Spawn {
+            program: program.clone(),
+            source: std::io::Error::from(std::io::ErrorKind::NotFound),
+        })?;
+        // The environment is kept: pkexec and sudo clean it themselves, and
+        // a site's elevation command may need it.
+        let mut process = std::process::Command::new(path);
+        process.args(args).env("LC_ALL", "C");
+        Ok(to_output(spawn(process, program, input)?))
     }
 
     fn location(&self) -> String {
@@ -110,29 +202,27 @@ impl SshRunner {
 
     /// The command line run by the remote shell.
     pub fn remote_command(command: &Command) -> String {
+        let mut argv = vec![command.tool.program().to_owned()];
+        argv.extend(command.args.iter().cloned());
+        Self::remote_argv(&argv)
+    }
+
+    /// Any program, with the same fixed environment.
+    pub fn remote_argv(argv: &[String]) -> String {
         let mut words = vec![
             "env".to_owned(),
             format!("PATH={ZFS_PATH}"),
             "LC_ALL=C".to_owned(),
-            command.tool.program().to_owned(),
         ];
-        words.extend(command.args.iter().map(|a| shell_quote(a)));
+        words.extend(argv.iter().map(|a| shell_quote(a)));
         words.join(" ")
     }
-}
 
-impl Runner for SshRunner {
-    fn run(&self, command: &Command) -> Result<String> {
+    fn ssh(&self, remote: &str, input: Option<&[u8]>) -> Result<std::process::Output> {
         self.target.validate()?;
-        let output = std::process::Command::new("ssh")
-            .args(self.ssh_args())
-            .arg(Self::remote_command(command))
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|source| Error::Spawn {
-                program: "ssh".to_owned(),
-                source,
-            })?;
+        let mut process = std::process::Command::new("ssh");
+        process.args(self.ssh_args()).arg(remote);
+        let output = spawn(process, "ssh", input)?;
         // ssh exits with 255 when the connection itself fails.
         if output.status.code() == Some(255) {
             return Err(Error::Connection {
@@ -140,6 +230,16 @@ impl Runner for SshRunner {
                 detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
             });
         }
+        Ok(output)
+    }
+}
+
+/// Separates the outputs of batched commands.
+const BATCH_MARKER: &str = "@@zfs-toolbox-exit@@";
+
+impl Runner for SshRunner {
+    fn run_with_input(&self, command: &Command, input: Option<&[u8]>) -> Result<String> {
+        let output = self.ssh(&Self::remote_command(command), input)?;
         // 127: the remote shell did not find the program.
         if output.status.code() == Some(127) {
             return Err(Error::ToolNotFound(command.tool.program()));
@@ -147,9 +247,83 @@ impl Runner for SshRunner {
         check_status(command.tool.program(), output)
     }
 
+    fn exec(&self, argv: &[String], input: Option<&[u8]>) -> Result<Output> {
+        Ok(to_output(self.ssh(&Self::remote_argv(argv), input)?))
+    }
+
+    fn run_batch(&self, commands: &[Command]) -> Vec<Result<String>> {
+        if commands.len() < 2 {
+            return commands.iter().map(|c| self.run(c)).collect();
+        }
+        let script: Vec<String> = commands
+            .iter()
+            .map(|c| {
+                format!(
+                    "{} 2>/dev/null; printf '\\n{BATCH_MARKER} %d\\n' $?",
+                    Self::remote_command(c)
+                )
+            })
+            .collect();
+        let output = match self.ssh(&script.join("; "), None) {
+            Ok(output) => String::from_utf8_lossy(&output.stdout).into_owned(),
+            Err(e) => {
+                let text = e.to_string();
+                return commands
+                    .iter()
+                    .map(|_| {
+                        Err(Error::Connection {
+                            host: self.target.destination(),
+                            detail: text.clone(),
+                        })
+                    })
+                    .collect();
+            }
+        };
+        split_batch(&output, commands)
+    }
+
     fn location(&self) -> String {
         self.target.destination()
     }
+}
+
+/// Splits the output of a batch into one result per command.
+fn split_batch(output: &str, commands: &[Command]) -> Vec<Result<String>> {
+    let mut results = Vec::new();
+    let mut current = String::new();
+    for line in output.split_inclusive('\n') {
+        if let Some(code) = line.trim_end().strip_prefix(BATCH_MARKER) {
+            let command = &commands[results.len().min(commands.len() - 1)];
+            // printf added a line break before the marker.
+            if current.ends_with('\n') {
+                current.pop();
+            }
+            results.push(match code.trim() {
+                "0" => Ok(std::mem::take(&mut current)),
+                other => {
+                    current.clear();
+                    Err(Error::CommandFailed {
+                        program: command.tool.program().to_owned(),
+                        code: other.parse().ok(),
+                        stderr: String::new(),
+                    })
+                }
+            });
+            if results.len() == commands.len() {
+                break;
+            }
+        } else {
+            current.push_str(line);
+        }
+    }
+    while results.len() < commands.len() {
+        results.push(Err(Error::CommandFailed {
+            program: commands[results.len()].tool.program().to_owned(),
+            code: None,
+            stderr: "no output".into(),
+        }));
+    }
+    results
 }
 
 /// A runner that replays canned output, for tests.
@@ -174,13 +348,28 @@ impl FakeRunner {
 
 #[cfg(test)]
 impl Runner for FakeRunner {
-    fn run(&self, command: &Command) -> Result<String> {
+    fn run_with_input(&self, command: &Command, _input: Option<&[u8]>) -> Result<String> {
         let mut key = vec![command.tool.program().to_owned()];
         key.extend(command.args.iter().cloned());
         self.0.get(&key).cloned().ok_or(Error::CommandFailed {
             program: key.join(" "),
             code: Some(1),
             stderr: "no canned output".into(),
+        })
+    }
+
+    fn exec(&self, argv: &[String], _input: Option<&[u8]>) -> Result<Output> {
+        Ok(match self.0.get(argv) {
+            Some(out) => Output {
+                code: Some(0),
+                stdout: out.clone().into_bytes(),
+                stderr: String::new(),
+            },
+            None => Output {
+                code: Some(1),
+                stdout: Vec::new(),
+                stderr: "no canned output".into(),
+            },
         })
     }
 
@@ -209,6 +398,21 @@ mod tests {
         let line = SshRunner::remote_command(&command::list_pools());
         assert!(line.starts_with("env PATH=/usr/local/sbin:"));
         assert!(line.contains(" LC_ALL=C zpool list -H -p -o "));
+    }
+
+    #[test]
+    fn splits_batched_output() {
+        let commands = vec![
+            command::version(),
+            command::list_pools(),
+            command::version(),
+        ];
+        let output = "a\nb\n\n@@zfs-toolbox-exit@@ 0\n\n@@zfs-toolbox-exit@@ 1\nc\n\n@@zfs-toolbox-exit@@ 0\n";
+        let results = split_batch(output, &commands);
+        assert_eq!(results[0].as_deref().unwrap(), "a\nb\n");
+        assert!(results[1].is_err());
+        assert_eq!(results[2].as_deref().unwrap(), "c\n");
+        assert!(split_batch("", &commands).iter().all(Result::is_err));
     }
 
     #[test]

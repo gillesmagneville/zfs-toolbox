@@ -12,6 +12,9 @@ use zfs_core::server::{self, Server};
 use zfs_core::Error;
 use zfs_toolbox_common::labels;
 
+use zfs_core::access::Capabilities;
+
+use crate::actions::{ActionContext, Ui};
 use crate::overview::Overview;
 use crate::pages::{Context, Page};
 use crate::widgets::status_page;
@@ -23,7 +26,21 @@ struct Pages {
     datasets: Page,
     snapshots: Page,
     health: Page,
+    tuning: Page,
     servers: Page,
+}
+
+impl Pages {
+    fn all(&self) -> [&Page; 6] {
+        [
+            &self.pools,
+            &self.datasets,
+            &self.snapshots,
+            &self.health,
+            &self.tuning,
+            &self.servers,
+        ]
+    }
 }
 
 struct State {
@@ -33,6 +50,8 @@ struct State {
     /// Increased at each refresh, so that a slow answer from a previous
     /// server is ignored.
     generation: u64,
+    /// Set once the window exists.
+    ui: Option<Rc<Ui>>,
 }
 
 fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
@@ -42,13 +61,7 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
         (state.servers[state.current].clone(), state.generation)
     };
     pages.overview.loading();
-    for page in [
-        &pages.pools,
-        &pages.datasets,
-        &pages.snapshots,
-        &pages.health,
-        &pages.servers,
-    ] {
+    for page in pages.all() {
         page.loading();
     }
     let pages = Rc::clone(pages);
@@ -57,33 +70,47 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
         let target = server.clone();
         let result = gio::spawn_blocking(move || {
             let runner = target.runner();
-            zfs_core::inventory::load(runner.as_ref())
+            let inventory = zfs_core::inventory::load(runner.as_ref());
+            // What can be changed, and how: checked once per refresh.
+            let caps = match &inventory {
+                Ok(inventory) => {
+                    Capabilities::probe(&target, runner.as_ref(), &inventory.dataset_names())
+                }
+                Err(_) => Capabilities::read_only(&target),
+            };
+            (inventory, caps)
         })
         .await;
-        let (inventory, missing_zfs) = match result {
-            Ok(Ok(inventory)) => (Ok(inventory), false),
-            Ok(Err(e @ Error::ToolNotFound(_))) => (Err(e.to_string()), true),
-            Ok(Err(e)) => (Err(e.to_string()), false),
-            Err(_) => (Err(gettext("The status check crashed.")), false),
+        let (inventory, missing_zfs, caps) = match result {
+            Ok((Ok(inventory), caps)) => (Ok(inventory), false, caps),
+            Ok((Err(e @ Error::ToolNotFound(_)), caps)) => (Err(e.to_string()), true, caps),
+            Ok((Err(e), caps)) => (Err(e.to_string()), false, caps),
+            Err(_) => (
+                Err(gettext("The status check crashed.")),
+                false,
+                Capabilities::read_only(&server),
+            ),
         };
         let state = state.borrow();
         if state.generation != generation {
             return;
         }
+        let Some(ui) = state.ui.clone() else {
+            return;
+        };
         let context = Context {
-            server,
+            server: server.clone(),
             servers: state.servers.clone(),
             config_problems: state.problems.clone(),
             inventory,
+            actions: ActionContext {
+                server,
+                caps: Rc::new(caps),
+                ui,
+            },
         };
         pages.overview.show(&context, missing_zfs);
-        for page in [
-            &pages.pools,
-            &pages.datasets,
-            &pages.snapshots,
-            &pages.health,
-            &pages.servers,
-        ] {
+        for page in pages.all() {
             page.show(&context);
         }
     });
@@ -96,6 +123,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         problems,
         current: 0,
         generation: 0,
+        ui: None,
     }));
 
     let toasts = adw::ToastOverlay::new();
@@ -106,11 +134,12 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
 
     let pages = Rc::new(Pages {
-        overview: Overview::new(&toasts),
+        overview: Overview::new(),
         pools: Page::pools(),
         datasets: Page::datasets(),
         snapshots: Page::snapshots(),
         health: Page::health(),
+        tuning: Page::tuning(),
         servers: Page::servers(),
     });
     stack.add_titled(
@@ -130,6 +159,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         &gettext("Snapshots"),
     );
     stack.add_titled(pages.health.widget(), Some("health"), &gettext("Health"));
+    stack.add_titled(pages.tuning.widget(), Some("tuning"), &gettext("Tuning"));
     let replication = status_page(
         "emblem-synchronizing-symbolic",
         &gettext("Replication"),
@@ -193,6 +223,15 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .content(&content)
         .build();
 
+    {
+        let reload_pages = Rc::clone(&pages);
+        let reload_state = Rc::clone(&state);
+        state.borrow_mut().ui = Some(Rc::new(Ui {
+            window: window.downgrade(),
+            toasts: toasts.clone(),
+            reload: Box::new(move || reload(&reload_pages, &reload_state)),
+        }));
+    }
     {
         let pages = Rc::clone(&pages);
         let state = Rc::clone(&state);

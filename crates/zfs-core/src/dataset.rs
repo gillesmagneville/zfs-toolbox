@@ -42,6 +42,8 @@ pub struct Dataset {
     /// Where the key is read from: `prompt`, `file:///...`, `https://...`.
     /// Only set on encryption roots.
     pub key_location: Option<String>,
+    /// Snapshot this dataset was cloned from.
+    pub origin: Option<String>,
 }
 
 impl Dataset {
@@ -119,6 +121,7 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
                 encryption_root: optional(f[9]),
                 key_format: optional(f[10]),
                 key_location: optional(f[11]),
+                origin: optional(f[12]),
             })
         })
         .collect()
@@ -134,10 +137,10 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "\
-rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone
-rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone
-rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt
-rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone
+rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone\t-
+rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone\t-
+rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt\t-
+rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone\t-
 ";
 
     #[test]

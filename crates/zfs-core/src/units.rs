@@ -33,9 +33,45 @@ pub fn format_bytes_with(bytes: u64, decimal_separator: char, units: &[&str; 7])
     format!("{number} {}", units[unit])
 }
 
+/// Parses a size typed by a user: `10G`, `1.5T`, `512M`, `4096`, `16k`
+/// (binary multiples, like `zfs`). Returns bytes.
+pub fn parse_size(text: &str) -> Option<u64> {
+    let text = text.trim().replace(',', ".");
+    let split = text
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let number: f64 = number.parse().ok()?;
+    let unit = unit.trim().to_ascii_uppercase();
+    let unit = unit.trim_end_matches("IB").trim_end_matches('B');
+    let power = match unit {
+        "" => 0,
+        "K" => 1,
+        "M" => 2,
+        "G" => 3,
+        "T" => 4,
+        "P" => 5,
+        _ => return None,
+    };
+    let bytes = number * 1024f64.powi(power);
+    (bytes.is_finite() && bytes >= 1.0 && bytes < u64::MAX as f64).then_some(bytes as u64)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{format_bytes, format_bytes_with};
+    use super::{format_bytes, format_bytes_with, parse_size};
+
+    #[test]
+    fn parses_sizes() {
+        assert_eq!(parse_size("10G"), Some(10 << 30));
+        assert_eq!(parse_size("1,5 TiB"), Some(3 << 39));
+        assert_eq!(parse_size("16k"), Some(16 << 10));
+        assert_eq!(parse_size("4096"), Some(4096));
+        assert_eq!(parse_size("2MB"), Some(2 << 20));
+        assert_eq!(parse_size(""), None);
+        assert_eq!(parse_size("ten"), None);
+        assert_eq!(parse_size("5X"), None);
+    }
 
     #[test]
     fn formats() {

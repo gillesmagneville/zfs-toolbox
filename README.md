@@ -7,11 +7,15 @@ mounting and native encryption keys.
 Available in English, French, German and Spanish. The interface follows the
 system language and falls back to English for any other language.
 
-> **Status:** early development. The current version reads everything
-> without administrator rights: pools and their layout, datasets and
-> volumes, encryption and key locations, snapshots and holds, scrubs and
-> device errors, and the complete property lists. Changes (creating,
-> mounting, loading keys, replication...) arrive in the next versions.
+> **Status:** early development. The application reads everything without
+> administrator rights (pools and their layout, datasets and volumes,
+> encryption, snapshots and holds, scrubs and device errors, the complete
+> property lists, ARC figures and module parameters) and makes changes:
+> pools (create, import, export, scrub, trim, add, attach, replace,
+> online/offline...), datasets and volumes (create, encrypt, rename,
+> promote, set and inherit any property, mount), snapshots (create,
+> destroy, roll back, clone, hold), encryption keys and module parameters.
+> Automation (retention, replication, notifications) comes next.
 
 ## Ways of working
 
@@ -27,7 +31,30 @@ Servers are listed in `/etc/zfs-toolbox/servers.toml` (for every user) and
 [`data/examples/servers.toml`](data/examples/servers.toml). Each server
 says how administrator rights are obtained for changes: none (read-only),
 `zfs allow` delegation, `sudo` restricted to the helper, an SSH account
-with a forced command, polkit, or the site's own command.
+with a forced command, polkit, running as root (`direct`), or the site's
+own command.
+
+The application checks what each server allows when it connects. Actions
+that cannot run are shown greyed out with the reason: read-only server,
+`sudo` rule missing, helper not installed, or the `zfs allow` permission
+you lack on that dataset. The overview page sums this up and has a button
+to test the helper.
+
+| Elevation | How changes run |
+| --- | --- |
+| `none` | Read-only. |
+| `zfs-allow` | `zfs` runs as you, within what `zfs allow` delegates. Pools, mounting and module parameters stay out of reach. Recorded in `~/.local/state/zfs-toolbox/audit.log`. |
+| `polkit` | `pkexec zfs-toolbox-helper` (this computer only; asks for the administrator password). |
+| `sudo-helper` | `sudo -n zfs-toolbox-helper`; needs a `NOPASSWD` rule for the helper only (see below). |
+| `forced-command` | SSH account whose `authorized_keys` forces the helper. |
+| `direct` | You are root: the helper runs directly. |
+| `custom` | `elevation_command` followed by the helper. |
+
+Example `sudo` rule (`/etc/sudoers.d/zfs-toolbox`):
+
+```
+%zfsadmins ALL=(root) NOPASSWD: /usr/libexec/zfs-toolbox/zfs-toolbox-helper
+```
 
 ```sh
 zfs-toolbox-tui --list-servers
@@ -82,6 +109,10 @@ change ticket number for sensitive operations or for every change. Every
 request, accepted or refused, is recorded in
 `/var/log/zfs-toolbox/audit.log` (JSON Lines: time, operator, channel,
 operation, class, targets, ticket, outcome) and sent to syslog (`authpriv`).
+Passphrases travel on standard input only and are never recorded.
+
+Destructive actions also ask you to type the name of what will be
+destroyed.
 
 ## Building
 
