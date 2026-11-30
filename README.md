@@ -14,8 +14,9 @@ system language and falls back to English for any other language.
 > pools (create, import, export, scrub, trim, add, attach, replace,
 > online/offline...), datasets and volumes (create, encrypt, rename,
 > promote, set and inherit any property, mount), snapshots (create,
-> destroy, roll back, clone, hold), encryption keys and module parameters.
-> Automation (retention, replication, notifications) comes next.
+> destroy, roll back, clone, hold), encryption keys and module parameters,
+> and automates scheduled snapshots with retention, replication and
+> notifications.
 
 ## Ways of working
 
@@ -61,6 +62,35 @@ zfs-toolbox-tui --list-servers
 zfs-toolbox-tui --server nas
 ```
 
+## Automation
+
+Scheduled snapshots, their retention and replications are run on each
+server by `zfs-toolbox-agent`, started every 15 minutes by
+`zfs-toolbox-agent.timer` (enabled by the `.deb` and `.rpm` packages). They
+keep running when no interface is open. They are set up from the
+*Automation* page (GTK) or tab (terminal), or from the menu of a dataset,
+and stored in `/etc/zfs-toolbox/automation.toml` (see
+[`data/examples/automation.toml`](data/examples/automation.toml)).
+
+- **Snapshots**: `ztb-YYYY-MM-DD_HHMM` (UTC) at the chosen frequency.
+  Retention keeps the last *n* snapshots, then the newest of each of the
+  last hours, days, weeks, months and years. It only removes the agent's
+  own `ztb-…` snapshots, never held ones.
+- **Replication**: `zfs send | zfs receive -s -u`, to a dataset on the same
+  server or over SSH (as root, with a dedicated key). The first transfer is
+  full, then incremental (`-I`). Interrupted transfers resume. Encrypted
+  datasets are sent raw by default, so the target never needs the key. A
+  hold (`ztb-repl-<name>`) keeps the base snapshot on the source, and the
+  target has its own retention.
+- **Notifications**: by e-mail (the server's `sendmail`) and to a webhook
+  (JSON; the URL is kept in `/etc/zfs-toolbox/webhook`, mode 0600), when a
+  job fails or works again, or after every run.
+
+What the agent did last is in `/var/lib/zfs-toolbox/agent-state.json`,
+shown by both interfaces. Each run is also recorded in the journal and in the
+audit log (`via: agent`). `zfs-toolbox-agent --dry-run` shows what would be
+done.
+
 ## Supported systems
 
 | Family | Minimum version | Package |
@@ -90,7 +120,9 @@ crates/
   zfs-toolbox/         The GTK4 + libadwaita application. Runs as the user.
   zfs-toolbox-tui/     The terminal interface (ratatui).
   zfs-toolbox-helper/  Privileged helper (pkexec, sudo or forced command).
-data/                  .desktop, AppStream metainfo, polkit rule, icon.
+  zfs-toolbox-agent/   Automation agent, run by a systemd timer.
+data/                  .desktop, AppStream metainfo, polkit rule, icon,
+                       systemd units, example configuration files.
 po/                    Translations (gettext).
 packaging/             AppImage build script.
 ```

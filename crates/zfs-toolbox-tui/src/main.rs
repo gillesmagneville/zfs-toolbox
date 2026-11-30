@@ -614,6 +614,9 @@ fn subject_title(subject: &Subject) -> String {
             target, property, ..
         } => format!("{target} · {}", property.name),
         Subject::Tunable(tunable) => tunable.name.clone(),
+        Subject::Automation { .. } => gettext("Automation"),
+        Subject::SnapshotPolicy(policy) => policy.dataset.clone(),
+        Subject::Replication(job) => job.name.clone(),
     }
 }
 
@@ -634,7 +637,7 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
 }
 
 fn usage() -> String {
-    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n\nShows and manages the pools, datasets, snapshots, health and tuning of a ZFS server.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
+    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n\nShows and manages the pools, datasets, snapshots, health, tuning and automation of a ZFS server.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
 }
 
 fn main() -> io::Result<()> {

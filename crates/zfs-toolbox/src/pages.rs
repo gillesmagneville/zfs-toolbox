@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The pages: pools, datasets, snapshots, health, tuning and servers.
+//! The pages: pools, datasets, snapshots, health, tuning, automation and
+//! servers.
 //!
 //! Each page is rebuilt from the [`Inventory`] of the selected server.
 //! Every object has a "⋮" menu with its actions (see [`crate::actions`]).
@@ -10,6 +11,7 @@ use std::collections::BTreeMap;
 
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
+use zfs_core::automation::{JobKind, JobState};
 use zfs_core::inventory::Inventory;
 use zfs_core::server::Server;
 use zfs_core::status::PoolStatus;
@@ -88,6 +90,9 @@ impl Page {
     }
     pub fn tuning() -> Self {
         Self::new(tuning_page)
+    }
+    pub fn automation() -> Self {
+        Self::new(automation_page)
     }
     pub fn servers() -> Self {
         Self {
@@ -705,5 +710,127 @@ fn servers_page(context: &Context) -> gtk::Widget {
         }
         page.add(&problems);
     }
+    page.upcast()
+}
+
+// ----- Automation --------------------------------------------------------
+
+fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
+    let overview = match &inventory.automation {
+        Ok(overview) => overview,
+        Err(detail) => return section_error(detail),
+    };
+    let config = &overview.config;
+    let automation = || Subject::Automation {
+        notify: config.notify.clone(),
+        webhook: overview.webhook,
+    };
+    let page = adw::PreferencesPage::new();
+    page.add(&changes_note(context));
+
+    let agent = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Agent")))
+        .description(escape(&gettext(
+            "Snapshots, retention and replications run on the server by the ZFS Toolbox agent, even when the application is closed.",
+        )))
+        .build();
+    agent.set_header_suffix(Some(&menu_button(&context.actions, automation())));
+    let status = adw::ActionRow::builder()
+        .title(escape(&labels::agent_status(overview)))
+        .title_lines(0)
+        .build();
+    status.add_prefix(&gtk::Image::from_icon_name(
+        if overview.installed && overview.timer_active {
+            "emblem-ok-symbolic"
+        } else {
+            "dialog-warning-symbolic"
+        },
+    ));
+    agent.add(&status);
+    page.add(&agent);
+
+    let job_row = |title: &str, subtitle: String, state: Option<&JobState>, subject: Subject| {
+        let row = adw::ActionRow::builder()
+            .title(escape(title))
+            .subtitle(escape(&format!("{subtitle}\n{}", labels::job_state(state))))
+            .subtitle_lines(0)
+            .build();
+        let status = state.map(|s| {
+            status_label(
+                &if s.ok {
+                    gettext("OK")
+                } else {
+                    gettext("Failed")
+                },
+                s.ok,
+            )
+        });
+        row.add_suffix(&suffix(status, menu_button(&context.actions, subject)));
+        row
+    };
+
+    let snapshots = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Scheduled snapshots")))
+        .build();
+    if config.snapshots.is_empty() {
+        snapshots.add(&info_row(
+            &gettext("None. Add one from the menu above, or from a dataset."),
+            "",
+        ));
+    }
+    for policy in &config.snapshots {
+        snapshots.add(&job_row(
+            &policy.dataset,
+            labels::snapshot_policy(policy),
+            overview.state.job(JobKind::Snapshot, &policy.dataset),
+            Subject::SnapshotPolicy(Box::new(policy.clone())),
+        ));
+    }
+    page.add(&snapshots);
+
+    let replications = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Replications")))
+        .build();
+    if config.replications.is_empty() {
+        replications.add(&info_row(
+            &gettext("None. Add one from the menu above, or from a dataset."),
+            "",
+        ));
+    }
+    for job in &config.replications {
+        replications.add(&job_row(
+            &job.name,
+            labels::replication(job),
+            overview.state.job(JobKind::Replication, &job.name),
+            Subject::Replication(Box::new(job.clone())),
+        ));
+    }
+    page.add(&replications);
+
+    let notify = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Notifications")))
+        .build();
+    notify.set_header_suffix(Some(&menu_button(&context.actions, automation())));
+    notify.add(&info_row(
+        &gettext("Send"),
+        &labels::notify_on(config.notify.on),
+    ));
+    notify.add(&info_row(
+        &gettext("E-mail address"),
+        &config
+            .notify
+            .email
+            .clone()
+            .unwrap_or_else(|| gettext("None")),
+    ));
+    notify.add(&info_row(
+        &gettext("Webhook"),
+        &if overview.webhook {
+            gettext("Set (readable by root only)")
+        } else {
+            gettext("None")
+        },
+    ));
+    page.add(&notify);
     page.upcast()
 }

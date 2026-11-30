@@ -1,0 +1,36 @@
+# ZFS Toolbox automation, read by zfs-toolbox-agent every 15 minutes.
+#
+# Normally written by the application (Automation page) through the
+# helper: /etc/zfs-toolbox/automation.toml, owned by root, mode 0644.
+# Only the agent's own snapshots (ztb-YYYY-MM-DD_HHMM) are ever removed,
+# and never held ones.
+
+# Scheduled snapshots of a dataset.
+[[snapshot]]
+dataset = "rpool/home"
+recursive = true          # also the datasets below (zfs snapshot -r)
+interval = 60             # minutes between snapshots (15 at least)
+# Retention: the last `frequent` snapshots, then the newest of each of the
+# last `hourly` hours, `daily` days... A rule left out keeps nothing.
+keep = { frequent = 4, hourly = 24, daily = 31, weekly = 8, monthly = 12 }
+# enabled = false         # pause without removing
+
+# Replication: incremental zfs send | zfs receive, resumable.
+[[replication]]
+name = "home-to-nas"
+source = "rpool/home"
+target = "backup/home"    # created by the first transfer
+host = "nas.example.org"  # omit for a dataset on this server
+user = "root"             # receives with zfs receive
+identity = "/root/.ssh/id_ed25519_zfs-toolbox"
+# port = 22
+recursive = true          # zfs send -R
+raw = true                # send encrypted data as is (zfs send -w)
+interval = 60
+keep = { frequent = 4, daily = 31, monthly = 12 }   # on the target
+
+# Notifications: sent by the server's sendmail; the webhook URL is kept
+# apart in /etc/zfs-toolbox/webhook (mode 0600).
+[notify]
+on = "changes"            # never | changes (fails, then works again) | always
+email = "admin@example.org"

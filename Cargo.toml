@@ -6,6 +6,7 @@ members = [
     "crates/zfs-toolbox",
     "crates/zfs-toolbox-tui",
     "crates/zfs-toolbox-helper",
+    "crates/zfs-toolbox-agent",
 ]
 
 [workspace.package]

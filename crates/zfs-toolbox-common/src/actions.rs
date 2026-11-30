@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use gettextrs::gettext;
 use zfs_core::access::{Capabilities, Unavailable};
+use zfs_core::automation::{Edit, Keep, Notify, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
 use zfs_core::ops::{self, OperationClass, Properties, Request, ScrubAction, Secret};
 use zfs_core::properties::{Property, Source};
@@ -55,6 +56,14 @@ pub enum Subject {
         property: Property,
     },
     Tunable(Tunable),
+    /// The automation of the server: new schedules, notifications.
+    Automation {
+        notify: Notify,
+        /// Whether a webhook is set.
+        webhook: bool,
+    },
+    SnapshotPolicy(Box<SnapshotPolicy>),
+    Replication(Box<Replication>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +109,16 @@ pub enum ActionId {
     PropertyEdit,
     PropertyInherit,
     TunableEdit,
+    AutoSnapshotSet,
+    AutoSnapshotToggle,
+    AutoSnapshotRemove,
+    ReplicationSet,
+    ReplicationToggle,
+    ReplicationRemove,
+    NotifySet,
+    WebhookSet,
+    WebhookRemove,
+    AutomationRun,
 }
 
 /// How a field is entered.
@@ -579,7 +598,253 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
                 value: required(values, "value", &gettext("Value"))?,
             }
         }
+        AutoSnapshotSet => {
+            let (dataset, enabled) = match subject {
+                Subject::Dataset(d) => (d.name.clone(), true),
+                Subject::SnapshotPolicy(p) => (p.dataset.clone(), p.enabled),
+                _ => (required(values, "dataset", &gettext("Dataset"))?, true),
+            };
+            Request::AutomationEdit {
+                edit: Edit::SetSnapshot(SnapshotPolicy {
+                    dataset,
+                    recursive: flag(values, "recursive"),
+                    interval: parse_number(values, "interval", &gettext("Frequency"))?,
+                    keep: parse_keep(values)?,
+                    enabled,
+                }),
+            }
+        }
+        AutoSnapshotToggle | AutoSnapshotRemove => {
+            let Subject::SnapshotPolicy(policy) = subject else {
+                return Err(String::new());
+            };
+            let edit = if id == AutoSnapshotRemove {
+                Edit::RemoveSnapshot(policy.dataset.clone())
+            } else {
+                let mut policy = (**policy).clone();
+                policy.enabled = !policy.enabled;
+                Edit::SetSnapshot(policy)
+            };
+            Request::AutomationEdit { edit }
+        }
+        ReplicationSet => {
+            let (name, source, enabled) = match subject {
+                Subject::Replication(r) => (r.name.clone(), r.source.clone(), r.enabled),
+                Subject::Dataset(d) => (
+                    required(values, "name", &gettext("Name"))?,
+                    d.name.clone(),
+                    true,
+                ),
+                _ => (
+                    required(values, "name", &gettext("Name"))?,
+                    required(values, "source", &gettext("Source dataset"))?,
+                    true,
+                ),
+            };
+            let host = optional(values, "host");
+            let remote = |key: &str| {
+                if host.is_some() {
+                    optional(values, key)
+                } else {
+                    None
+                }
+            };
+            let port = match remote("port") {
+                Some(port) => Some(port.parse::<u16>().map_err(|_| {
+                    gettext_f("“{}” must be a whole number.", &[&gettext("SSH port")])
+                })?),
+                None => None,
+            };
+            Request::AutomationEdit {
+                edit: Edit::SetReplication(Replication {
+                    name,
+                    source,
+                    target: required(values, "target", &gettext("Target dataset"))?,
+                    user: remote("user"),
+                    port,
+                    identity: remote("identity"),
+                    host,
+                    recursive: flag(values, "recursive"),
+                    raw: flag(values, "raw"),
+                    interval: parse_number(values, "interval", &gettext("Frequency"))?,
+                    keep: parse_keep(values)?,
+                    enabled,
+                }),
+            }
+        }
+        ReplicationToggle | ReplicationRemove => {
+            let Subject::Replication(job) = subject else {
+                return Err(String::new());
+            };
+            let edit = if id == ReplicationRemove {
+                Edit::RemoveReplication(job.name.clone())
+            } else {
+                let mut job = (**job).clone();
+                job.enabled = !job.enabled;
+                Edit::SetReplication(job)
+            };
+            Request::AutomationEdit { edit }
+        }
+        NotifySet => Request::AutomationEdit {
+            edit: Edit::SetNotify(Notify {
+                on: match value(values, "on") {
+                    "never" => NotifyOn::Never,
+                    "always" => NotifyOn::Always,
+                    _ => NotifyOn::Changes,
+                },
+                email: optional(values, "email"),
+            }),
+        },
+        WebhookSet => Request::WebhookSet {
+            url: Some(Secret::new(required(
+                values,
+                "url",
+                &gettext("Address (URL)"),
+            )?)),
+        },
+        WebhookRemove => Request::WebhookSet { url: None },
+        AutomationRun => Request::AutomationRun {},
     })
+}
+
+fn parse_number(values: &Values, key: &str, label: &str) -> Result<u32, String> {
+    value(values, key)
+        .parse::<u32>()
+        .map_err(|_| gettext_f("“{}” must be a whole number.", &[label]))
+}
+
+fn parse_keep(values: &Values) -> Result<Keep, String> {
+    Ok(Keep {
+        frequent: parse_number(values, "keep_frequent", &gettext("Latest snapshots kept"))?,
+        hourly: parse_number(values, "keep_hourly", &gettext("Hourly snapshots kept"))?,
+        daily: parse_number(values, "keep_daily", &gettext("Daily snapshots kept"))?,
+        weekly: parse_number(values, "keep_weekly", &gettext("Weekly snapshots kept"))?,
+        monthly: parse_number(values, "keep_monthly", &gettext("Monthly snapshots kept"))?,
+        yearly: parse_number(values, "keep_yearly", &gettext("Yearly snapshots kept"))?,
+    })
+}
+
+fn interval_field(current: u32) -> Field {
+    let mut options: Vec<(String, String)> = [
+        (15, gettext("Every 15 minutes")),
+        (30, gettext("Every 30 minutes")),
+        (60, gettext("Every hour")),
+        (240, gettext("Every 4 hours")),
+        (720, gettext("Every 12 hours")),
+        (1440, gettext("Every day")),
+        (10080, gettext("Every week")),
+    ]
+    .into_iter()
+    .map(|(v, l)| (v.to_string(), l))
+    .collect();
+    if !options.iter().any(|(v, _)| *v == current.to_string()) {
+        options.push((current.to_string(), labels::interval(current)));
+    }
+    Field {
+        key: "interval",
+        label: gettext("Frequency"),
+        kind: FieldKind::Choice(options),
+        default: current.to_string(),
+        help: None,
+        visible_when: None,
+    }
+}
+
+fn keep_fields(keep: &Keep) -> Vec<Field> {
+    vec![
+        with_help(
+            text("keep_frequent", gettext("Latest snapshots kept"), keep.frequent.to_string()),
+            gettext("Then the newest snapshot of each hour, day, week, month and year, as many as set below. Only the snapshots made by ZFS Toolbox (ztb-…) are removed, never held ones."),
+        ),
+        text("keep_hourly", gettext("Hourly snapshots kept"), keep.hourly.to_string()),
+        text("keep_daily", gettext("Daily snapshots kept"), keep.daily.to_string()),
+        text("keep_weekly", gettext("Weekly snapshots kept"), keep.weekly.to_string()),
+        text("keep_monthly", gettext("Monthly snapshots kept"), keep.monthly.to_string()),
+        text("keep_yearly", gettext("Yearly snapshots kept"), keep.yearly.to_string()),
+    ]
+}
+
+fn snapshot_policy_draft(policy: Option<&SnapshotPolicy>, ask_dataset: bool) -> Draft {
+    let default = SnapshotPolicy {
+        dataset: String::new(),
+        recursive: false,
+        interval: 60,
+        keep: Keep::default(),
+        enabled: true,
+    };
+    let editing = policy.is_some();
+    let policy = policy.unwrap_or(&default);
+    let mut fields = Vec::new();
+    if ask_dataset {
+        fields.push(text("dataset", gettext("Dataset"), ""));
+    }
+    fields.push(toggle(
+        "recursive",
+        gettext("Also the datasets below"),
+        policy.recursive,
+    ));
+    fields.push(interval_field(policy.interval));
+    fields.extend(keep_fields(&policy.keep));
+    let label = if editing {
+        gettext("Change the schedule…")
+    } else {
+        gettext("Schedule snapshots…")
+    };
+    draft(
+        ActionId::AutoSnapshotSet,
+        label,
+        gettext("Takes snapshots automatically and removes the old ones by the retention rules. The schedule runs on the server, even when the application is closed."),
+    )
+    .fields(fields)
+}
+
+fn replication_draft(job: Option<&Replication>, ask_source: bool) -> Draft {
+    let mut fields = Vec::new();
+    if job.is_none() {
+        fields.push(with_help(
+            text("name", gettext("Name"), ""),
+            gettext("Letters, digits, - _ and ., e.g. home-to-nas."),
+        ));
+    }
+    if ask_source {
+        fields.push(text("source", gettext("Source dataset"), ""));
+    }
+    let keep = job.map_or_else(Keep::default, |j| j.keep);
+    fields.extend([
+        with_help(
+            text("target", gettext("Target dataset"), job.map_or("", |j| &j.target)),
+            gettext("Created by the first transfer; it must not exist yet."),
+        ),
+        with_help(
+            text("host", gettext("Target server"), job.and_then(|j| j.host.clone()).unwrap_or_default()),
+            gettext("Empty for this server. Otherwise the agent connects with SSH as root, with the key below; connect once by hand to accept the server's key."),
+        ),
+        text("user", gettext("SSH user"), job.and_then(|j| j.user.clone()).unwrap_or_default()),
+        text("port", gettext("SSH port"), job.and_then(|j| j.port).map(|p| p.to_string()).unwrap_or_default()),
+        text("identity", gettext("SSH key"), job.and_then(|j| j.identity.clone()).unwrap_or_default()),
+        toggle("recursive", gettext("Also the datasets below"), job.is_some_and(|j| j.recursive)),
+        with_help(
+            toggle("raw", gettext("Send encrypted data as is (raw)"), job.is_none_or(|j| j.raw)),
+            gettext("The target receives the data encrypted and never needs the key."),
+        ),
+        interval_field(job.map_or(60, |j| j.interval)),
+    ]);
+    let mut keep_fields = keep_fields(&keep);
+    keep_fields[0].help = Some(gettext(
+        "Retention of the snapshots on the target, by the same rules as the schedules.",
+    ));
+    fields.extend(keep_fields);
+    let label = if job.is_some() {
+        gettext("Change the replication…")
+    } else {
+        gettext("Replicate…")
+    };
+    draft(
+        ActionId::ReplicationSet,
+        label,
+        gettext("Sends the snapshots of the dataset to another dataset, on this server or another one, then only the changes. Interrupted transfers resume."),
+    )
+    .fields(fields)
 }
 
 /// Placeholder values used to check whether an action is possible before
@@ -595,7 +860,9 @@ fn sample(field: &Field) -> String {
         (_, "size") => "1G".into(),
         (_, "value") => "1".into(),
         (_, "property") => "comment".into(),
-        (_, "name" | "pool" | "tag" | "target" | "new_name") => "sample".into(),
+        (_, "name" | "pool" | "tag" | "target" | "new_name" | "dataset") => "sample".into(),
+        (_, "source") => "sample-source".into(),
+        (_, "url") => "https://example.org/".into(),
         // Optional fields stay empty.
         _ => String::new(),
     }
@@ -837,6 +1104,51 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
         Subject::Tunable(tunable) => vec![draft(TunableEdit, gettext("Change the value…"), gettext("Changes the module parameter until the next reboot. To keep it, add it to /etc/modprobe.d/zfs.conf.")).fields(vec![
             text("value", gettext("Value"), tunable.value.clone()),
         ])],
+        Subject::Automation { notify, webhook } => {
+            let on = match notify.on {
+                NotifyOn::Never => "never",
+                NotifyOn::Changes => "changes",
+                NotifyOn::Always => "always",
+            };
+            let mut list = vec![
+                draft(AutomationRun, gettext("Run now"), gettext("Starts the agent at once instead of waiting for its next run (every 15 minutes). The results appear here when it is done.")),
+                snapshot_policy_draft(None, true),
+                replication_draft(None, true),
+                draft(NotifySet, gettext("Notifications…"), gettext("Sends a report by e-mail (with the server's sendmail) and to the webhook, if any.")).fields(vec![
+                    choice("on", gettext("Send"), vec![
+                        ("changes", gettext("When a job fails or works again")),
+                        ("always", gettext("After every run")),
+                        ("never", gettext("Never")),
+                    ], on),
+                    text("email", gettext("E-mail address"), notify.email.clone().unwrap_or_default()),
+                ]),
+                draft(WebhookSet, if *webhook { gettext("Change the webhook…") } else { gettext("Set a webhook…") }, gettext("The report is also posted as JSON to this address (Slack, Mattermost, Teams, Gotify…). It is stored readable by root only.")).fields(vec![
+                    secret("url", gettext("Address (URL)"), false),
+                ]),
+            ];
+            if *webhook {
+                list.push(draft(WebhookRemove, gettext("Remove the webhook"), gettext("Stops sending the reports to the webhook.")));
+            }
+            list
+        }
+        Subject::SnapshotPolicy(policy) => vec![
+            snapshot_policy_draft(Some(policy), false),
+            if policy.enabled {
+                draft(AutoSnapshotToggle, gettext("Pause"), gettext("Stops taking and removing snapshots until the schedule is resumed. Existing snapshots stay."))
+            } else {
+                draft(AutoSnapshotToggle, gettext("Resume"), gettext("Takes and removes snapshots again."))
+            },
+            draft(AutoSnapshotRemove, gettext("Remove the schedule…"), gettext("Stops the automatic snapshots of this dataset. Existing snapshots stay; destroy them by hand if needed.")).confirm(&policy.dataset),
+        ],
+        Subject::Replication(job) => vec![
+            replication_draft(Some(job), false),
+            if job.enabled {
+                draft(ReplicationToggle, gettext("Pause"), gettext("Stops the transfers until the replication is resumed."))
+            } else {
+                draft(ReplicationToggle, gettext("Resume"), gettext("Sends the changes again."))
+            },
+            draft(ReplicationRemove, gettext("Remove the replication…"), gettext("Stops the transfers. The target and its snapshots stay. The hold ztb-repl-… that protects the last snapshot sent stays too: release it from the snapshot's menu to let retention remove it.")).confirm(&job.name),
+        ],
     }
 }
 
@@ -983,6 +1295,8 @@ fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
             toggle("recursive", gettext("Also below"), false),
         ]),
     );
+    list.push(snapshot_policy_draft(None, false));
+    list.push(replication_draft(None, false));
     if dataset.origin.is_some() {
         list.push(draft(
             Promote,
@@ -1101,6 +1415,31 @@ mod tests {
                 name: "zfs_arc_max".into(),
                 value: "0".into(),
             }),
+            Subject::Automation {
+                notify: Notify::default(),
+                webhook: true,
+            },
+            Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
+                dataset: "tank/home".into(),
+                recursive: true,
+                interval: 45,
+                keep: Keep::default(),
+                enabled: true,
+            })),
+            Subject::Replication(Box::new(Replication {
+                name: "home-to-nas".into(),
+                source: "tank/home".into(),
+                target: "backup/home".into(),
+                host: Some("nas".into()),
+                user: None,
+                port: Some(2222),
+                identity: None,
+                recursive: false,
+                raw: true,
+                interval: 60,
+                keep: Keep::default(),
+                enabled: false,
+            })),
         ];
         for subject in &subjects {
             for action in actions(subject, &caps) {
@@ -1149,6 +1488,70 @@ mod tests {
             .unwrap();
         assert_eq!(destroy.confirm_name.as_deref(), Some("tank/home"));
         assert_eq!(destroy.class, OperationClass::Sensitive);
+    }
+
+    #[test]
+    fn edits_automation_from_forms() {
+        let caps = helper_caps();
+        let list = actions(&Subject::Dataset(Box::new(dataset())), &caps);
+        let replicate = list
+            .iter()
+            .find(|a| a.id == ActionId::ReplicationSet)
+            .unwrap();
+        let mut values = replicate.defaults();
+        values.insert("name", "home-to-nas".into());
+        values.insert("target", "backup/home".into());
+        // SSH settings are ignored without a host.
+        values.insert("port", "22".into());
+        let Request::AutomationEdit {
+            edit: Edit::SetReplication(job),
+        } = replicate.request(&values).unwrap()
+        else {
+            panic!("not a replication");
+        };
+        assert_eq!(job.source, "tank/home");
+        assert_eq!(job.port, None);
+        assert!(job.raw);
+        assert_eq!(job.keep, Keep::default());
+        values.insert("keep_daily", "many".into());
+        assert!(replicate.request(&values).is_err());
+
+        let policy = SnapshotPolicy {
+            dataset: "tank/home".into(),
+            recursive: false,
+            interval: 45,
+            keep: Keep::default(),
+            enabled: true,
+        };
+        let list = actions(&Subject::SnapshotPolicy(Box::new(policy)), &caps);
+        let edit = &list[0];
+        // An interval that is not in the list stays selectable.
+        let FieldKind::Choice(options) = &edit
+            .fields
+            .iter()
+            .find(|f| f.key == "interval")
+            .unwrap()
+            .kind
+        else {
+            panic!("not a choice");
+        };
+        assert!(options.iter().any(|(v, _)| v == "45"));
+        let pause = list
+            .iter()
+            .find(|a| a.id == ActionId::AutoSnapshotToggle)
+            .unwrap();
+        let Request::AutomationEdit {
+            edit: Edit::SetSnapshot(paused),
+        } = pause.request(&pause.defaults()).unwrap()
+        else {
+            panic!("not a schedule");
+        };
+        assert!(!paused.enabled);
+        let remove = list
+            .iter()
+            .find(|a| a.id == ActionId::AutoSnapshotRemove)
+            .unwrap();
+        assert_eq!(remove.confirm_name.as_deref(), Some("tank/home"));
     }
 
     #[test]

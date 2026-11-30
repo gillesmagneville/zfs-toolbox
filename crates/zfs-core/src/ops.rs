@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::automation::Edit;
 use crate::command::{Command, Tool};
 use crate::{names, Error, Result};
 
@@ -303,6 +304,19 @@ pub enum Request {
         name: String,
         value: String,
     },
+
+    // ----- Automation -----
+    /// Changes the automation (`/etc/zfs-toolbox/automation.toml`).
+    AutomationEdit {
+        edit: Edit,
+    },
+    /// Sets or removes the webhook of the notifications.
+    WebhookSet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<Secret>,
+    },
+    /// Starts the agent now, in the background.
+    AutomationRun {},
 }
 
 /// One step of a request.
@@ -315,6 +329,12 @@ pub enum Step {
     },
     /// Writes a module parameter.
     WriteTunable { name: String, value: String },
+    /// Applies a change to the automation file.
+    EditAutomation(Edit),
+    /// Writes the webhook file, or removes it.
+    WriteWebhook(Option<String>),
+    /// `systemctl start --no-block zfs-toolbox-agent.service`.
+    StartAgent,
 }
 
 /// Directory of the ZFS module parameters.
@@ -571,6 +591,15 @@ impl Request {
             Request::Online { .. } => "online",
             Request::Offline { .. } => "offline",
             Request::TunableSet { .. } => "tunable-set",
+            Request::AutomationEdit { edit } => match edit {
+                Edit::SetSnapshot(_) => "automation-snapshot-set",
+                Edit::RemoveSnapshot(_) => "automation-snapshot-remove",
+                Edit::SetReplication(_) => "automation-replication-set",
+                Edit::RemoveReplication(_) => "automation-replication-remove",
+                Edit::SetNotify(_) => "automation-notify-set",
+            },
+            Request::WebhookSet { .. } => "webhook-set",
+            Request::AutomationRun {} => "automation-run",
         }
     }
 
@@ -595,7 +624,17 @@ impl Request {
             | Request::Trim { .. }
             | Request::Clear { .. }
             | Request::PoolSet { .. }
-            | Request::Online { .. } => Standard,
+            | Request::Online { .. }
+            | Request::WebhookSet { .. }
+            | Request::AutomationRun {} => Standard,
+            // Sending data elsewhere is sensitive; so is stopping the
+            // snapshots or backups of a dataset.
+            Request::AutomationEdit { edit } => match edit {
+                Edit::SetSnapshot(_) | Edit::SetNotify(_) => Standard,
+                Edit::RemoveSnapshot(_) | Edit::SetReplication(_) | Edit::RemoveReplication(_) => {
+                    Sensitive
+                }
+            },
             Request::SnapshotDestroy { .. }
             | Request::Rollback { .. }
             | Request::Release { .. }
@@ -682,6 +721,14 @@ impl Request {
                 list
             }
             Request::TunableSet { name, .. } => one(name),
+            Request::AutomationEdit { edit } => match edit {
+                Edit::SetSnapshot(p) => one(&p.dataset),
+                Edit::RemoveSnapshot(d) => one(d),
+                Edit::SetReplication(r) => vec![r.name.clone(), r.source.clone(), r.destination()],
+                Edit::RemoveReplication(n) => one(n),
+                Edit::SetNotify(n) => n.email.iter().cloned().collect(),
+            },
+            Request::WebhookSet { .. } | Request::AutomationRun {} => Vec::new(),
         }
     }
 
@@ -895,6 +942,12 @@ impl Request {
                 validate_tunable_name(name)?;
                 validate_tunable_value(value)
             }
+            Request::AutomationEdit { edit } => edit.validate(),
+            Request::WebhookSet { url } => match url {
+                Some(url) => crate::automation::validate_webhook(url.expose()),
+                None => Ok(()),
+            },
+            Request::AutomationRun {} => Ok(()),
         }
     }
 
@@ -1213,6 +1266,11 @@ impl Request {
                 name: name.clone(),
                 value: value.clone(),
             }],
+            Request::AutomationEdit { edit } => vec![Step::EditAutomation(edit.clone())],
+            Request::WebhookSet { url } => vec![Step::WriteWebhook(
+                url.as_ref().map(|u| u.expose().to_owned()),
+            )],
+            Request::AutomationRun {} => vec![Step::StartAgent],
         }
     }
 
@@ -1319,8 +1377,45 @@ mod tests {
                     line
                 }
                 Step::WriteTunable { name, value } => vec![name, value],
+                other => vec![format!("{other:?}")],
             })
             .collect()
+    }
+
+    #[test]
+    fn classes_and_plans_automation_changes() {
+        use crate::automation::{Keep, SnapshotPolicy};
+        let policy = SnapshotPolicy {
+            dataset: "tank/home".into(),
+            recursive: false,
+            interval: 60,
+            keep: Keep::default(),
+            enabled: true,
+        };
+        let set = Request::AutomationEdit {
+            edit: Edit::SetSnapshot(policy),
+        };
+        assert_eq!(set.class(), OperationClass::Standard);
+        assert_eq!(set.operation(), "automation-snapshot-set");
+        assert!(set.validate().is_ok());
+        assert!(matches!(set.plan()[0], Step::EditAutomation(_)));
+        assert!(set.delegation().is_none());
+        let remove = Request::AutomationEdit {
+            edit: Edit::RemoveSnapshot("tank/home".into()),
+        };
+        assert_eq!(remove.class(), OperationClass::Sensitive);
+        let webhook = Request::WebhookSet {
+            url: Some(Secret::new("https://hooks.example.org/T0/secret")),
+        };
+        assert!(webhook.validate().is_ok());
+        assert!(webhook.targets().is_empty());
+        assert!(!format!("{webhook:?}").contains("secret"));
+        // Over the wire, the edit is a tagged value.
+        let json = serde_json::to_string(&remove).unwrap();
+        assert_eq!(
+            json,
+            r#"{"op":"automation-edit","edit":{"remove-snapshot":"tank/home"}}"#
+        );
     }
 
     #[test]
