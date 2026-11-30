@@ -132,8 +132,46 @@ pub fn arc(runner: &dyn Runner) -> Result<ArcSummary> {
     Ok(ArcSummary::from_stats(&parse_arcstats(&out.stdout_text())))
 }
 
+/// The content of `/etc/modprobe.d/zfs-toolbox.conf` once `name` is set
+/// to `value`: the line of that parameter is replaced, the others kept.
+pub fn persist_line(current: &str, name: &str, value: &str) -> String {
+    let prefix = format!("options zfs {name}=");
+    let mut lines: Vec<String> = current
+        .lines()
+        .filter(|l| !l.starts_with(&prefix))
+        .map(str::to_owned)
+        .collect();
+    if lines.is_empty() {
+        lines.push("# Module parameters kept by ZFS Toolbox (zfs-toolbox-helper).".into());
+    }
+    lines.push(format!("{prefix}{value}"));
+    lines.join("\n") + "\n"
+}
+
+/// The values kept at boot, by name.
+pub fn persisted(text: &str) -> std::collections::BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("options zfs "))
+        .flat_map(|rest| rest.split_whitespace())
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn keeps_one_line_per_parameter() {
+        let first = super::persist_line("", "zfs_arc_max", "1073741824");
+        assert_eq!(first, "# Module parameters kept by ZFS Toolbox (zfs-toolbox-helper).\noptions zfs zfs_arc_max=1073741824\n");
+        let second = super::persist_line(&first, "zfs_arc_max", "2147483648");
+        let third = super::persist_line(&second, "zfs_txg_timeout", "10");
+        assert_eq!(third.matches("zfs_arc_max").count(), 1);
+        let kept = super::persisted(&third);
+        assert_eq!(kept["zfs_arc_max"], "2147483648");
+        assert_eq!(kept["zfs_txg_timeout"], "10");
+    }
+
     use super::*;
 
     #[test]

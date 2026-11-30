@@ -179,6 +179,7 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
                 .run_with_input(&command, input.as_deref().map(str::as_bytes))
                 .map_err(|e| Response::error(ErrorCode::from(&e), e.to_string())),
             Step::WriteTunable { name, value } => write_tunable(&name, &value),
+            Step::PersistTunable { name, value } => persist_tunable(&name, &value),
             Step::EditAutomation(edit) => edit_automation(&edit),
             Step::WriteWebhook(url) => write_webhook(url.as_deref()),
             Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
@@ -215,6 +216,23 @@ fn write_tunable(name: &str, value: &str) -> Result<String, Response> {
     std::fs::write(&path, value)
         .map(|()| String::new())
         .map_err(|e| Response::error(ErrorCode::CommandFailed, format!("{}: {e}", path.display())))
+}
+
+/// Module parameters kept across reboots by ZFS Toolbox.
+const MODPROBE_FILE: &str = "/etc/modprobe.d/zfs-toolbox.conf";
+
+/// Keeps a module parameter at every boot: one `options zfs NAME=VALUE`
+/// line per parameter, replaced when it is set again. When the root is on
+/// ZFS, the initramfs must be rebuilt for the boot value to apply.
+fn persist_tunable(name: &str, value: &str) -> Result<String, Response> {
+    let current = match std::fs::read_to_string(MODPROBE_FILE) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(failed(format!("{MODPROBE_FILE}: {e}"))),
+    };
+    let text = zfs_core::tunables::persist_line(&current, name, value);
+    write_atomically(MODPROBE_FILE, text.as_bytes(), 0o644)?;
+    Ok(String::new())
 }
 
 fn failed(detail: impl Into<String>) -> Response {

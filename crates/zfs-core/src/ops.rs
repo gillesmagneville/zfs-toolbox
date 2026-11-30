@@ -69,6 +69,24 @@ pub enum ScrubAction {
     Stop,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InitializeAction {
+    /// Writes a pattern to the unallocated space (`zpool initialize`).
+    Start,
+    Suspend,
+    Cancel,
+}
+
+/// Whose space `zfs userspace` (or `groupspace`, `projectspace`) lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SpaceKind {
+    User,
+    Group,
+    Project,
+}
+
 /// Property assignments, `name = value`.
 pub type Properties = BTreeMap<String, String>;
 
@@ -297,12 +315,106 @@ pub enum Request {
         temporary: bool,
     },
 
+    /// `zpool checkpoint`: a rewind point of the whole pool, or its
+    /// removal (`-d`).
+    Checkpoint {
+        pool: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        discard: bool,
+    },
+    /// `zpool initialize`, for the whole pool or one device.
+    Initialize {
+        pool: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
+        action: InitializeAction,
+    },
+    /// Enables every supported feature (`zpool upgrade`): older systems
+    /// can no longer import the pool.
+    PoolUpgrade {
+        pool: String,
+    },
+    /// A new unique identifier for the pool (`zpool reguid`).
+    Reguid {
+        pool: String,
+    },
+    /// Detaches one disk of every mirror into a new pool (`zpool split`).
+    Split {
+        pool: String,
+        new_pool: String,
+    },
+    /// Erases the ZFS label of a device that is no longer in a pool.
+    LabelClear {
+        device: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        force: bool,
+    },
+    /// `zpool history -l`.
+    PoolHistory {
+        pool: String,
+    },
+    /// `zpool iostat -v`: activity of every device since the import.
+    PoolIostat {
+        pool: String,
+    },
+    /// `zpool events`: recent events of the ZFS module.
+    PoolEvents {},
+
+    // ----- Bookmarks, differences, space, delegation -----
+    /// `zfs bookmark pool/ds@snap pool/ds#name`.
+    Bookmark {
+        snapshot: String,
+        bookmark: String,
+    },
+    BookmarkDestroy {
+        bookmark: String,
+    },
+    /// The bookmarks of a dataset.
+    BookmarkList {
+        dataset: String,
+    },
+    /// `zfs diff`: files changed since a snapshot (up to now, or up to a
+    /// later snapshot).
+    Diff {
+        snapshot: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        other: Option<String>,
+    },
+    /// Space used by each user, group or project (`zfs userspace`...).
+    Userspace {
+        dataset: String,
+        kind: SpaceKind,
+    },
+    /// The delegated permissions of a dataset (`zfs allow DATASET`).
+    AllowList {
+        dataset: String,
+    },
+    /// Delegates permissions (`zfs allow`), or takes them back
+    /// (`zfs unallow`).
+    Allow {
+        dataset: String,
+        /// `user:NAME`, `group:NAME` or `everyone`.
+        who: String,
+        permissions: Vec<String>,
+        /// On the dataset only (`-l`), on its descendants only (`-d`),
+        /// or on both (neither).
+        #[serde(default, skip_serializing_if = "is_false")]
+        local_only: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        descendants_only: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        remove: bool,
+    },
+
     // ----- Kernel module -----
     /// Changes a module parameter (`/sys/module/zfs/parameters`) until the
-    /// next reboot.
+    /// next reboot, and also at every boot with `persist`
+    /// (`/etc/modprobe.d/zfs-toolbox.conf`).
     TunableSet {
         name: String,
         value: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        persist: bool,
     },
 
     // ----- Automation -----
@@ -339,6 +451,8 @@ pub enum Step {
     },
     /// Writes a module parameter.
     WriteTunable { name: String, value: String },
+    /// Keeps a module parameter in `/etc/modprobe.d/zfs-toolbox.conf`.
+    PersistTunable { name: String, value: String },
     /// Applies a change to the automation file.
     EditAutomation(Edit),
     /// Writes the webhook file, or removes it.
@@ -419,6 +533,54 @@ pub fn validate_tag(tag: &str) -> Result<()> {
         .all(|c| c.is_ascii_alphanumeric() || "_.:-".contains(c))
     {
         return Err(invalid(tag, "contains a forbidden character"));
+    }
+    Ok(())
+}
+
+/// Bookmarks: `pool/dataset#name`.
+pub fn validate_bookmark(name: &str) -> Result<()> {
+    let Some((dataset, mark)) = name.split_once('#') else {
+        return Err(invalid(name, "a bookmark is written dataset#name"));
+    };
+    names::validate_dataset_name(dataset)?;
+    // Same rules as the name of a snapshot.
+    names::validate_snapshot_name(&format!("{dataset}@{mark}"))
+}
+
+/// `user:NAME`, `group:NAME` or `everyone`.
+pub fn validate_who(who: &str) -> Result<()> {
+    if who == "everyone" {
+        return Ok(());
+    }
+    let ok = who
+        .split_once(':')
+        .filter(|(kind, _)| matches!(*kind, "user" | "group"))
+        .is_some_and(|(_, name)| {
+            !name.is_empty()
+                && name.len() <= 64
+                && !name.starts_with('-')
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "._-$".contains(c))
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err(invalid(who, "write user:NAME, group:NAME or everyone"))
+    }
+}
+
+/// Permission names of `zfs allow`: `snapshot`, `mount`, `compression`,
+/// `@set`...
+pub fn validate_permission(permission: &str) -> Result<()> {
+    let body = permission.strip_prefix('@').unwrap_or(permission);
+    if body.is_empty()
+        || body.len() > 64
+        || !body
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-:.".contains(c))
+    {
+        return Err(invalid(permission, "invalid permission name"));
     }
     Ok(())
 }
@@ -605,6 +767,24 @@ impl Request {
             Request::Replace { .. } => "replace",
             Request::Online { .. } => "online",
             Request::Offline { .. } => "offline",
+            Request::Checkpoint { discard: false, .. } => "checkpoint",
+            Request::Checkpoint { discard: true, .. } => "checkpoint-discard",
+            Request::Initialize { .. } => "initialize",
+            Request::PoolUpgrade { .. } => "pool-upgrade",
+            Request::Reguid { .. } => "reguid",
+            Request::Split { .. } => "split",
+            Request::LabelClear { .. } => "labelclear",
+            Request::PoolHistory { .. } => "pool-history",
+            Request::PoolIostat { .. } => "pool-iostat",
+            Request::PoolEvents {} => "pool-events",
+            Request::Bookmark { .. } => "bookmark",
+            Request::BookmarkDestroy { .. } => "bookmark-destroy",
+            Request::BookmarkList { .. } => "bookmark-list",
+            Request::Diff { .. } => "diff",
+            Request::Userspace { .. } => "userspace",
+            Request::AllowList { .. } => "allow-list",
+            Request::Allow { remove: false, .. } => "allow",
+            Request::Allow { remove: true, .. } => "unallow",
             Request::TunableSet { .. } => "tunable-set",
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) => "automation-snapshot-set",
@@ -625,7 +805,29 @@ impl Request {
     pub fn class(&self) -> OperationClass {
         use OperationClass::*;
         match self {
-            Request::Ping {} | Request::ImportList {} => Read,
+            Request::Ping {}
+            | Request::ImportList {}
+            | Request::PoolHistory { .. }
+            | Request::PoolIostat { .. }
+            | Request::PoolEvents {}
+            | Request::Userspace { .. }
+            | Request::AllowList { .. }
+            | Request::BookmarkList { .. } => Read,
+            Request::Checkpoint { discard: false, .. }
+            | Request::Initialize { .. }
+            | Request::Bookmark { .. } => Standard,
+            // Discarding the checkpoint removes the way back; upgrading,
+            // changing the identity or splitting a pool cannot be undone;
+            // delegating gives rights away; `zfs diff` shows the names of
+            // the files, which are part of the content of the data.
+            Request::Checkpoint { discard: true, .. }
+            | Request::Diff { .. }
+            | Request::PoolUpgrade { .. }
+            | Request::Reguid { .. }
+            | Request::Split { .. }
+            | Request::LabelClear { .. }
+            | Request::BookmarkDestroy { .. }
+            | Request::Allow { .. } => Sensitive,
             Request::SnapshotCreate { .. }
             | Request::Hold { .. }
             | Request::Clone { .. }
@@ -749,6 +951,35 @@ impl Request {
                 list.extend(new_device.clone());
                 list
             }
+            Request::Checkpoint { pool, .. }
+            | Request::PoolUpgrade { pool }
+            | Request::Reguid { pool }
+            | Request::PoolHistory { pool }
+            | Request::PoolIostat { pool } => one(pool),
+            Request::Initialize { pool, device, .. } => {
+                let mut list = one(pool);
+                list.extend(device.clone());
+                list
+            }
+            Request::Split { pool, new_pool } => vec![pool.clone(), new_pool.clone()],
+            Request::LabelClear { device, .. } => one(device),
+            Request::PoolEvents {} => Vec::new(),
+            Request::Bookmark { snapshot, bookmark } => vec![snapshot.clone(), bookmark.clone()],
+            Request::BookmarkDestroy { bookmark } => one(bookmark),
+            Request::Diff { snapshot, other } => {
+                let mut list = one(snapshot);
+                list.extend(other.clone());
+                list
+            }
+            Request::Userspace { dataset, .. }
+            | Request::AllowList { dataset }
+            | Request::BookmarkList { dataset } => one(dataset),
+            Request::Allow {
+                dataset,
+                who,
+                permissions,
+                ..
+            } => vec![dataset.clone(), who.clone(), permissions.join(",")],
             Request::TunableSet { name, .. } => one(name),
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(p) => one(&p.dataset),
@@ -971,7 +1202,74 @@ impl Request {
                 }
                 Ok(())
             }
-            Request::TunableSet { name, value } => {
+            Request::Checkpoint { pool, .. }
+            | Request::PoolUpgrade { pool }
+            | Request::Reguid { pool }
+            | Request::PoolHistory { pool }
+            | Request::PoolIostat { pool } => pool_name(pool),
+            Request::Initialize { pool, device, .. } => {
+                pool_name(pool)?;
+                if let Some(device) = device {
+                    validate_device(device)?;
+                }
+                Ok(())
+            }
+            Request::Split { pool, new_pool } => {
+                pool_name(pool)?;
+                pool_name(new_pool)
+            }
+            Request::LabelClear { device, .. } => validate_device(device),
+            Request::PoolEvents {} => Ok(()),
+            Request::Bookmark {
+                snapshot: s,
+                bookmark,
+            } => {
+                snapshot(s)?;
+                validate_bookmark(bookmark)?;
+                if dataset_of(s) != bookmark.split('#').next().unwrap_or_default() {
+                    return Err(invalid(
+                        bookmark,
+                        "a bookmark stays in the dataset of its snapshot",
+                    ));
+                }
+                Ok(())
+            }
+            Request::BookmarkDestroy { bookmark } => validate_bookmark(bookmark),
+            Request::Diff { snapshot: s, other } => {
+                snapshot(s)?;
+                if let Some(other) = other {
+                    validate_target(other)?;
+                    if dataset_of(other) != dataset_of(s) {
+                        return Err(invalid(other, "compare with the same dataset"));
+                    }
+                }
+                Ok(())
+            }
+            Request::Userspace { dataset: ds, .. }
+            | Request::AllowList { dataset: ds }
+            | Request::BookmarkList { dataset: ds } => validate_target(ds),
+            Request::Allow {
+                dataset: ds,
+                who,
+                permissions,
+                local_only,
+                descendants_only,
+                ..
+            } => {
+                dataset(ds)?;
+                validate_who(who)?;
+                if permissions.is_empty() {
+                    return Err(invalid(ds, "no permission given"));
+                }
+                for permission in permissions {
+                    validate_permission(permission)?;
+                }
+                if *local_only && *descendants_only {
+                    return Err(invalid(ds, "choose the dataset, its descendants, or both"));
+                }
+                Ok(())
+            }
+            Request::TunableSet { name, value, .. } => {
                 validate_tunable_name(name)?;
                 validate_tunable_value(value)
             }
@@ -1299,10 +1597,116 @@ impl Request {
                 args.push(device.clone());
                 vec![zpool(args)]
             }
-            Request::TunableSet { name, value } => vec![Step::WriteTunable {
-                name: name.clone(),
-                value: value.clone(),
-            }],
+            Request::Checkpoint { pool, discard } => {
+                let mut args = words(&["checkpoint"]);
+                flag(&mut args, *discard, "-d");
+                args.push(pool.clone());
+                vec![zpool(args)]
+            }
+            Request::Initialize {
+                pool,
+                device,
+                action,
+            } => {
+                let mut args = words(&["initialize"]);
+                match action {
+                    InitializeAction::Start => {}
+                    InitializeAction::Suspend => args.push("-s".into()),
+                    InitializeAction::Cancel => args.push("-c".into()),
+                }
+                args.push(pool.clone());
+                args.extend(device.clone());
+                vec![zpool(args)]
+            }
+            Request::PoolUpgrade { pool } => vec![zpool(vec!["upgrade".into(), pool.clone()])],
+            Request::Reguid { pool } => vec![zpool(vec!["reguid".into(), pool.clone()])],
+            Request::Split { pool, new_pool } => {
+                vec![zpool(vec!["split".into(), pool.clone(), new_pool.clone()])]
+            }
+            Request::LabelClear { device, force } => {
+                let mut args = words(&["labelclear"]);
+                flag(&mut args, *force, "-f");
+                args.push(device.clone());
+                vec![zpool(args)]
+            }
+            Request::PoolHistory { pool } => {
+                vec![zpool(vec!["history".into(), "-l".into(), pool.clone()])]
+            }
+            Request::PoolIostat { pool } => {
+                vec![zpool(vec!["iostat".into(), "-v".into(), pool.clone()])]
+            }
+            Request::PoolEvents {} => vec![zpool(words(&["events"]))],
+            Request::Bookmark { snapshot, bookmark } => {
+                vec![zfs(vec![
+                    "bookmark".into(),
+                    snapshot.clone(),
+                    bookmark.clone(),
+                ])]
+            }
+            Request::BookmarkDestroy { bookmark } => {
+                vec![zfs(vec!["destroy".into(), bookmark.clone()])]
+            }
+            Request::Diff { snapshot, other } => {
+                let mut args = vec!["diff".into(), "-FH".into(), snapshot.clone()];
+                args.extend(other.clone());
+                vec![zfs(args)]
+            }
+            Request::Userspace { dataset, kind } => {
+                let verb = match kind {
+                    SpaceKind::User => "userspace",
+                    SpaceKind::Group => "groupspace",
+                    SpaceKind::Project => "projectspace",
+                };
+                vec![zfs(vec![verb.into(), dataset.clone()])]
+            }
+            Request::AllowList { dataset } => vec![zfs(vec!["allow".into(), dataset.clone()])],
+            Request::BookmarkList { dataset } => vec![zfs(words(&[
+                "list",
+                "-t",
+                "bookmark",
+                "-d",
+                "1",
+                "-o",
+                "name,creation",
+                dataset,
+            ]))],
+            Request::Allow {
+                dataset,
+                who,
+                permissions,
+                local_only,
+                descendants_only,
+                remove,
+            } => {
+                let mut args = vec![if *remove { "unallow" } else { "allow" }.to_owned()];
+                flag(&mut args, *local_only, "-l");
+                flag(&mut args, *descendants_only, "-d");
+                match who.split_once(':') {
+                    Some(("user", name)) => args.extend(["-u".to_owned(), name.to_owned()]),
+                    Some(("group", name)) => args.extend(["-g".to_owned(), name.to_owned()]),
+                    _ => args.push("-e".into()),
+                }
+                args.push(permissions.join(","));
+                args.push(dataset.clone());
+                vec![zfs(args)]
+            }
+            Request::TunableSet {
+                name,
+                value,
+                persist,
+            } => {
+                let mut steps = vec![Step::WriteTunable {
+                    name: name.clone(),
+                    value: value.clone(),
+                }];
+                if *persist {
+                    steps.push(Step::PersistTunable {
+                        name: name.clone(),
+                        value: value.clone(),
+                    });
+                }
+                steps
+            }
             Request::AutomationEdit { edit } => vec![Step::EditAutomation(edit.clone())],
             Request::WebhookSet { url } => vec![Step::WriteWebhook(
                 url.as_ref().map(|u| u.expose().to_owned()),
@@ -1396,6 +1800,21 @@ impl Request {
             Request::LoadKey { dataset, mount, .. } if !mount => need(&[(dataset, "load-key")]),
             Request::UnloadKey { dataset, unmount } if !unmount => need(&[(dataset, "load-key")]),
             Request::ChangeKey { dataset, .. } => need(&[(dataset, "change-key")]),
+            Request::Bookmark { snapshot, .. } => need(&[(dataset_of(snapshot), "bookmark")]),
+            Request::BookmarkDestroy { bookmark } => {
+                need(&[(bookmark.split('#').next().unwrap_or_default(), "destroy")])
+            }
+            Request::Diff { snapshot, .. } => need(&[(dataset_of(snapshot), "diff")]),
+            Request::Userspace { dataset, kind } => need(&[(
+                dataset_of(dataset),
+                match kind {
+                    SpaceKind::User => "userused",
+                    SpaceKind::Group => "groupused",
+                    SpaceKind::Project => "projectused",
+                },
+            )]),
+            // Anyone may read the delegations and list the bookmarks.
+            Request::AllowList { .. } | Request::BookmarkList { .. } => Some(Vec::new()),
             _ => None,
         }
     }
@@ -1536,6 +1955,7 @@ mod tests {
         let tunable = Request::TunableSet {
             name: "../../etc/passwd".into(),
             value: "1".into(),
+            persist: false,
         };
         assert!(tunable.validate().is_err());
         let device = Request::Online {
@@ -1544,6 +1964,199 @@ mod tests {
             expand: false,
         };
         assert!(device.validate().is_err());
+    }
+
+    #[test]
+    fn plans_the_other_pool_and_dataset_commands() {
+        let cases: Vec<(Request, &str, OperationClass)> = vec![
+            (
+                Request::Checkpoint {
+                    pool: "tank".into(),
+                    discard: false,
+                },
+                "zpool checkpoint tank",
+                OperationClass::Standard,
+            ),
+            (
+                Request::Checkpoint {
+                    pool: "tank".into(),
+                    discard: true,
+                },
+                "zpool checkpoint -d tank",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Initialize {
+                    pool: "tank".into(),
+                    device: Some("sda".into()),
+                    action: InitializeAction::Suspend,
+                },
+                "zpool initialize -s tank sda",
+                OperationClass::Standard,
+            ),
+            (
+                Request::PoolUpgrade {
+                    pool: "tank".into(),
+                },
+                "zpool upgrade tank",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Reguid {
+                    pool: "tank".into(),
+                },
+                "zpool reguid tank",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Split {
+                    pool: "tank".into(),
+                    new_pool: "tank2".into(),
+                },
+                "zpool split tank tank2",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::LabelClear {
+                    device: "/dev/sdz".into(),
+                    force: true,
+                },
+                "zpool labelclear -f /dev/sdz",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::PoolHistory {
+                    pool: "tank".into(),
+                },
+                "zpool history -l tank",
+                OperationClass::Read,
+            ),
+            (
+                Request::PoolIostat {
+                    pool: "tank".into(),
+                },
+                "zpool iostat -v tank",
+                OperationClass::Read,
+            ),
+            (Request::PoolEvents {}, "zpool events", OperationClass::Read),
+            (
+                Request::Bookmark {
+                    snapshot: "tank/a@s1".into(),
+                    bookmark: "tank/a#s1".into(),
+                },
+                "zfs bookmark tank/a@s1 tank/a#s1",
+                OperationClass::Standard,
+            ),
+            (
+                Request::BookmarkDestroy {
+                    bookmark: "tank/a#s1".into(),
+                },
+                "zfs destroy tank/a#s1",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Diff {
+                    snapshot: "tank/a@s1".into(),
+                    other: Some("tank/a@s2".into()),
+                },
+                "zfs diff -FH tank/a@s1 tank/a@s2",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Userspace {
+                    dataset: "tank/a".into(),
+                    kind: SpaceKind::Group,
+                },
+                "zfs groupspace tank/a",
+                OperationClass::Read,
+            ),
+            (
+                Request::AllowList {
+                    dataset: "tank/a".into(),
+                },
+                "zfs allow tank/a",
+                OperationClass::Read,
+            ),
+            (
+                Request::Allow {
+                    dataset: "tank/a".into(),
+                    who: "user:alice".into(),
+                    permissions: vec!["snapshot".into(), "mount".into()],
+                    local_only: false,
+                    descendants_only: true,
+                    remove: false,
+                },
+                "zfs allow -d -u alice snapshot,mount tank/a",
+                OperationClass::Sensitive,
+            ),
+            (
+                Request::Allow {
+                    dataset: "tank/a".into(),
+                    who: "everyone".into(),
+                    permissions: vec!["@set".into()],
+                    local_only: false,
+                    descendants_only: false,
+                    remove: true,
+                },
+                "zfs unallow -e @set tank/a",
+                OperationClass::Sensitive,
+            ),
+        ];
+        for (request, line, class) in cases {
+            assert!(request.validate().is_ok(), "{line}");
+            assert_eq!(
+                args(&request),
+                vec![line.split(' ').map(str::to_owned).collect::<Vec<_>>()]
+            );
+            assert_eq!(request.class(), class, "{line}");
+        }
+        let persist = Request::TunableSet {
+            name: "zfs_arc_max".into(),
+            value: "1073741824".into(),
+            persist: true,
+        };
+        assert!(matches!(persist.plan()[1], Step::PersistTunable { .. }));
+        let bad = [
+            Request::Bookmark {
+                snapshot: "tank/a@s1".into(),
+                bookmark: "tank/b#s1".into(),
+            },
+            Request::Diff {
+                snapshot: "tank/a@s1".into(),
+                other: Some("tank/b@s2".into()),
+            },
+            Request::Allow {
+                dataset: "tank/a".into(),
+                who: "user:-rf".into(),
+                permissions: vec!["mount".into()],
+                local_only: false,
+                descendants_only: false,
+                remove: false,
+            },
+            Request::Allow {
+                dataset: "tank/a".into(),
+                who: "root".into(),
+                permissions: vec!["mount".into()],
+                local_only: false,
+                descendants_only: false,
+                remove: false,
+            },
+            Request::Allow {
+                dataset: "tank/a".into(),
+                who: "everyone".into(),
+                permissions: vec!["mount;rm".into()],
+                local_only: false,
+                descendants_only: false,
+                remove: false,
+            },
+            Request::LabelClear {
+                device: "-f".into(),
+                force: false,
+            },
+        ];
+        for request in bad {
+            assert!(request.validate().is_err(), "{request:?}");
+        }
     }
 
     #[test]
