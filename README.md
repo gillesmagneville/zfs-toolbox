@@ -15,8 +15,9 @@ system language and falls back to English for any other language.
 > online/offline...), datasets and volumes (create, encrypt, rename,
 > promote, set and inherit any property, mount), snapshots (create,
 > destroy, roll back, clone, hold), encryption keys and module parameters,
-> and automates scheduled snapshots with retention, replication and
-> notifications.
+> automates scheduled snapshots with retention, replication and
+> notifications, and exports the state of a server to compare it or apply
+> it again (YAML, Ansible).
 
 ## Ways of working
 
@@ -90,6 +91,35 @@ What the agent did last is in `/var/lib/zfs-toolbox/agent-state.json`,
 shown by both interfaces. Each run is also recorded in the journal and in the
 audit log (`via: agent`). `zfs-toolbox-agent --dry-run` shows what would be
 done.
+
+## Declarative state
+
+The *Configuration* page (GTK) or tab (terminal) exports a server as a YAML
+file: its pools, its datasets and volumes with their local properties, and
+its automation. Keep the file in version control, compare it with the
+server later to see what drifted, or apply it to another server. See
+[`data/examples/state.yaml`](data/examples/state.yaml).
+
+Comparing a file with a server shows a plan before anything changes:
+datasets to create, properties to set or to give back to inheritance,
+automation to update. Only the datasets listed in the file are managed:
+the others are listed and left alone, and nothing is ever destroyed. What
+can only be chosen when a dataset is created (encryption, case
+sensitivity...) is listed as a step to do by hand. Applying the plan goes
+through the helper like any other change, with the same ticket number and
+audit log.
+
+The same is available from the command line, for scripts and GitOps
+pipelines:
+
+```sh
+zfs-toolbox-tui --server nas export -o nas.yaml       # or --ansible
+zfs-toolbox-tui --server nas plan nas.yaml            # exit code 2 on drift
+zfs-toolbox-tui --server nas apply nas.yaml --ticket CHG-1234 --yes
+```
+
+The Ansible export is a playbook using the `community.general.zfs`
+module, for sites that already deploy with Ansible.
 
 ## Supported systems
 

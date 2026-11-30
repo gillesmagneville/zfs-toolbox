@@ -52,6 +52,7 @@ assets = [
     ["../../data/examples/servers.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/helper.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/automation.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
+    ["../../data/examples/state.yaml", "usr/share/doc/zfs-toolbox/examples/", "644"],
 ]
 # The agent's timer is enabled and started at installation; the service
 # itself does nothing until /etc/zfs-toolbox/automation.toml exists.
@@ -80,6 +81,7 @@ assets = [
     { source = "data/examples/servers.toml", dest = "/usr/share/doc/zfs-toolbox/examples/servers.toml", mode = "644", doc = true },
     { source = "data/examples/helper.toml", dest = "/usr/share/doc/zfs-toolbox/examples/helper.toml", mode = "644", doc = true },
     { source = "data/examples/automation.toml", dest = "/usr/share/doc/zfs-toolbox/examples/automation.toml", mode = "644", doc = true },
+    { source = "data/examples/state.yaml", dest = "/usr/share/doc/zfs-toolbox/examples/state.yaml", mode = "644", doc = true },
     { source = "LICENSE", dest = "/usr/share/licenses/zfs-toolbox/LICENSE", mode = "644", doc = true },
 ]
 

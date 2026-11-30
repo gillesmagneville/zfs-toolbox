@@ -5,6 +5,7 @@
 //! words.
 
 pub mod actions;
+pub mod declarative;
 pub mod i18n;
 pub mod labels;
 

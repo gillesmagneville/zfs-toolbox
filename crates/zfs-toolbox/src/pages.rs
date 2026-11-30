@@ -94,6 +94,9 @@ impl Page {
     pub fn automation() -> Self {
         Self::new(automation_page)
     }
+    pub fn declarative() -> Self {
+        Self::new(crate::declarative::page)
+    }
     pub fn servers() -> Self {
         Self {
             needs_inventory: false,

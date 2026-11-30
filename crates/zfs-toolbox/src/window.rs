@@ -27,11 +27,12 @@ struct Pages {
     health: Page,
     tuning: Page,
     automation: Page,
+    declarative: Page,
     servers: Page,
 }
 
 impl Pages {
-    fn all(&self) -> [&Page; 7] {
+    fn all(&self) -> [&Page; 8] {
         [
             &self.pools,
             &self.datasets,
@@ -39,6 +40,7 @@ impl Pages {
             &self.health,
             &self.tuning,
             &self.automation,
+            &self.declarative,
             &self.servers,
         ]
     }
@@ -142,6 +144,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         health: Page::health(),
         tuning: Page::tuning(),
         automation: Page::automation(),
+        declarative: Page::declarative(),
         servers: Page::servers(),
     });
     stack.add_titled(
@@ -166,6 +169,11 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         pages.automation.widget(),
         Some("automation"),
         &gettext("Automation"),
+    );
+    stack.add_titled(
+        pages.declarative.widget(),
+        Some("declarative"),
+        &gettext("Configuration"),
     );
     stack.add_titled(pages.servers.widget(), Some("servers"), &gettext("Servers"));
 
