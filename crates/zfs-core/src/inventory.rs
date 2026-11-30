@@ -12,7 +12,9 @@ use crate::snapshot::{Hold, Snapshot};
 use crate::status::PoolStatus;
 use crate::tunables::{ArcSummary, Tunable};
 use crate::version::ZfsVersion;
-use crate::{automation, dataset, pool, snapshot, status, tunables, version, Error, Result};
+use crate::{
+    automation, dataset, metrics, pool, snapshot, status, tunables, version, Error, Result,
+};
 
 /// A section that failed to load carries the error message instead, so
 /// that one failure does not hide the rest.
@@ -33,6 +35,8 @@ pub struct Inventory {
     pub arc: Section<ArcSummary>,
     /// Scheduled snapshots, replications and what the agent did.
     pub automation: Section<automation::Overview>,
+    /// The Prometheus metrics exporter.
+    pub exporter: Section<metrics::ExporterStatus>,
 }
 
 impl Inventory {
@@ -103,5 +107,6 @@ pub fn load(runner: &dyn Runner) -> Result<Inventory> {
         tunables: tunables::list(runner).map_err(text),
         arc: tunables::arc(runner).map_err(text),
         automation: automation::load(runner).map_err(text),
+        exporter: metrics::load_status(runner).map_err(text),
     })
 }

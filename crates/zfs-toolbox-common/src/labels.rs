@@ -412,6 +412,25 @@ pub fn agent_status(overview: &zfs_core::automation::Overview) -> String {
     }
 }
 
+/// One sentence on the metrics exporter of a server.
+pub fn exporter_status(status: &zfs_core::metrics::ExporterStatus) -> String {
+    if !status.installed {
+        return gettext("The exporter is not installed on this server (package zfs-toolbox).");
+    }
+    match (status.active, status.enabled) {
+        (true, _) if zfs_core::metrics::is_loopback(&status.listen) => gettext_f(
+            "Serving the metrics at http://{}/metrics (from this server only).",
+            &[&status.listen],
+        ),
+        (true, _) => gettext_f(
+            "Serving the metrics at http://{}/metrics (reachable from the network).",
+            &[&status.listen],
+        ),
+        (false, true) => gettext("The exporter is enabled but not running: see “journalctl -u zfs-toolbox-exporter” on the server."),
+        (false, false) => gettext("Off. Start it to let Prometheus collect the state of the pools, disks, scrubs, datasets, snapshots, ARC and automation."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

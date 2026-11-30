@@ -2384,6 +2384,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zfs-toolbox-exporter"
+version = "0.1.0"
+dependencies = [
+ "gettext-rs",
+ "zfs-core",
+ "zfs-toolbox-common",
+]
+
+[[package]]
 name = "zfs-toolbox-helper"
 version = "0.1.0"
 dependencies = [

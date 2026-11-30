@@ -317,6 +317,14 @@ pub enum Request {
     },
     /// Starts the agent now, in the background.
     AutomationRun {},
+
+    // ----- Metrics -----
+    /// Starts the Prometheus exporter on this address (and at boot), or
+    /// stops it.
+    ExporterSet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listen: Option<String>,
+    },
 }
 
 /// One step of a request.
@@ -335,6 +343,9 @@ pub enum Step {
     WriteWebhook(Option<String>),
     /// `systemctl start --no-block zfs-toolbox-agent.service`.
     StartAgent,
+    /// Writes the exporter's configuration then enables and restarts it,
+    /// or disables and stops it.
+    ConfigureExporter(Option<String>),
 }
 
 /// Directory of the ZFS module parameters.
@@ -600,6 +611,8 @@ impl Request {
             },
             Request::WebhookSet { .. } => "webhook-set",
             Request::AutomationRun {} => "automation-run",
+            Request::ExporterSet { listen: Some(_) } => "exporter-enable",
+            Request::ExporterSet { listen: None } => "exporter-disable",
         }
     }
 
@@ -629,6 +642,12 @@ impl Request {
             | Request::AutomationRun {} => Standard,
             // Sending data elsewhere is sensitive; so is stopping the
             // snapshots or backups of a dataset.
+            // Serving the metrics beyond this computer publishes the
+            // layout of the server; stopping them hides its problems.
+            Request::ExporterSet { listen } => match listen {
+                Some(listen) if crate::metrics::is_loopback(listen) => Standard,
+                _ => Sensitive,
+            },
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) | Edit::SetNotify(_) => Standard,
                 Edit::RemoveSnapshot(_) | Edit::SetReplication(_) | Edit::RemoveReplication(_) => {
@@ -729,6 +748,7 @@ impl Request {
                 Edit::SetNotify(n) => n.email.iter().cloned().collect(),
             },
             Request::WebhookSet { .. } | Request::AutomationRun {} => Vec::new(),
+            Request::ExporterSet { listen } => listen.iter().cloned().collect(),
         }
     }
 
@@ -948,6 +968,10 @@ impl Request {
                 None => Ok(()),
             },
             Request::AutomationRun {} => Ok(()),
+            Request::ExporterSet { listen } => match listen {
+                Some(listen) => crate::metrics::validate_listen(listen),
+                None => Ok(()),
+            },
         }
     }
 
@@ -1271,6 +1295,7 @@ impl Request {
                 url.as_ref().map(|u| u.expose().to_owned()),
             )],
             Request::AutomationRun {} => vec![Step::StartAgent],
+            Request::ExporterSet { listen } => vec![Step::ConfigureExporter(listen.clone())],
         }
     }
 
@@ -1416,6 +1441,36 @@ mod tests {
             json,
             r#"{"op":"automation-edit","edit":{"remove-snapshot":"tank/home"}}"#
         );
+    }
+
+    #[test]
+    fn classes_exporter_requests() {
+        let local = Request::ExporterSet {
+            listen: Some("127.0.0.1:9811".into()),
+        };
+        assert_eq!(local.class(), OperationClass::Standard);
+        assert_eq!(local.operation(), "exporter-enable");
+        assert!(local.validate().is_ok());
+        assert_eq!(
+            local.plan(),
+            vec![Step::ConfigureExporter(Some("127.0.0.1:9811".into()))]
+        );
+        assert!(local.delegation().is_none());
+        let network = Request::ExporterSet {
+            listen: Some("0.0.0.0:9811".into()),
+        };
+        assert_eq!(network.class(), OperationClass::Sensitive);
+        let off = Request::ExporterSet { listen: None };
+        assert_eq!(off.class(), OperationClass::Sensitive);
+        assert_eq!(off.operation(), "exporter-disable");
+        assert_eq!(
+            serde_json::to_string(&off).unwrap(),
+            r#"{"op":"exporter-set"}"#
+        );
+        let bad = Request::ExporterSet {
+            listen: Some("nas.example.org:9811".into()),
+        };
+        assert!(bad.validate().is_err());
     }
 
     #[test]

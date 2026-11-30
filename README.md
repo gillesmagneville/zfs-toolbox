@@ -16,8 +16,8 @@ system language and falls back to English for any other language.
 > promote, set and inherit any property, mount), snapshots (create,
 > destroy, roll back, clone, hold), encryption keys and module parameters,
 > automates scheduled snapshots with retention, replication and
-> notifications, and exports the state of a server to compare it or apply
-> it again (YAML, Ansible).
+> notifications, exports the state of a server to compare it or apply it
+> again (YAML, Ansible), and serves its metrics to Prometheus.
 
 ## Ways of working
 
@@ -121,6 +121,35 @@ zfs-toolbox-tui --server nas apply nas.yaml --ticket CHG-1234 --yes
 The Ansible export is a playbook using the `community.general.zfs`
 module, for sites that already deploy with Ansible.
 
+## Metrics
+
+`zfs-toolbox-exporter` serves the state of a server in the Prometheus text
+format: pool size, use, fragmentation and health, device errors, scrubs
+and resilvers (state, progress, end, errors), datasets (space, mounted,
+encryption key), snapshot count and newest snapshot per dataset, ARC and
+L2ARC, and the agent's jobs (last run, last success, result). It runs
+without administrator rights (`DynamicUser`) and reads ZFS at most every
+10 seconds whatever the number of scrapers.
+
+The exporter is installed but off. Start it from the *Metrics* group of
+the *Automation* page (GTK) or tab (terminal): it listens on
+`127.0.0.1:9811` by default, so that only the server itself (a reverse
+proxy, node_exporter) can read it. Listening on another address, such as
+`0.0.0.0:9811`, reveals the layout of the server to the network and is
+classed as a sensitive change, like stopping the exporter. The address is
+kept in `/etc/zfs-toolbox/exporter.toml`.
+
+```sh
+zfs-toolbox-tui --server nas metrics            # print the metrics of any server
+/usr/libexec/zfs-toolbox/zfs-toolbox-exporter --textfile \
+    /var/lib/prometheus/node-exporter/zfs.prom  # for node_exporter, from a timer
+```
+
+[`data/examples/prometheus-alerts.yml`](data/examples/prometheus-alerts.yml)
+has alerting rules: pool not online, device or data errors, pool almost
+full, scrub older than 35 days, failing or late snapshot and replication
+jobs.
+
 ## Supported systems
 
 | Family | Minimum version | Package |
@@ -151,6 +180,7 @@ crates/
   zfs-toolbox-tui/     The terminal interface (ratatui).
   zfs-toolbox-helper/  Privileged helper (pkexec, sudo or forced command).
   zfs-toolbox-agent/   Automation agent, run by a systemd timer.
+  zfs-toolbox-exporter/ Prometheus metrics exporter (systemd service).
 data/                  .desktop, AppStream metainfo, polkit rule, icon,
                        systemd units, example configuration files.
 po/                    Translations (gettext).

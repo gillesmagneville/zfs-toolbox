@@ -890,6 +890,31 @@ fn automation_items(inventory: &Inventory) -> Vec<Item> {
         webhook: overview.webhook,
     });
     items.push(webhook);
+    items.push(Item::blank());
+    items.push(Item::heading(gettext("Metrics (Prometheus)")));
+    match &inventory.exporter {
+        Ok(status) => {
+            let description = gettext(
+                "The state of this server for Prometheus, Grafana or any tool that reads its format: pools, disks, scrubs, datasets, snapshots, ARC and the jobs above.",
+            );
+            let mut exporter = Item::row(
+                gettext("Exporter"),
+                labels::exporter_status(status),
+                Some(status.active),
+            )
+            .with_details(vec![
+                (gettext("Exporter"), labels::exporter_status(status)),
+                (gettext("Metrics (Prometheus)"), description),
+            ]);
+            exporter.subject = Some(Subject::Exporter(Box::new(status.clone())));
+            items.push(exporter);
+        }
+        Err(detail) => items.push(Item::row(
+            gettext("Could not read the state of the exporter"),
+            detail.clone(),
+            Some(false),
+        )),
+    }
     items
 }
 

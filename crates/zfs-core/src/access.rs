@@ -502,7 +502,8 @@ pub fn execute(
                     Step::WriteTunable { .. }
                     | Step::EditAutomation(_)
                     | Step::WriteWebhook(_)
-                    | Step::StartAgent => {
+                    | Step::StartAgent
+                    | Step::ConfigureExporter(_) => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;
                     }
