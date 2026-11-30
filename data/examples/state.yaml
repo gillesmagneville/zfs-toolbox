@@ -1,0 +1,59 @@
+# Declarative state of a ZFS server, as written by
+#   zfs-toolbox-tui --server nas export -o state.yaml
+# (or the Configuration page of the application), then edited.
+#
+# Compare it with the server:   zfs-toolbox-tui --server nas plan state.yaml
+# Apply the differences:        zfs-toolbox-tui --server nas apply state.yaml
+#
+# Only the datasets written here are managed: those left out are never
+# touched, and nothing is ever destroyed. For each dataset listed, the
+# local properties are exactly those of the file: a property set on the
+# server but missing here goes back to inheritance. Pool properties left
+# out are not changed.
+version: 1
+server: nas
+pools:
+  tank:
+    properties:
+      autotrim: "on"
+datasets:
+  tank:
+    properties:
+      compression: lz4
+      atime: "off"
+  tank/home:
+    properties:
+      recordsize: 1M
+      compression: zstd
+  tank/projects/web:
+    properties:
+      quota: 50G
+      com.example:backup: daily
+  # Encryption, case sensitivity and the other properties fixed at
+  # creation are applied when the dataset is created; for an existing
+  # dataset, a difference is listed as a step to do by hand.
+  tank/archive:
+    properties:
+      encryption: aes-256-gcm
+      keyformat: raw
+      keylocation: file:///etc/zfs/keys/archive.key
+  tank/vm/db:
+    type: volume
+    size: 20G
+    properties:
+      volblocksize: 16K
+# The same content as /etc/zfs-toolbox/automation.toml.
+automation:
+  snapshot:
+  - dataset: tank/home
+    recursive: true
+    interval: 60
+    keep:
+      frequent: 4
+      hourly: 24
+      daily: 7
+      weekly: 4
+      monthly: 6
+  notify:
+    on: changes
+    email: admin@example.org

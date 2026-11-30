@@ -3,6 +3,7 @@
 
 mod actions;
 mod config;
+mod declarative;
 mod overview;
 mod pages;
 mod widgets;

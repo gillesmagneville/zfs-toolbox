@@ -5,6 +5,7 @@
 //! application, with the same labels and translations, for servers without
 //! a desktop or reached through an administration bastion.
 
+mod cli;
 mod form;
 mod views;
 
@@ -18,16 +19,26 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph, Tabs, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 use zfs_core::access::Capabilities;
+use zfs_core::declarative::{Actual, Change, Plan};
+use zfs_core::helper::validate_ticket;
 use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
 use zfs_core::ops::{OperationClass, Request};
 use zfs_core::server::{self, Server};
 use zfs_toolbox_common::actions::{self, Action, Subject};
+use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 
 use form::{Form, Outcome};
-use views::{Item, PropertyTarget, Tab};
+use views::{Command, Item, PropertyTarget, Tab};
+
+/// What a text prompt is for.
+enum PromptKind {
+    Export { ansible: bool },
+    Compare,
+    Ticket { plan: Box<Plan>, required: bool },
+}
 
 /// A popup over the main view.
 enum Popup {
@@ -53,6 +64,21 @@ enum Popup {
     Message {
         title: String,
         lines: Vec<String>,
+    },
+    /// A line of text to type: a path or a ticket number.
+    Prompt {
+        title: String,
+        label: String,
+        value: String,
+        error: Option<String>,
+        kind: PromptKind,
+    },
+    /// Differences between a file and the server.
+    Plan {
+        plan: Box<Plan>,
+        state: ListState,
+        /// Why the plan cannot be applied, if it cannot.
+        blocked: Option<String>,
     },
 }
 
@@ -215,6 +241,162 @@ impl App {
         Ok(())
     }
 
+    /// Enter on a line of the Configuration section.
+    fn start_command(&mut self, command: Command) {
+        let prompt = |title: String, value: &str, kind| Popup::Prompt {
+            title,
+            label: gettext("File"),
+            value: value.to_owned(),
+            error: None,
+            kind,
+        };
+        self.popup = match command {
+            Command::ExportYaml => prompt(
+                gettext("YAML file"),
+                "zfs-state.yaml",
+                PromptKind::Export { ansible: false },
+            ),
+            Command::ExportAnsible => prompt(
+                gettext("Ansible playbook"),
+                "zfs-playbook.yml",
+                PromptKind::Export { ansible: true },
+            ),
+            Command::Compare => prompt(
+                gettext("Compare with a file"),
+                "zfs-state.yaml",
+                PromptKind::Compare,
+            ),
+        };
+    }
+
+    /// The prompt was confirmed with `value`.
+    fn submit_prompt(
+        &mut self,
+        kind: PromptKind,
+        value: String,
+        terminal: &mut DefaultTerminal,
+    ) -> io::Result<()> {
+        match kind {
+            PromptKind::Export { ansible } => {
+                let label = gettext("Export");
+                let result = Actual::load(self.server().runner().as_ref())
+                    .map_err(|e| e.to_string())
+                    .and_then(|actual| {
+                        let text = if ansible {
+                            decl::export_ansible(self.server(), &actual)
+                        } else {
+                            decl::export_yaml(self.server(), &actual)
+                        };
+                        std::fs::write(&value, text).map_err(|e| format!("{value}: {e}"))
+                    });
+                self.popup = Popup::Message {
+                    title: label,
+                    lines: vec![match result {
+                        Ok(()) => gettext_f("Saved in {}.", &[&value]),
+                        Err(e) => e,
+                    }],
+                };
+            }
+            PromptKind::Compare => {
+                let result = std::fs::read_to_string(&value)
+                    .map_err(|e| format!("{value}: {e}"))
+                    .and_then(|text| decl::compare(self.server(), &text));
+                self.popup = match result {
+                    Ok(plan) => {
+                        let blocked = if plan.requests().is_empty() {
+                            None
+                        } else {
+                            decl::plan_unavailable(&plan, &self.caps)
+                        };
+                        let mut state = ListState::default();
+                        state.select(Some(0));
+                        Popup::Plan {
+                            plan: Box::new(plan),
+                            state,
+                            blocked,
+                        }
+                    }
+                    Err(e) => Popup::Message {
+                        title: gettext("Compare with a file"),
+                        lines: vec![e],
+                    },
+                };
+            }
+            PromptKind::Ticket { plan, required } => {
+                let ticket = value.trim().to_owned();
+                if ticket.is_empty() && required {
+                    self.popup = Popup::Prompt {
+                        title: gettext("Apply the file"),
+                        label: gettext("Ticket number"),
+                        value,
+                        error: Some(gettext("A ticket number is required.")),
+                        kind: PromptKind::Ticket { plan, required },
+                    };
+                    return Ok(());
+                }
+                if !ticket.is_empty() && !validate_ticket(&ticket) {
+                    self.popup = Popup::Prompt {
+                        title: gettext("Apply the file"),
+                        label: gettext("Ticket number"),
+                        value,
+                        error: Some(gettext(
+                            "The ticket number may only contain letters, digits and - _ . : / #.",
+                        )),
+                        kind: PromptKind::Ticket { plan, required },
+                    };
+                    return Ok(());
+                }
+                self.apply_plan(&plan, (!ticket.is_empty()).then_some(ticket), terminal)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies a plan. The terminal is given back meanwhile, as for
+    /// every change, and shows each step.
+    fn apply_plan(
+        &mut self,
+        plan: &Plan,
+        ticket: Option<String>,
+        terminal: &mut DefaultTerminal,
+    ) -> io::Result<()> {
+        let label = gettext("Apply the file");
+        ratatui::restore();
+        println!("{}", gettext_f("{}: in progress…", &[&label]));
+        let result = decl::apply(self.server(), &self.caps, plan, ticket, |_, change| {
+            println!("→ {}", decl::change_line(change));
+        });
+        *terminal = ratatui::init();
+        let mut lines = match &result {
+            Ok(done) => vec![gettext_f("{} change(s) applied.", &[&done.to_string()])],
+            Err(failure) => vec![gettext_f(
+                "Stopped at “{}”: {}",
+                &[
+                    &decl::change_line(&failure.0),
+                    &labels::action_error(&failure.1),
+                ],
+            )],
+        };
+        if result.is_ok() && plan.manual_steps() > 0 {
+            lines.push(gettext(
+                "Some differences remain to be fixed by hand (marked with !).",
+            ));
+        }
+        self.load(terminal)?;
+        self.popup = Popup::Message {
+            title: label,
+            lines,
+        };
+        Ok(())
+    }
+
+    fn selected_command(&self) -> Option<Command> {
+        self.list
+            .selected()
+            .and_then(|i| self.items.get(i))
+            .and_then(|i| i.command)
+    }
+
     fn rebuild(&mut self) {
         self.items = views::items(
             Tab::ALL[self.tab],
@@ -356,6 +538,54 @@ impl App {
                 }
                 _ => {}
             },
+            Popup::Prompt { value, .. } => match code {
+                KeyCode::Esc => self.popup = Popup::None,
+                KeyCode::Backspace => {
+                    value.pop();
+                }
+                KeyCode::Char(c) => value.push(c),
+                KeyCode::Enter => {
+                    if let Popup::Prompt { value, kind, .. } =
+                        std::mem::replace(&mut self.popup, Popup::None)
+                    {
+                        self.submit_prompt(kind, value, terminal)?;
+                    }
+                }
+                _ => {}
+            },
+            Popup::Plan {
+                plan,
+                state,
+                blocked,
+            } => match code {
+                KeyCode::Esc | KeyCode::Char('q') => self.popup = Popup::None,
+                KeyCode::Down | KeyCode::Char('j') => state.select(Some(
+                    (state.selected().unwrap_or(0) + 1)
+                        .min(plan_rows(plan).len().saturating_sub(1)),
+                )),
+                KeyCode::Up | KeyCode::Char('k') => {
+                    state.select(Some(state.selected().unwrap_or(0).saturating_sub(1)))
+                }
+                KeyCode::Char('y') if !plan.requests().is_empty() && blocked.is_none() => {
+                    if let Popup::Plan { plan, .. } =
+                        std::mem::replace(&mut self.popup, Popup::None)
+                    {
+                        let required = self.caps.ticket_required(decl::plan_class(&plan));
+                        self.popup = Popup::Prompt {
+                            title: gettext("Apply the file"),
+                            label: if required {
+                                gettext("Ticket number")
+                            } else {
+                                gettext("Ticket number (optional)")
+                            },
+                            value: String::new(),
+                            error: None,
+                            kind: PromptKind::Ticket { plan, required },
+                        };
+                    }
+                }
+                _ => {}
+            },
             Popup::Help => self.popup = Popup::None,
             Popup::None => match code {
                 KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
@@ -378,6 +608,11 @@ impl App {
                 KeyCode::Up | KeyCode::Char('k') => self.move_selection(false, 1),
                 KeyCode::PageDown => self.move_selection(true, 10),
                 KeyCode::PageUp => self.move_selection(false, 10),
+                KeyCode::Enter | KeyCode::Char('a') if self.selected_command().is_some() => {
+                    if let Some(command) = self.selected_command() {
+                        self.start_command(command);
+                    }
+                }
                 KeyCode::Enter | KeyCode::Char('p') => self.open_properties(),
                 KeyCode::Char('a') => self.open_actions(),
                 KeyCode::Char('r') => self.load(terminal)?,
@@ -512,7 +747,7 @@ impl App {
                 let area = centered(frame.area(), 70, 60);
                 frame.render_widget(Clear, area);
                 let lines = [
-                    gettext("←/→, Tab, 1-8: change section"),
+                    gettext("←/→, Tab, 1-9: change section"),
                     gettext("↑/↓, Page Up/Down: select"),
                     gettext("Enter or p: all properties of the selection"),
                     gettext("a: actions on the selection (also on a property)"),
@@ -585,6 +820,71 @@ impl App {
                     area,
                 );
             }
+            Popup::Prompt {
+                title,
+                label,
+                value,
+                error,
+                ..
+            } => {
+                let area = centered(frame.area(), 70, 20);
+                frame.render_widget(Clear, area);
+                let mut text = vec![
+                    Line::from(vec![
+                        Span::raw(format!("{} ", gettext_f("{}:", &[label]))).bold(),
+                        Span::raw(value.clone()),
+                        Span::raw("█"),
+                    ]),
+                    Line::from(""),
+                ];
+                if let Some(error) = error {
+                    text.push(Line::from(error.clone()).red());
+                }
+                text.push(Line::from(gettext("Enter: confirm · Esc: cancel")).dim());
+                frame.render_widget(
+                    Paragraph::new(text)
+                        .wrap(Wrap { trim: false })
+                        .block(Block::bordered().title(format!(" {title} "))),
+                    area,
+                );
+            }
+            Popup::Plan {
+                plan,
+                state,
+                blocked,
+            } => {
+                let area = centered(frame.area(), 90, 85);
+                frame.render_widget(Clear, area);
+                let [list_area, footer_area] =
+                    Layout::vertical([Constraint::Min(3), Constraint::Length(4)]).areas(area);
+                let items: Vec<ListItem> = plan_rows(plan).into_iter().map(ListItem::new).collect();
+                frame.render_stateful_widget(
+                    List::new(items)
+                        .block(
+                            Block::bordered()
+                                .title(format!(" {} ", gettext("Differences with the file"))),
+                        )
+                        .highlight_style(Style::new().reversed()),
+                    list_area,
+                    state,
+                );
+                let footer = if plan.requests().is_empty() {
+                    gettext("Esc: close")
+                } else if let Some(reason) = blocked {
+                    format!("{reason}\n{}", gettext("Esc: close"))
+                } else {
+                    gettext_f(
+                        "y: apply {} change(s) · Esc: close",
+                        &[&plan.requests().len().to_string()],
+                    )
+                };
+                frame.render_widget(
+                    Paragraph::new(footer)
+                        .wrap(Wrap { trim: false })
+                        .block(Block::bordered()),
+                    footer_area,
+                );
+            }
             Popup::Message { title, lines } => {
                 let area = centered(frame.area(), 70, 50);
                 frame.render_widget(Clear, area);
@@ -600,6 +900,31 @@ impl App {
             }
         }
     }
+}
+
+/// The lines of a plan: summary, changes, then the datasets left alone.
+fn plan_rows(plan: &Plan) -> Vec<Line<'static>> {
+    let mut rows = vec![Line::from(decl::summary(plan)).bold(), Line::from("")];
+    for change in &plan.changes {
+        let (mark, style) = match change {
+            Change::Manual { .. } => ("!", Style::new().yellow()),
+            Change::Inherit { .. } => ("~", Style::new()),
+            Change::CreateDataset { .. } => ("+", Style::new().green()),
+            _ => ("*", Style::new()),
+        };
+        rows.push(Line::from(vec![
+            Span::styled(format!("{mark} "), style),
+            Span::raw(decl::change_line(change)),
+        ]));
+    }
+    if !plan.unmanaged.is_empty() {
+        rows.push(Line::from(""));
+        rows.push(Line::from(gettext("Not in the file (left alone)")).bold());
+        for name in &plan.unmanaged {
+            rows.push(Line::from(format!("  {name}")).dim());
+        }
+    }
+    rows
 }
 
 /// Title of the actions popup.
@@ -637,7 +962,7 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
 }
 
 fn usage() -> String {
-    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n\nShows and manages the pools, datasets, snapshots, health, tuning and automation of a ZFS server.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
+    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n       zfs-toolbox-tui [--server NAME] plan FILE\n       zfs-toolbox-tui [--server NAME] apply FILE [--ticket NUMBER] [--yes]\n\nShows and manages the pools, datasets, snapshots, health, tuning, automation and declarative state of a ZFS server.\nexport writes the state as YAML (or an Ansible playbook); plan compares a file with the server (exit code 2 when they differ); apply applies it.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
 }
 
 fn main() -> io::Result<()> {
@@ -679,6 +1004,11 @@ fn main() -> io::Result<()> {
                         std::process::exit(2);
                     }
                 }
+            }
+            "export" | "plan" | "apply" => {
+                let mut rest = vec![arg.clone()];
+                rest.extend(args.by_ref());
+                std::process::exit(cli::run(&servers[current], &rest));
             }
             other => {
                 eprintln!("{}", gettext_f("Unknown option: {}", &[other]));

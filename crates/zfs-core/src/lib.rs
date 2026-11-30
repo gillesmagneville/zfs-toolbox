@@ -13,6 +13,7 @@ pub mod access;
 pub mod automation;
 pub mod command;
 pub mod dataset;
+pub mod declarative;
 pub mod error;
 pub mod helper;
 pub mod inventory;

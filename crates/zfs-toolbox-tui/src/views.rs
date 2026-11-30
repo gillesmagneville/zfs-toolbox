@@ -27,11 +27,20 @@ pub enum Tab {
     Health,
     Tuning,
     Automation,
+    Configuration,
     Servers,
 }
 
+/// What Enter does on a line of the Configuration section.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    ExportYaml,
+    ExportAnsible,
+    Compare,
+}
+
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 9] = [
         Tab::Overview,
         Tab::Pools,
         Tab::Datasets,
@@ -39,6 +48,7 @@ impl Tab {
         Tab::Health,
         Tab::Tuning,
         Tab::Automation,
+        Tab::Configuration,
         Tab::Servers,
     ];
 
@@ -51,6 +61,7 @@ impl Tab {
             Tab::Health => gettext("Health"),
             Tab::Tuning => gettext("Tuning"),
             Tab::Automation => gettext("Automation"),
+            Tab::Configuration => gettext("Configuration"),
             Tab::Servers => gettext("Servers"),
         }
     }
@@ -69,6 +80,8 @@ pub struct Item {
     pub properties: Option<PropertyTarget>,
     /// What the actions of this line apply to.
     pub subject: Option<Subject>,
+    /// What Enter does, in the Configuration section.
+    pub command: Option<Command>,
     pub selectable: bool,
 }
 
@@ -79,6 +92,7 @@ impl Item {
             details: Vec::new(),
             properties: None,
             subject: None,
+            command: None,
             selectable: true,
         }
     }
@@ -89,6 +103,7 @@ impl Item {
             details: Vec::new(),
             properties: None,
             subject: None,
+            command: None,
             selectable: false,
         }
     }
@@ -113,6 +128,7 @@ impl Item {
             details: Vec::new(),
             properties: None,
             subject: None,
+            command: None,
             selectable: true,
         }
     }
@@ -193,6 +209,7 @@ pub fn items(
         Tab::Snapshots => snapshots_items(inventory),
         Tab::Health => health_items(inventory),
         Tab::Automation => automation_items(inventory),
+        Tab::Configuration => configuration_items(),
         Tab::Servers => unreachable!(),
     };
     if !matches!(tab, Tab::Overview | Tab::Health) {
@@ -874,4 +891,47 @@ fn automation_items(inventory: &Inventory) -> Vec<Item> {
     });
     items.push(webhook);
     items
+}
+
+fn configuration_items() -> Vec<Item> {
+    let note = |text: String| Item {
+        selectable: false,
+        ..Item::text(text)
+    };
+    let export = gettext(
+        "Describes the pools, the datasets with their local properties, and the automation of this server. Keep it in version control, compare it later, or apply it to another server.",
+    );
+    let command = |title: String, subtitle: String, command: Command| {
+        let mut details = vec![(title.clone(), subtitle)];
+        if command != Command::Compare {
+            details.push((gettext("Export"), export.clone()));
+        }
+        let mut item = Item::text(title).with_details(details);
+        item.command = Some(command);
+        item
+    };
+    vec![
+        Item::heading(gettext("Export")),
+        command(
+            gettext("YAML file"),
+            gettext("To compare and apply with ZFS Toolbox (application, terminal or command line)."),
+            Command::ExportYaml,
+        ),
+        command(
+            gettext("Ansible playbook"),
+            gettext("Uses the community.general.zfs module; the automation is copied as is."),
+            Command::ExportAnsible,
+        ),
+        Item::blank(),
+        Item::heading(gettext("Compare with a file")),
+        command(
+            gettext("Desired state"),
+            gettext(
+                "Shows what differs between a file and this server, then applies the changes after your confirmation. Datasets left out of the file are never touched and nothing is destroyed; what can only be set at creation is listed as a step to do by hand.",
+            ),
+            Command::Compare,
+        ),
+        Item::blank(),
+        note(gettext("Press Enter on a line. Also from the command line: export, plan and apply (see --help).")),
+    ]
 }

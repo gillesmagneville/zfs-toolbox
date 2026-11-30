@@ -1,13 +1,16 @@
 # Files with translatable strings, relative to the repository root.
 crates/zfs-toolbox-agent/src/main.rs
 crates/zfs-toolbox-common/src/actions.rs
+crates/zfs-toolbox-common/src/declarative.rs
 crates/zfs-toolbox-common/src/labels.rs
 crates/zfs-toolbox/src/actions.rs
+crates/zfs-toolbox/src/declarative.rs
 crates/zfs-toolbox/src/main.rs
 crates/zfs-toolbox/src/overview.rs
 crates/zfs-toolbox/src/pages.rs
 crates/zfs-toolbox/src/widgets.rs
 crates/zfs-toolbox/src/window.rs
+crates/zfs-toolbox-tui/src/cli.rs
 crates/zfs-toolbox-tui/src/form.rs
 crates/zfs-toolbox-tui/src/main.rs
 crates/zfs-toolbox-tui/src/views.rs
