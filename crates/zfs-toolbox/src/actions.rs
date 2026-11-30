@@ -475,6 +475,17 @@ fn run_local(context: &ActionContext, action: Action, values: Values) {
         let result = gio::spawn_blocking(move || actions::run_local(&action, &values))
             .await
             .unwrap_or_else(|_| Err(gettext("The action crashed.")));
+        // Following servers or not shows or hides the icon in the
+        // notification area.
+        if let Some(app) = context
+            .ui
+            .window
+            .upgrade()
+            .and_then(|w| w.application())
+            .and_downcast::<adw::Application>()
+        {
+            crate::tray::sync(&app);
+        }
         match result {
             // A toast holds one short line.
             Ok(message) if message.chars().count() > 80 => {

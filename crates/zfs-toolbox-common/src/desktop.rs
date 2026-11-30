@@ -11,8 +11,17 @@
 //! jobs and health problems) and shows a notification when a problem
 //! appears or goes away.
 //!
+//! While this desktop follows servers, the GTK application stays in the
+//! notification area (StatusNotifierItem) when its window is closed, and
+//! starts there at login. Quitting it pauses the monitoring (the timer
+//! stops) until the application is opened again; the agents on the
+//! servers are not affected.
+//!
 //! Files, in the user's directories:
-//! - `~/.config/zfs-toolbox/notify.toml`: `servers = ["local", "nas"]`;
+//! - `~/.config/zfs-toolbox/notify.toml`: `servers = ["local", "nas"]`,
+//!   `paused = false`;
+//! - `~/.config/autostart/io.github.gillesmagneville.ZfsToolbox.desktop`:
+//!   starts the application in the notification area at login;
 //! - `~/.local/state/zfs-toolbox/notified.json`: what was already shown.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +46,9 @@ pub const ICON: &str = "io.github.gillesmagneville.ZfsToolbox";
 #[serde(default, deny_unknown_fields)]
 pub struct DesktopConfig {
     pub servers: Vec<String>,
+    /// The application was quit: the monitoring waits for it to be
+    /// opened again.
+    pub paused: bool,
 }
 
 fn home() -> Option<PathBuf> {
@@ -48,6 +60,16 @@ fn config_path() -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| home().map(|h| h.join(".config")))
         .map(|d| d.join("zfs-toolbox/notify.toml"))
+}
+
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home().map(|h| h.join(".config")))
+}
+
+fn autostart_path() -> Option<PathBuf> {
+    config_dir().map(|d| d.join(format!("autostart/{ICON}.desktop")))
 }
 
 fn seen_path() -> Option<PathBuf> {
@@ -80,6 +102,132 @@ impl DesktopConfig {
     pub fn follows(&self, server: &str) -> bool {
         self.servers.iter().any(|s| s == server)
     }
+
+    /// Whether this desktop watches servers right now.
+    pub fn monitoring(&self) -> bool {
+        !self.servers.is_empty() && !self.paused
+    }
+}
+
+/// The autostart entry that opens the application in the notification
+/// area at login.
+pub fn autostart_entry(exec: &str) -> String {
+    let quoted = if exec.contains([' ', '"', '\\', '\'']) {
+        format!("\"{}\"", exec.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        exec.to_owned()
+    };
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=ZFS Toolbox\n\
+         Comment=Shows the problems of the followed ZFS servers\n\
+         Icon={ICON}\n\
+         Exec={quoted} --background\n\
+         Terminal=false\n\
+         NoDisplay=true\n\
+         X-GNOME-Autostart-enabled=true\n"
+    )
+}
+
+/// The program to start at login: the AppImage when running from one,
+/// else this executable.
+fn executable() -> String {
+    if let Some(image) = std::env::var_os("APPIMAGE") {
+        return image.to_string_lossy().into_owned();
+    }
+    std::env::current_exe()
+        .ok()
+        .filter(|p| !p.to_string_lossy().contains("zfs-toolbox-tui"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "zfs-toolbox".to_owned())
+}
+
+/// Writes or removes the autostart entry.
+fn set_autostart(on: bool) -> Result<(), String> {
+    let Some(path) = autostart_path() else {
+        return Ok(());
+    };
+    if !on {
+        return match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("{}: {e}", path.display()))
+            }
+            _ => Ok(()),
+        };
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(&path, autostart_entry(&executable()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Quitting the application: stops the timer and the start at login,
+/// until [`resume`]. The followed servers are kept.
+pub fn pause() -> Result<(), String> {
+    let mut config = DesktopConfig::load();
+    if config.servers.is_empty() {
+        return Ok(());
+    }
+    config.paused = true;
+    config.save()?;
+    let autostart = set_autostart(false);
+    systemctl_user(&["disable", "--now", TIMER])?;
+    autostart
+}
+
+/// Opening the application: the monitoring of the followed servers
+/// starts again. Returns whether there is any to watch.
+pub fn resume() -> Result<bool, String> {
+    let mut config = DesktopConfig::load();
+    if config.servers.is_empty() {
+        let _ = set_autostart(false);
+        return Ok(false);
+    }
+    if config.paused {
+        config.paused = false;
+        config.save()?;
+    }
+    set_autostart(true)?;
+    if !timer_active() {
+        systemctl_user(&["enable", "--now", TIMER])?;
+        let _ = systemctl_user(&["start", "--no-block", "zfs-toolbox-notify.service"]);
+    }
+    Ok(true)
+}
+
+/// Whether the desktop can show an icon in the notification area: a
+/// StatusNotifierItem host runs (KDE, Xfce, Cinnamon, MATE, Ubuntu's
+/// GNOME; vanilla GNOME needs the AppIndicator extension).
+pub fn tray_host_available() -> bool {
+    Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest=org.freedesktop.DBus",
+            "--object-path=/org/freedesktop/DBus",
+            "--method=org.freedesktop.DBus.NameHasOwner",
+            "org.kde.StatusNotifierWatcher",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("true"))
+        .unwrap_or(false)
+}
+
+/// The problems currently shown, by server (what the last pass found).
+pub fn current_problems() -> BTreeMap<String, Vec<String>> {
+    let seen: Seen = seen_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let config = DesktopConfig::load();
+    seen.into_iter()
+        .filter(|(name, list)| config.follows(name) && !list.is_empty())
+        .map(|(name, list)| (display(&name), list.into_values().collect()))
+        .collect()
 }
 
 /// Whether a desktop session is reachable from here (not over a plain
@@ -141,11 +289,19 @@ pub fn follow(server: &str, on: bool) -> Result<String, String> {
     config.servers.retain(|s| s != server);
     if on {
         config.servers.push(server.to_owned());
+        config.paused = false;
     }
     config.save()?;
     if config.servers.is_empty() {
+        let _ = set_autostart(false);
         systemctl_user(&["disable", "--now", TIMER])?;
         return Ok(gettext("This desktop no longer shows notifications."));
+    }
+    if !config.paused {
+        // Not fatal: the notifications work without the icon.
+        if let Err(e) = set_autostart(true) {
+            eprintln!("autostart: {e}");
+        }
     }
     systemctl_user(&["enable", "--now", TIMER]).map_err(|e| {
         gettext_f(
@@ -413,6 +569,24 @@ mod tests {
     use super::*;
     use zfs_core::alerts::{Active, Problem};
     use zfs_core::automation::JobState;
+
+    #[test]
+    fn writes_the_autostart_entry() {
+        let entry = autostart_entry("/usr/bin/zfs-toolbox");
+        assert!(entry.contains("\nExec=/usr/bin/zfs-toolbox --background\n"));
+        assert!(entry.contains("\nIcon=io.github.gillesmagneville.ZfsToolbox\n"));
+        assert!(entry.starts_with("[Desktop Entry]\nType=Application\n"));
+        let entry = autostart_entry("/home/g/Mes apps/ZFS.AppImage");
+        assert!(entry.contains("Exec=\"/home/g/Mes apps/ZFS.AppImage\" --background"));
+        let config: DesktopConfig = toml::from_str("servers = [\"local\"]").unwrap();
+        assert!(config.monitoring());
+        let paused = DesktopConfig {
+            paused: true,
+            ..config
+        };
+        assert!(!paused.monitoring());
+        assert!(!DesktopConfig::default().monitoring());
+    }
 
     #[test]
     fn notifies_new_and_resolved_problems() {

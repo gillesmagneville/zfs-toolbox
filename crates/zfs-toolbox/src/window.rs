@@ -204,7 +204,12 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("About ZFS Toolbox")), Some("app.about"));
-    menu.append(Some(&gettext("Quit")), Some("app.quit"));
+    let quit = if zfs_toolbox_common::desktop::DesktopConfig::load().monitoring() {
+        gettext("Quit and stop the monitoring")
+    } else {
+        gettext("Quit")
+    };
+    menu.append(Some(&quit), Some("app.quit"));
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .menu_model(&menu)

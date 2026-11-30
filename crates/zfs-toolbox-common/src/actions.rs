@@ -1440,7 +1440,7 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 list.push(draft(DesktopUnfollow, gettext("Stop the notifications"), gettext("This computer no longer shows the problems of this server.")));
             }
             if !*followed || !*active {
-                list.push(draft(DesktopFollow, gettext("Show on this desktop"), gettext("Shows a notification on this computer when a problem of this server appears or is resolved (failed job, health alert, server unreachable), even when ZFS Toolbox is closed. A user timer checks every 5 minutes; for a remote server, it reads the agent's state over SSH.")));
+                list.push(draft(DesktopFollow, gettext("Show on this desktop"), gettext("Shows a notification on this computer when a problem of this server appears or is resolved (failed job, health alert, server unreachable), even when the window of ZFS Toolbox is closed. A user timer checks every 5 minutes; for a remote server, it reads the agent's state over SSH. ZFS Toolbox then stays in the notification area and starts there at login: right-click its icon to open the window, or to quit and stop the monitoring.")));
             }
             list.push(draft(DesktopTest, gettext("Show a test notification"), gettext("Shows a notification now on this computer.")));
             list

@@ -21,6 +21,8 @@ serde_json.workspace = true
 gtk = { package = "gtk4", version = "0.11", features = ["v4_4"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_1"] }
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
+ksni = { version = "=0.3.7", default-features = false, features = ["blocking", "async-io"] }
+async-channel = "2"
 
 # Debian and Ubuntu package: `cargo deb -p zfs-toolbox --no-build`, after
 # `cargo build --release --workspace` and `scripts/i18n.sh build`.
