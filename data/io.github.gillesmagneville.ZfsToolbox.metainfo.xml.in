@@ -27,9 +27,9 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
-    <release version="0.1.0" date="2026-11-27">
+    <release version="0.1.0" date="2026-11-30">
       <description translatable="no">
-        <p>First development version.</p>
+        <p>First version: monitoring and management of pools, datasets, snapshots, encryption keys and module parameters in a GTK application and a terminal interface, with automation, declarative export and Prometheus metrics.</p>
       </description>
     </release>
   </releases>
