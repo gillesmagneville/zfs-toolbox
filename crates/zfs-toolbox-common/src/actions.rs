@@ -16,6 +16,7 @@ use gettextrs::gettext;
 use zfs_core::access::{Capabilities, Unavailable};
 use zfs_core::automation::{Edit, Keep, Notify, NotifyOn, Replication, SnapshotPolicy};
 use zfs_core::dataset::{Dataset, DatasetKind, KeyStatus};
+use zfs_core::metrics::ExporterStatus;
 use zfs_core::ops::{self, OperationClass, Properties, Request, ScrubAction, Secret};
 use zfs_core::properties::{Property, Source};
 use zfs_core::status::ScanKind;
@@ -64,6 +65,8 @@ pub enum Subject {
     },
     SnapshotPolicy(Box<SnapshotPolicy>),
     Replication(Box<Replication>),
+    /// The Prometheus metrics exporter.
+    Exporter(Box<ExporterStatus>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +122,8 @@ pub enum ActionId {
     WebhookSet,
     WebhookRemove,
     AutomationRun,
+    ExporterStart,
+    ExporterStop,
 }
 
 /// How a field is entered.
@@ -704,6 +709,10 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
         },
         WebhookRemove => Request::WebhookSet { url: None },
         AutomationRun => Request::AutomationRun {},
+        ExporterStart => Request::ExporterSet {
+            listen: Some(required(values, "listen", &gettext("Address and port"))?),
+        },
+        ExporterStop => Request::ExporterSet { listen: None },
     })
 }
 
@@ -1131,6 +1140,16 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             }
             list
         }
+        Subject::Exporter(status) => {
+            let start = draft(ExporterStart, if status.active { gettext("Change the address…") } else { gettext("Start…") }, gettext("Serves the metrics in the Prometheus format, now and at every boot. Keep 127.0.0.1 to read them from this server only (through a reverse proxy or node_exporter); 0.0.0.0 or [::] makes them reachable from the network, which reveals the layout of the server.")).fields(vec![
+                with_help(text("listen", gettext("Address and port"), status.listen.clone()), gettext("For example 127.0.0.1:9811, 0.0.0.0:9811 or [::]:9811.")),
+            ]);
+            if status.active || status.enabled {
+                vec![start, draft(ExporterStop, gettext("Stop"), gettext("Stops serving the metrics, now and at boot. Monitoring that relies on them will report the server as down."))]
+            } else {
+                vec![start]
+            }
+        }
         Subject::SnapshotPolicy(policy) => vec![
             snapshot_policy_draft(Some(policy), false),
             if policy.enabled {
@@ -1419,6 +1438,12 @@ mod tests {
                 notify: Notify::default(),
                 webhook: true,
             },
+            Subject::Exporter(Box::new(ExporterStatus {
+                installed: true,
+                enabled: true,
+                active: true,
+                listen: "127.0.0.1:9811".into(),
+            })),
             Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
                 dataset: "tank/home".into(),
                 recursive: true,

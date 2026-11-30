@@ -17,6 +17,7 @@ pub mod declarative;
 pub mod error;
 pub mod helper;
 pub mod inventory;
+pub mod metrics;
 pub mod names;
 pub mod ops;
 pub mod pool;

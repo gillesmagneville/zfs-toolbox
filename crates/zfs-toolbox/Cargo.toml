@@ -41,6 +41,7 @@ assets = [
     ["target/release/zfs-toolbox-tui", "usr/bin/", "755"],
     ["target/release/zfs-toolbox-helper", "usr/libexec/zfs-toolbox/", "755"],
     ["target/release/zfs-toolbox-agent", "usr/libexec/zfs-toolbox/", "755"],
+    ["target/release/zfs-toolbox-exporter", "usr/libexec/zfs-toolbox/", "755"],
     ["../../target/data/io.github.gillesmagneville.ZfsToolbox.desktop", "usr/share/applications/", "644"],
     ["../../target/data/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", "usr/share/metainfo/", "644"],
     ["../../target/data/io.github.gillesmagneville.ZfsToolbox.policy", "usr/share/polkit-1/actions/", "644"],
@@ -53,11 +54,16 @@ assets = [
     ["../../data/examples/helper.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/automation.toml", "usr/share/doc/zfs-toolbox/examples/", "644"],
     ["../../data/examples/state.yaml", "usr/share/doc/zfs-toolbox/examples/", "644"],
+    ["../../data/examples/prometheus-alerts.yml", "usr/share/doc/zfs-toolbox/examples/", "644"],
 ]
 # The agent's timer is enabled and started at installation; the service
-# itself does nothing until /etc/zfs-toolbox/automation.toml exists.
+# itself does nothing until /etc/zfs-toolbox/automation.toml exists. The
+# metrics exporter stays off until it is enabled from the application.
 maintainer-scripts = "../../data/debian/"
-systemd-units = { unit-name = "zfs-toolbox-agent", unit-scripts = "../../data/systemd/", enable = true, start = true }
+systemd-units = [
+    { unit-name = "zfs-toolbox-agent", unit-scripts = "../../data/systemd/", enable = true, start = true },
+    { unit-name = "zfs-toolbox-exporter", unit-scripts = "../../data/systemd/", enable = false, start = false },
+]
 
 # Red Hat, Rocky, Alma and Fedora package: `cargo generate-rpm -p crates/zfs-toolbox`.
 [package.metadata.generate-rpm]
@@ -69,8 +75,10 @@ assets = [
     { source = "target/release/zfs-toolbox-tui", dest = "/usr/bin/zfs-toolbox-tui", mode = "755" },
     { source = "target/release/zfs-toolbox-helper", dest = "/usr/libexec/zfs-toolbox/zfs-toolbox-helper", mode = "755" },
     { source = "target/release/zfs-toolbox-agent", dest = "/usr/libexec/zfs-toolbox/zfs-toolbox-agent", mode = "755" },
+    { source = "target/release/zfs-toolbox-exporter", dest = "/usr/libexec/zfs-toolbox/zfs-toolbox-exporter", mode = "755" },
     { source = "data/systemd/zfs-toolbox-agent.service", dest = "/usr/lib/systemd/system/zfs-toolbox-agent.service", mode = "644" },
     { source = "data/systemd/zfs-toolbox-agent.timer", dest = "/usr/lib/systemd/system/zfs-toolbox-agent.timer", mode = "644" },
+    { source = "data/systemd/zfs-toolbox-exporter.service", dest = "/usr/lib/systemd/system/zfs-toolbox-exporter.service", mode = "644" },
     { source = "target/data/io.github.gillesmagneville.ZfsToolbox.desktop", dest = "/usr/share/applications/io.github.gillesmagneville.ZfsToolbox.desktop", mode = "644" },
     { source = "target/data/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", dest = "/usr/share/metainfo/io.github.gillesmagneville.ZfsToolbox.metainfo.xml", mode = "644" },
     { source = "target/data/io.github.gillesmagneville.ZfsToolbox.policy", dest = "/usr/share/polkit-1/actions/io.github.gillesmagneville.ZfsToolbox.policy", mode = "644" },
@@ -82,11 +90,12 @@ assets = [
     { source = "data/examples/helper.toml", dest = "/usr/share/doc/zfs-toolbox/examples/helper.toml", mode = "644", doc = true },
     { source = "data/examples/automation.toml", dest = "/usr/share/doc/zfs-toolbox/examples/automation.toml", mode = "644", doc = true },
     { source = "data/examples/state.yaml", dest = "/usr/share/doc/zfs-toolbox/examples/state.yaml", mode = "644", doc = true },
+    { source = "data/examples/prometheus-alerts.yml", dest = "/usr/share/doc/zfs-toolbox/examples/prometheus-alerts.yml", mode = "644", doc = true },
     { source = "LICENSE", dest = "/usr/share/licenses/zfs-toolbox/LICENSE", mode = "644", doc = true },
 ]
 
 post_install_script = "systemctl daemon-reload >/dev/null 2>&1 || :; systemctl enable --now zfs-toolbox-agent.timer >/dev/null 2>&1 || :"
-pre_uninstall_script = "if [ $1 -eq 0 ]; then systemctl disable --now zfs-toolbox-agent.timer >/dev/null 2>&1 || :; fi"
+pre_uninstall_script = "if [ $1 -eq 0 ]; then systemctl disable --now zfs-toolbox-agent.timer zfs-toolbox-exporter.service >/dev/null 2>&1 || :; fi"
 post_uninstall_script = "systemctl daemon-reload >/dev/null 2>&1 || :"
 
 [package.metadata.generate-rpm.requires]

@@ -1,0 +1,74 @@
+# Example Prometheus alerting rules for the metrics of zfs-toolbox-exporter.
+# Adjust the thresholds to your site, then add this file to `rule_files`.
+#
+# Scrape configuration (the exporter listens on 127.0.0.1:9811 by default;
+# start it on another address from the Automation page to reach it from
+# the network):
+#
+#   scrape_configs:
+#     - job_name: zfs
+#       static_configs:
+#         - targets: ["nas.example.org:9811"]
+groups:
+  - name: zfs
+    rules:
+      - alert: ZfsUnreadable
+        expr: zfs_toolbox_up == 0 or zfs_toolbox_section_ok == 0
+        for: 15m
+        annotations:
+          summary: "{{ $labels.instance }}: part of the ZFS state cannot be read"
+
+      - alert: ZfsPoolNotOnline
+        expr: zfs_pool_health{state="ONLINE"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} is not ONLINE"
+
+      - alert: ZfsDeviceErrors
+        expr: zfs_device_errors > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.type }} errors on {{ $labels.device }} ({{ $labels.pool }})"
+
+      - alert: ZfsDataErrors
+        expr: zfs_pool_data_errors == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} has data errors"
+
+      - alert: ZfsPoolAlmostFull
+        expr: zfs_pool_capacity_ratio > 0.8
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
+      - alert: ZfsScrubTooOld
+        expr: time() - zfs_pool_scan_end_timestamp_seconds{state="scrub_finished"} > 35 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} was last scrubbed more than 35 days ago"
+
+      - alert: ZfsToolboxJobFailing
+        expr: zfs_toolbox_job_ok == 0 and zfs_toolbox_job_enabled == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.kind }} job {{ $labels.name }} keeps failing"
+
+      - alert: ZfsToolboxJobLate
+        expr: >
+          zfs_toolbox_job_enabled == 1
+          and time() - zfs_toolbox_job_last_success_timestamp_seconds
+            > 3 * zfs_toolbox_job_interval_seconds + 1800
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.kind }} job {{ $labels.name }} has not worked for a while"

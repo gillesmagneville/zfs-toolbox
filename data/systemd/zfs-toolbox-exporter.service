@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Enabled from ZFS Toolbox (Automation page or tab), which writes
+# /etc/zfs-toolbox/exporter.toml, or with
+#   systemctl enable --now zfs-toolbox-exporter.service
+[Unit]
+Description=ZFS Toolbox metrics exporter (Prometheus)
+Documentation=https://github.com/gillesmagneville/zfs-toolbox
+After=zfs.target network.target
+
+[Service]
+ExecStart=/usr/libexec/zfs-toolbox/zfs-toolbox-exporter
+Restart=on-failure
+RestartSec=5
+Nice=5
+# Reading ZFS needs no administrator rights, only /dev/zfs.
+DynamicUser=yes
+# Allows a port below 1024, nothing else.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

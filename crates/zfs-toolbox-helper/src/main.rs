@@ -25,6 +25,7 @@ use zfs_core::helper::{
     rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Request, Response,
     DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
 };
+use zfs_core::metrics::{ExporterConfig, EXPORTER_FILE, EXPORTER_SERVICE};
 use zfs_core::ops::{Step, TUNABLES_DIR};
 use zfs_core::runner::{LocalRunner, Runner};
 
@@ -178,7 +179,8 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::WriteTunable { name, value } => write_tunable(&name, &value),
             Step::EditAutomation(edit) => edit_automation(&edit),
             Step::WriteWebhook(url) => write_webhook(url.as_deref()),
-            Step::StartAgent => start_agent(),
+            Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
+            Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
         };
         match result {
             Ok(text) => output.push_str(&text),
@@ -267,15 +269,16 @@ fn write_webhook(url: Option<&str>) -> Result<String, Response> {
     .map(|()| String::new())
 }
 
-/// Starts the agent's service without waiting for it: a replication can
-/// take hours. Its result appears in the state file.
-fn start_agent() -> Result<String, Response> {
+/// Runs `systemctl` (the agent's service is started without waiting:
+/// a replication can take hours, and its result appears in the state
+/// file).
+fn systemctl(args: &[&str]) -> Result<String, Response> {
     let systemctl = ["/usr/bin/systemctl", "/bin/systemctl"]
         .into_iter()
         .find(|p| std::path::Path::new(p).is_file())
         .ok_or_else(|| failed("systemctl was not found"))?;
     let output = std::process::Command::new(systemctl)
-        .args(["start", "--no-block", AGENT_SERVICE])
+        .args(args)
         .env_clear()
         .output()
         .map_err(|e| failed(format!("{systemctl}: {e}")))?;
@@ -285,6 +288,22 @@ fn start_agent() -> Result<String, Response> {
         Err(failed(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ))
+    }
+}
+
+/// Serves the metrics on `listen` from now on and at boot, or stops
+/// serving them. The address was validated.
+fn configure_exporter(listen: Option<&str>) -> Result<String, Response> {
+    match listen {
+        Some(listen) => {
+            let config = ExporterConfig {
+                listen: listen.to_owned(),
+            };
+            write_atomically(EXPORTER_FILE, config.to_toml().as_bytes(), 0o644)?;
+            systemctl(&["enable", EXPORTER_SERVICE])?;
+            systemctl(&["restart", EXPORTER_SERVICE])
+        }
+        None => systemctl(&["disable", "--now", EXPORTER_SERVICE]),
     }
 }
 

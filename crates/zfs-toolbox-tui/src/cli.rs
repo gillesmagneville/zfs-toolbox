@@ -5,7 +5,8 @@
 //! - `export [--ansible] [-o FILE]` writes the declarative state;
 //! - `plan FILE` compares a file with the server: exit code 0 when they
 //!   match, 2 when they differ, 1 on error;
-//! - `apply FILE [--ticket NUMBER] [--yes]` applies the plan.
+//! - `apply FILE [--ticket NUMBER] [--yes]` applies the plan;
+//! - `metrics` prints the metrics of the server in the Prometheus format.
 
 use std::io::{BufRead, Write};
 
@@ -75,6 +76,22 @@ pub fn run(server: &Server, args: &[String]) -> i32 {
     }
 
     match command {
+        "metrics" => {
+            let runner = server.runner();
+            match zfs_core::inventory::load(runner.as_ref()) {
+                Ok(inventory) => {
+                    print!(
+                        "{}",
+                        zfs_core::metrics::render(
+                            &inventory,
+                            zfs_core::metrics::utc_offset(runner.as_ref())
+                        )
+                    );
+                    0
+                }
+                Err(e) => fail(&e.to_string()),
+            }
+        }
         "export" => {
             let actual = match Actual::load(server.runner().as_ref()) {
                 Ok(actual) => actual,

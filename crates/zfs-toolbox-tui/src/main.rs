@@ -942,6 +942,7 @@ fn subject_title(subject: &Subject) -> String {
         Subject::Automation { .. } => gettext("Automation"),
         Subject::SnapshotPolicy(policy) => policy.dataset.clone(),
         Subject::Replication(job) => job.name.clone(),
+        Subject::Exporter(_) => gettext("Metrics (Prometheus)"),
     }
 }
 
@@ -962,7 +963,7 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
 }
 
 fn usage() -> String {
-    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n       zfs-toolbox-tui [--server NAME] plan FILE\n       zfs-toolbox-tui [--server NAME] apply FILE [--ticket NUMBER] [--yes]\n\nShows and manages the pools, datasets, snapshots, health, tuning, automation and declarative state of a ZFS server.\nexport writes the state as YAML (or an Ansible playbook); plan compares a file with the server (exit code 2 when they differ); apply applies it.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
+    gettext("Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n       zfs-toolbox-tui [--server NAME] plan FILE\n       zfs-toolbox-tui [--server NAME] apply FILE [--ticket NUMBER] [--yes]\n       zfs-toolbox-tui [--server NAME] metrics\n\nShows and manages the pools, datasets, snapshots, health, tuning, automation and declarative state of a ZFS server.\nexport writes the state as YAML (or an Ansible playbook); plan compares a file with the server (exit code 2 when they differ); apply applies it.\nmetrics prints the metrics of the server in the Prometheus format.\nServers are listed in /etc/zfs-toolbox/servers.toml and ~/.config/zfs-toolbox/servers.toml;\nwithout --server, this computer is shown.")
 }
 
 fn main() -> io::Result<()> {
@@ -1005,7 +1006,7 @@ fn main() -> io::Result<()> {
                     }
                 }
             }
-            "export" | "plan" | "apply" => {
+            "export" | "plan" | "apply" | "metrics" => {
                 let mut rest = vec![arg.clone()];
                 rest.extend(args.by_ref());
                 std::process::exit(cli::run(&servers[current], &rest));

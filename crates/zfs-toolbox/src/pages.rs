@@ -835,5 +835,35 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         },
     ));
     page.add(&notify);
+
+    let metrics = adw::PreferencesGroup::builder()
+        .title(escape(&gettext("Metrics (Prometheus)")))
+        .description(escape(&gettext(
+            "The state of this server for Prometheus, Grafana or any tool that reads its format: pools, disks, scrubs, datasets, snapshots, ARC and the jobs above.",
+        )))
+        .build();
+    match &inventory.exporter {
+        Ok(status) => {
+            metrics.set_header_suffix(Some(&menu_button(
+                &context.actions,
+                Subject::Exporter(Box::new(status.clone())),
+            )));
+            let row = adw::ActionRow::builder()
+                .title(escape(&labels::exporter_status(status)))
+                .title_lines(0)
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name(if status.active {
+                "emblem-ok-symbolic"
+            } else {
+                "media-playback-stop-symbolic"
+            }));
+            metrics.add(&row);
+        }
+        Err(detail) => metrics.add(&info_row(
+            &gettext("Could not read the state of the exporter"),
+            detail,
+        )),
+    }
+    page.add(&metrics);
     page.upcast()
 }
