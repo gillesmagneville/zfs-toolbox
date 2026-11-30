@@ -99,8 +99,12 @@ and stored in `/etc/zfs-toolbox/automation.toml` (see
   target has its own retention.
 - **Health alerts**: at every run, even when no job is configured, the
   agent checks every pool: not ONLINE, read/write/checksum errors on a disk
-  or data errors, used space above a limit (80% by default), last scrub
-  older than a limit (35 days by default). A problem is notified when it
+  or data errors, raw fill of the pool above a limit (80% by default),
+  space really usable by the datasets running low (warning at 80%,
+  critical at 90% by default), last scrub older than a limit (35 days by
+  default). The usable space is the AVAIL of the pool's root dataset, so
+  reservations (thick volumes, `refreservation`) count as used; datasets
+  limited by their own `quota` or `refquota` are checked too. A problem is notified when it
   appears and when it is resolved. Turning a check off is a sensitive
   change.
 - **Notifications**: by e-mail (the server's `sendmail`) and to a webhook
@@ -188,7 +192,8 @@ zfs-toolbox-tui --server nas metrics            # print the metrics of any serve
 
 [`data/examples/prometheus-alerts.yml`](data/examples/prometheus-alerts.yml)
 has alerting rules: pool not online, device or data errors, pool almost
-full, scrub older than 35 days, failing or late snapshot and replication
+full (raw), usable space low (`zfs_space_used_ratio`, warning and
+critical), scrub older than 35 days, failing or late snapshot and replication
 jobs. The problems found by the agent's health checks are exported too
 (`zfs_toolbox_alerts_active`, `zfs_toolbox_alert_since_timestamp_seconds`).
 

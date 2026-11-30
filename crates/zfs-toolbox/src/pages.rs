@@ -214,12 +214,15 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         );
     }
     for pool in pools {
+        let space = inventory
+            .datasets
+            .as_ref()
+            .ok()
+            .and_then(|d| zfs_core::space::pool_space(pool, d));
+        let description = labels::pool_summary(pool, inventory.datasets.as_deref().ok());
         let group = adw::PreferencesGroup::builder()
             .title(escape(&pool.name))
-            .description(escape(&gettext_f(
-                "{} used of {}",
-                &[&labels::size(pool.allocated), &labels::size(pool.size)],
-            )))
+            .description(escape(&description))
             .build();
         let scan = inventory
             .status_of(&pool.name)
@@ -239,11 +242,34 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             ),
         )));
 
+        match &space {
+            Some(space) => {
+                group.add(&info_row(
+                    &gettext("Available to the datasets"),
+                    &labels::pool_available(space),
+                ));
+                let raw = info_row(
+                    &gettext("Free in the pool (raw)"),
+                    &labels::pool_raw_free(space),
+                );
+                if space.set_aside > 0 {
+                    raw.set_subtitle(&escape(&labels::pool_set_aside_help()));
+                }
+                group.add(&raw);
+            }
+            None => group.add(&info_row(&gettext("Free"), &labels::size(pool.free))),
+        }
         group.add(&info_row(
-            &gettext("Capacity"),
+            &gettext("Allocated (raw)"),
+            &gettext_f(
+                "{} of {}",
+                &[&labels::size(pool.allocated), &labels::size(pool.size)],
+            ),
+        ));
+        group.add(&info_row(
+            &gettext("Raw fill (zpool CAP)"),
             &labels::percent(f32::from(pool.capacity)),
         ));
-        group.add(&info_row(&gettext("Free"), &labels::size(pool.free)));
         group.add(&info_row(
             &gettext("Fragmentation"),
             &pool

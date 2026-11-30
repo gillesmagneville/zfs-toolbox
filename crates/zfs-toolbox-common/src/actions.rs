@@ -770,13 +770,23 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
             let capacity = parse_number(
                 values,
                 "capacity",
-                &gettext("Space used from which a pool is reported (%)"),
+                &gettext("Raw fill of the pool from which it is reported (%)"),
             )?;
             Request::AutomationEdit {
                 edit: Edit::SetAlerts(Alerts {
                     pool_health: flag(values, "pool_health"),
                     device_errors: flag(values, "device_errors"),
                     capacity: u8::try_from(capacity).unwrap_or(u8::MAX),
+                    space_warning: percent_value(
+                        values,
+                        "space_warning",
+                        &gettext("Usable space used from which a warning is sent (%)"),
+                    )?,
+                    space_critical: percent_value(
+                        values,
+                        "space_critical",
+                        &gettext("Usable space used from which a critical alert is sent (%)"),
+                    )?,
                     scrub_days: parse_number(
                         values,
                         "scrub_days",
@@ -924,6 +934,10 @@ fn parse_number(values: &Values, key: &str, label: &str) -> Result<u32, String> 
     value(values, key)
         .parse::<u32>()
         .map_err(|_| gettext_f("“{}” must be a whole number.", &[label]))
+}
+
+fn percent_value(values: &Values, key: &str, label: &str) -> Result<u8, String> {
+    Ok(u8::try_from(parse_number(values, key, label)?).unwrap_or(u8::MAX))
 }
 
 fn parse_keep(values: &Values) -> Result<Keep, String> {
@@ -1414,7 +1428,9 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             draft(AlertsSet, gettext("Change the checks…"), gettext("At every run (every 15 minutes), the agent checks the pools and reports a problem when it appears and when it is resolved: by e-mail and webhook (Notifications) and on the desktops that follow this server. Turning a check off is a sensitive change.")).fields(vec![
                 toggle("pool_health", gettext("A pool is not ONLINE"), alerts.pool_health),
                 toggle("device_errors", gettext("Disk errors or data errors"), alerts.device_errors),
-                with_help(text("capacity", gettext("Space used from which a pool is reported (%)"), alerts.capacity.to_string()), gettext("0 turns the check off.")),
+                with_help(text("space_warning", gettext("Usable space used from which a warning is sent (%)"), alerts.space_warning.to_string()), gettext("For each pool, the space its datasets can use (AVAIL of the root dataset, reservations of volumes counted as used), and for each dataset limited by its own quota. Recommended: 80% (past it, ZFS gets slower and little room is left to react). 0 turns the warning off.")),
+                with_help(text("space_critical", gettext("Usable space used from which a critical alert is sent (%)"), alerts.space_critical.to_string()), gettext("Must be above the warning. Recommended: 90% (writes fail once nothing is left). 0 turns it off.")),
+                with_help(text("capacity", gettext("Raw fill of the pool from which it is reported (%)"), alerts.capacity.to_string()), gettext("CAP of zpool list: the blocks really written, without reservations. 0 turns the check off.")),
                 with_help(text("scrub_days", gettext("Days without a scrub before a pool is reported"), alerts.scrub_days.to_string()), gettext("0 turns the check off. A pool never scrubbed is reported once the agent has known it for that long.")),
             ]),
         ],
@@ -1801,6 +1817,8 @@ mod tests {
             key_format: Some("passphrase".into()),
             key_location: Some("prompt".into()),
             origin: None,
+            quota: None,
+            refquota: None,
         }
     }
 
@@ -1896,6 +1914,11 @@ mod tests {
         assert_eq!(request.operation(), "automation-alerts-set");
         values.insert("capacity", "120".into());
         assert!(set.request(&values).is_err());
+        let mut values = set.defaults();
+        values.insert("space_warning", "95".into());
+        assert!(set.request(&values).is_err());
+        values.insert("space_critical", "98".into());
+        assert!(set.request(&values).is_ok());
     }
 
     #[test]

@@ -6,6 +6,25 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Health alert on the space the datasets can really use: for each pool, the
+  AVAIL of its root dataset (reservations of volumes counted as used), and
+  for each dataset limited by its own `quota` or `refquota`. Warning at 80%
+  and critical at 90% by default, set from GTK and the TUI; sent by e-mail,
+  webhook and desktop notification.
+- Exporter metrics `zfs_pool_available_bytes` and `zfs_space_used_ratio`,
+  example Prometheus rules `ZfsSpaceLow` and `ZfsSpaceCritical`; the Grafana
+  dashboard shows the usable space.
+
+### Changed
+
+- The Pools page shows the space available to the datasets first, then the
+  raw free space of the pool with what is set aside (reservations, space kept
+  back by ZFS, RAIDZ parity).
+- `zfs_toolbox_alert_since_timestamp_seconds` has a `dataset` label.
+- The existing capacity alert is named the raw fill of the pool.
+
 ## [0.1.0] - 2026-11-30
 
 First version.

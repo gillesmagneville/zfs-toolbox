@@ -14,6 +14,7 @@ use zfs_core::ops::OperationClass;
 use zfs_core::pool::Health;
 use zfs_core::properties::Source;
 use zfs_core::server::{Elevation, Server, Transport};
+use zfs_core::space::PoolSpace;
 use zfs_core::status::{DeviceClass, Scan, ScanKind};
 use zfs_core::units::format_bytes_with;
 
@@ -457,9 +458,31 @@ pub fn problem(problem: &Problem) -> String {
             ),
         },
         Problem::Capacity { percent, limit, .. } => gettext_f(
-            "{}% full (limit: {}%)",
+            "pool {}% full (raw, limit: {}%)",
             &[&percent.to_string(), &limit.to_string()],
         ),
+        Problem::Space {
+            limited_by,
+            percent,
+            available,
+            limit,
+            critical,
+            ..
+        } => {
+            let args: [&str; 3] = [&percent.to_string(), &size(*available), &limit.to_string()];
+            match (limited_by.as_str(), critical) {
+                ("pool", false) => gettext_f(
+                    "{}% of the space usable by the datasets used, {} left (warning from {}%)",
+                    &args,
+                ),
+                ("pool", true) => gettext_f(
+                    "{}% of the space usable by the datasets used, {} left (critical from {}%)",
+                    &args,
+                ),
+                (_, false) => gettext_f("{}% of its quota used, {} left (warning from {}%)", &args),
+                (_, true) => gettext_f("{}% of its quota used, {} left (critical from {}%)", &args),
+            }
+        }
         Problem::Scrub {
             days: Some(days),
             limit,
@@ -470,7 +493,7 @@ pub fn problem(problem: &Problem) -> String {
         ),
         Problem::Scrub { days: None, .. } => gettext("never scrubbed"),
     };
-    format!("{}: {text}", problem.pool())
+    format!("{}: {text}", problem.subject())
 }
 
 /// The health checks that run, in one line.
@@ -484,9 +507,21 @@ pub fn alerts(alerts: &Alerts) -> String {
     }
     if alerts.capacity > 0 {
         parts.push(gettext_f(
-            "space above {}%",
+            "raw pool fill above {}%",
             &[&alerts.capacity.to_string()],
         ));
+    }
+    match (alerts.space_warning, alerts.space_critical) {
+        (0, 0) => {}
+        (w, 0) => parts.push(gettext_f("usable space above {}%", &[&w.to_string()])),
+        (0, c) => parts.push(gettext_f(
+            "usable space above {}% (critical)",
+            &[&c.to_string()],
+        )),
+        (w, c) => parts.push(gettext_f(
+            "usable space above {}% (critical: {}%)",
+            &[&w.to_string(), &c.to_string()],
+        )),
     }
     if alerts.scrub_days > 0 {
         parts.push(gettext_f(
@@ -508,6 +543,41 @@ pub fn desktop_status(followed: bool, timer_active: bool) -> String {
         (true, true) => gettext("Shown on this desktop (checked every 5 minutes)."),
         (true, false) => gettext("Followed, but the user timer zfs-toolbox-notify.timer is not running: choose “Show on this desktop” again, or run “systemctl --user enable --now zfs-toolbox-notify.timer”."),
     }
+}
+
+/// The space of a pool as its datasets see it: `1.11 TiB available (71%
+/// used)`.
+pub fn pool_available(space: &PoolSpace) -> String {
+    gettext_f(
+        "{} available ({} used)",
+        &[&size(space.available), &percent(f32::from(space.percent()))],
+    )
+}
+
+/// The space of a pool in one line: what its datasets can still use when
+/// known, else the raw allocation.
+pub fn pool_summary(pool: &zfs_core::pool::Pool, datasets: Option<&[Dataset]>) -> String {
+    match datasets.and_then(|d| zfs_core::space::pool_space(pool, d)) {
+        Some(space) => pool_available(&space),
+        None => gettext_f("{} used of {}", &[&size(pool.allocated), &size(pool.size)]),
+    }
+}
+
+/// The raw free space of a pool, and what is set aside from it.
+pub fn pool_raw_free(space: &PoolSpace) -> String {
+    if space.set_aside == 0 {
+        size(space.raw_free)
+    } else {
+        gettext_f(
+            "{}, of which {} set aside",
+            &[&size(space.raw_free), &size(space.set_aside)],
+        )
+    }
+}
+
+/// Why the free space of the pool and what the datasets can use differ.
+pub fn pool_set_aside_help() -> String {
+    gettext("The gap with what the datasets can use is set aside: reservations of datasets and volumes (refreservation, reservation), the space ZFS keeps back for itself (about 3%) and, on RAIDZ, the parity.")
 }
 
 /// The problems present on a server, one per line, with their start.
@@ -538,6 +608,38 @@ mod tests {
         assert_eq!(
             property_source(&Source::Inherited("tank".into())),
             "inherited from tank"
+        );
+    }
+
+    #[test]
+    fn describes_the_space() {
+        let space = PoolSpace {
+            used: 3 << 40,
+            available: 1 << 40,
+            raw_free: 2 << 40,
+            set_aside: 1 << 40,
+        };
+        assert_eq!(pool_available(&space), "1.00 TiB available (75% used)");
+        assert_eq!(
+            pool_raw_free(&space),
+            "2.00 TiB, of which 1.00 TiB set aside"
+        );
+        let problem = Problem::Space {
+            pool: "tank".into(),
+            dataset: "tank/home".into(),
+            limited_by: "quota".into(),
+            percent: 95,
+            available: 1 << 30,
+            limit: 90,
+            critical: true,
+        };
+        assert_eq!(
+            self::problem(&problem),
+            "tank/home: 95% of its quota used, 1.00 GiB left (critical from 90%)"
+        );
+        assert_eq!(
+            alerts(&Alerts::default()),
+            "pool state, disk errors, raw pool fill above 80%, usable space above 80% (critical: 90%), scrub older than 35 days"
         );
     }
 

@@ -40,13 +40,32 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: pool {{ $labels.pool }} has data errors"
 
+      # Raw fill of the pool (zpool list CAP): ZFS slows down when it gets high.
       - alert: ZfsPoolAlmostFull
         expr: zfs_pool_capacity_ratio > 0.8
         for: 1h
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+          summary: "{{ $labels.instance }}: pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full (raw)"
+
+      # Space the datasets can really use (reservations counted as used),
+      # for each pool and each dataset limited by its own quota.
+      - alert: ZfsSpaceLow
+        expr: zfs_space_used_ratio > 0.8 and zfs_space_used_ratio <= 0.9
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.dataset }} has used {{ $value | humanizePercentage }} of its space ({{ $labels.limit }})"
+
+      - alert: ZfsSpaceCritical
+        expr: zfs_space_used_ratio > 0.9
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.dataset }} has used {{ $value | humanizePercentage }} of its space ({{ $labels.limit }})"
 
       - alert: ZfsScrubTooOld
         expr: time() - zfs_pool_scan_end_timestamp_seconds{state="scrub_finished"} > 35 * 86400

@@ -9,7 +9,6 @@ use zfs_core::access::{Capabilities, Route};
 use zfs_core::helper::{Envelope, Request};
 use zfs_core::inventory::Inventory;
 use zfs_core::version::ZfsVersion;
-use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 
 use crate::actions::ActionContext;
@@ -106,9 +105,9 @@ impl Overview {
                         .replacen("{}", &count, 1),
                 )));
                 for pool in pools {
-                    let mut subtitle = vec![gettext_f(
-                        "{} used of {}",
-                        &[&labels::size(pool.allocated), &labels::size(pool.size)],
+                    let mut subtitle = vec![labels::pool_summary(
+                        pool,
+                        inventory.datasets.as_deref().ok(),
                     )];
                     if let Some(status) = inventory.status_of(&pool.name) {
                         subtitle.push(labels::scan(status.scan.as_ref()));

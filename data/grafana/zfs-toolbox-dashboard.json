@@ -275,7 +275,7 @@
     {
       "type": "stat",
       "title": "Fullest pool",
-      "description": "",
+      "description": "Share of the space usable by the datasets in use, reservations counted as used (the raw fill of the pools is in \u201cAllocated and free\u201d).",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -293,7 +293,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(zfs_pool_capacity_ratio{instance=~\"$instance\"})",
+          "expr": "max(zfs_space_used_ratio{instance=~\"$instance\",limit=\"pool\"})",
           "legendFormat": "",
           "refId": "A"
         }
@@ -475,7 +475,7 @@
     {
       "type": "timeseries",
       "title": "Used space",
-      "description": "",
+      "description": "Share of the usable space in use: of each pool as its datasets see it (reservations counted as used), and of each dataset limited by its own quota.",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -493,8 +493,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "zfs_pool_capacity_ratio{instance=~\"$instance\"}",
-          "legendFormat": "{{instance}} {{pool}}",
+          "expr": "zfs_space_used_ratio{instance=~\"$instance\"}",
+          "legendFormat": "{{instance}} {{dataset}}",
           "refId": "A"
         }
       ],
@@ -577,8 +577,17 @@
             "uid": "${datasource}"
           },
           "expr": "zfs_pool_free_bytes{instance=~\"$instance\"}",
-          "legendFormat": "{{pool}} free",
+          "legendFormat": "{{pool}} free (raw)",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "zfs_pool_available_bytes{instance=~\"$instance\"}",
+          "legendFormat": "{{pool}} available to datasets",
+          "refId": "C"
         }
       ],
       "options": {

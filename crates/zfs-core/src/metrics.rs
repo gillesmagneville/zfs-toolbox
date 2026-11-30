@@ -519,6 +519,29 @@ pub fn collect(registry: &mut Registry, inventory: &Inventory, utc_offset: i64) 
         pool_status(registry, status, utc_offset);
     }
 
+    if let Ok(datasets) = &inventory.datasets {
+        for usage in crate::space::usages(datasets) {
+            if usage.is_pool() {
+                registry.gauge(
+                    "zfs_pool_available_bytes",
+                    "Space the datasets of the pool can still write (AVAIL of its root dataset): unlike zfs_pool_free_bytes, reservations and the space ZFS keeps back are excluded.",
+                    &[("pool", usage.pool.as_str())],
+                    usage.available as f64,
+                );
+            }
+            registry.gauge(
+                "zfs_space_used_ratio",
+                "Share of the usable space in use, from 0 to 1: of each pool as its datasets see it (reservations counted as used), and of each dataset limited by its own quota or refquota.",
+                &[
+                    ("dataset", usage.dataset.as_str()),
+                    ("pool", usage.pool.as_str()),
+                    ("limit", usage.limit.name()),
+                ],
+                usage.ratio(),
+            );
+        }
+    }
+
     for dataset in inventory.datasets.iter().flatten() {
         let kind = match dataset.kind {
             DatasetKind::Filesystem => "filesystem",
@@ -723,8 +746,12 @@ pub fn collect(registry: &mut Registry, inventory: &Inventory, utc_offset: i64) 
             let problem = &active.problem;
             registry.gauge(
                 "zfs_toolbox_alert_since_timestamp_seconds",
-                "Since when a problem found by the agent is present, by pool and check.",
-                &[("pool", problem.pool()), ("check", problem.check())],
+                "Since when a problem found by the agent is present, by pool (or dataset) and check.",
+                &[
+                    ("pool", problem.pool()),
+                    ("dataset", problem.subject()),
+                    ("check", problem.check()),
+                ],
                 active.since as f64,
             );
         }
@@ -770,6 +797,8 @@ mod tests {
             key_format: None,
             key_location: None,
             origin: None,
+            quota: None,
+            refquota: None,
         };
         let mut jobs = BTreeMap::new();
         jobs.insert(
@@ -868,6 +897,9 @@ mod tests {
         assert!(has("# TYPE zfs_pool_size_bytes gauge"));
         assert!(has("zfs_pool_size_bytes{pool=\"tank\"} 1000"));
         assert!(has("zfs_pool_capacity_ratio{pool=\"tank\"} 0.25"));
+        assert!(has("zfs_pool_available_bytes{pool=\"tank\"} 2048"));
+        assert!(text
+            .contains("zfs_space_used_ratio{dataset=\"tank\",pool=\"tank\",limit=\"pool\"} 0.333"));
         assert!(has("zfs_pool_fragmentation_ratio{pool=\"tank\"} 0.12"));
         assert!(has("zfs_pool_health{pool=\"tank\",state=\"DEGRADED\"} 1"));
         assert!(has("zfs_pool_health{pool=\"tank\",state=\"ONLINE\"} 0"));

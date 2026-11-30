@@ -638,6 +638,9 @@ fn check_health(
         }
     };
     let statuses = zfs_core::status::status(&runner).unwrap_or_default();
+    let datasets = zfs_core::dataset::list(&runner)
+        .map_err(|e| eprintln!("zfs list: {e}"))
+        .ok();
     state.pools_seen = pools
         .iter()
         .map(|p| {
@@ -649,11 +652,20 @@ fn check_health(
         &config.alerts,
         &pools,
         &statuses,
+        datasets.as_deref(),
         now,
         zfs_core::metrics::utc_offset(&runner),
         &state.pools_seen,
     );
-    let (active, changes) = alerts::update(&previous.alerts, &evaluation, now);
+    let (mut active, changes) = alerts::update(&previous.alerts, &evaluation, now);
+    if datasets.is_none() {
+        // The space could not be read: keep what was known.
+        for (key, before) in &previous.alerts {
+            if matches!(before.problem, alerts::Problem::Space { .. }) {
+                active.insert(key.clone(), before.clone());
+            }
+        }
+    }
     let mut reports = Vec::new();
     for change in &changes {
         let (problem, ok) = match change {
