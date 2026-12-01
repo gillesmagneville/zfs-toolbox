@@ -897,18 +897,26 @@ fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
     }
     items.push(Item::blank());
     items.push(Item::heading(gettext("Desktop notifications")));
-    let followed = zfs_toolbox_common::desktop::DesktopConfig::load().follows(&server.name);
+    let desktop_config = zfs_toolbox_common::desktop::DesktopConfig::load();
+    let followed = desktop_config.follows(&server.name);
     let active = zfs_toolbox_common::desktop::timer_active();
-    let status = labels::desktop_status(followed, active);
+    let status = labels::desktop_status(followed, active, desktop_config.paused);
+    let mut details = vec![
+        (gettext("This desktop"), status.clone()),
+        (
+            gettext("Desktop notifications"),
+            gettext("On this computer, for the user of this session: failed jobs and health alerts of this server, even when ZFS Toolbox is closed."),
+        ),
+    ];
+    if zfs_toolbox_common::desktop::has_session_bus() {
+        details.push((
+            gettext("Notification area"),
+            labels::tray_status(zfs_toolbox_common::desktop::tray_host_available()),
+        ));
+    }
     items.push(
-        Item::row(gettext("This desktop"), status.clone(), None)
-            .with_details(vec![
-                (gettext("This desktop"), status),
-                (
-                    gettext("Desktop notifications"),
-                    gettext("On this computer, for the user of this session: failed jobs and health alerts of this server, even when ZFS Toolbox is closed."),
-                ),
-            ])
+        Item::row(gettext("This desktop"), status, None)
+            .with_details(details)
             .with_subject(Subject::Desktop {
                 server: server.name.clone(),
                 followed,

@@ -107,6 +107,16 @@ and stored in `/etc/zfs-toolbox/automation.toml` (see
   limited by their own `quota` or `refquota` are checked too. A problem is notified when it
   appears and when it is resolved. Turning a check off is a sensitive
   change.
+- **Notification area**: while this desktop follows servers, closing the
+  window only closes the window: ZFS Toolbox stays in the notification
+  area (StatusNotifierItem) and starts there at login. A click on its icon
+  opens the window; the right-click menu opens it, or quits and stops the
+  monitoring of this desktop (until ZFS Toolbox is opened again; the
+  agents on the servers keep running). The icon needs a StatusNotifierItem
+  host: KDE, Xfce, Cinnamon, MATE and Ubuntu have one; on other GNOME
+  systems, install and enable the AppIndicator extension
+  (`gnome-shell-extension-appindicator`). Without one, closing the window
+  quits the application and the notifications keep coming.
 - **Notifications**: by e-mail (the server's `sendmail`) and to a webhook
   (JSON; the URL is kept in `/etc/zfs-toolbox/webhook`, mode 0600), when a
   job fails or works again and when a health problem appears or is

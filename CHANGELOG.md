@@ -17,8 +17,16 @@ uses [semantic versioning](https://semver.org/).
   example Prometheus rules `ZfsSpaceLow` and `ZfsSpaceCritical`; the Grafana
   dashboard shows the usable space.
 
+- Icon in the notification area while this desktop follows servers:
+  closing the window keeps ZFS Toolbox there (and it starts there at
+  login); its menu opens the window, or quits and stops the monitoring of
+  this desktop. Needs a StatusNotifierItem host (on vanilla GNOME, the
+  AppIndicator extension).
+
 ### Changed
 
+- Quitting ZFS Toolbox (menu, Ctrl+Q or the icon) pauses the desktop
+  notifications until it is opened again.
 - The Pools page shows the space available to the datasets first, then the
   raw free space of the pool with what is set aside (reservations, space kept
   back by ZFS, RAIDZ parity).

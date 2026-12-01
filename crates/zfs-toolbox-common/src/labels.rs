@@ -537,11 +537,21 @@ pub fn alerts(alerts: &Alerts) -> String {
 }
 
 /// Whether this desktop shows the problems of a server.
-pub fn desktop_status(followed: bool, timer_active: bool) -> String {
-    match (followed, timer_active) {
-        (false, _) => gettext("Not shown on this desktop."),
-        (true, true) => gettext("Shown on this desktop (checked every 5 minutes)."),
-        (true, false) => gettext("Followed, but the user timer zfs-toolbox-notify.timer is not running: choose “Show on this desktop” again, or run “systemctl --user enable --now zfs-toolbox-notify.timer”."),
+pub fn desktop_status(followed: bool, timer_active: bool, paused: bool) -> String {
+    match (followed, timer_active, paused) {
+        (false, _, _) => gettext("Not shown on this desktop."),
+        (true, _, true) => gettext("Paused: ZFS Toolbox was quit. Open it again, or choose “Show on this desktop”, to resume."),
+        (true, true, false) => gettext("Shown on this desktop (checked every 5 minutes)."),
+        (true, false, false) => gettext("Followed, but the user timer zfs-toolbox-notify.timer is not running: choose “Show on this desktop” again, or run “systemctl --user enable --now zfs-toolbox-notify.timer”."),
+    }
+}
+
+/// Whether ZFS Toolbox can stay in the notification area.
+pub fn tray_status(available: bool) -> String {
+    if available {
+        gettext("Available: while this desktop follows servers, ZFS Toolbox stays there when its window is closed, and starts there at login. Right-click its icon to open the window, or to quit and stop the monitoring.")
+    } else {
+        gettext("Not available on this desktop: the notifications still work, but closing the window quits ZFS Toolbox. On GNOME, install and enable the AppIndicator extension (package gnome-shell-extension-appindicator); Ubuntu has it already.")
     }
 }
 

@@ -874,7 +874,8 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             "On this computer, for the user of this session: failed jobs and health alerts of this server, even when ZFS Toolbox is closed.",
         )))
         .build();
-    let followed = zfs_toolbox_common::desktop::DesktopConfig::load().follows(&context.server.name);
+    let desktop_config = zfs_toolbox_common::desktop::DesktopConfig::load();
+    let followed = desktop_config.follows(&context.server.name);
     let active = zfs_toolbox_common::desktop::timer_active();
     desktop.set_header_suffix(Some(&menu_button(
         &context.actions,
@@ -886,8 +887,14 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
     )));
     desktop.add(&info_row(
         &gettext("This desktop"),
-        &labels::desktop_status(followed, active),
+        &labels::desktop_status(followed, active, desktop_config.paused),
     ));
+    if zfs_toolbox_common::desktop::has_session_bus() {
+        desktop.add(&info_row(
+            &gettext("Notification area"),
+            &labels::tray_status(zfs_toolbox_common::desktop::tray_host_available()),
+        ));
+    }
     page.add(&desktop);
 
     let notify = adw::PreferencesGroup::builder()

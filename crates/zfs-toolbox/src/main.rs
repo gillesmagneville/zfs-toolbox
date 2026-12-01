@@ -6,6 +6,7 @@ mod config;
 mod declarative;
 mod overview;
 mod pages;
+mod tray;
 mod widgets;
 mod window;
 
@@ -44,18 +45,31 @@ fn main() -> glib::ExitCode {
             .activate(|app: &adw::Application, _, _| show_about(app))
             .build(),
         gio::ActionEntry::builder("quit")
-            .activate(|app: &adw::Application, _, _| app.quit())
+            .activate(|app: &adw::Application, _, _| tray::quit(app))
             .build(),
     ]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
 
-    app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
+    // `--background`: started at login, only in the notification area.
+    let args: Vec<String> = std::env::args().collect();
+    let background = args.iter().any(|a| a == "--background");
+    let args: Vec<String> = args.into_iter().filter(|a| a != "--background").collect();
+
+    app.connect_startup(move |app| tray::start(app, background));
+    let first = std::cell::Cell::new(background);
+    app.connect_activate(move |app| {
+        if first.replace(false) {
+            return;
+        }
+        if let Some(window) = app
+            .active_window()
+            .or_else(|| app.windows().into_iter().next())
+        {
             window.present();
         } else {
             window::build(app).present();
         }
     });
 
-    app.run()
+    app.run_with_args(&args)
 }
