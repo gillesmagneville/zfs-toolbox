@@ -1720,9 +1720,21 @@ fn property_field(name: &'static str, label: String) -> Field {
         .is_some_and(|i| i.editable == zfs_core::propinfo::Editable::CreateOnly);
     let mut field = match propinfo::creation_choices(name) {
         Some(list) => {
-            let mut options = vec![(String::new(), gettext("Inherited"))];
+            // volblocksize is not inherited: empty is the default.
+            let empty = if name == "volblocksize" {
+                gettext("Default")
+            } else {
+                gettext("Inherited")
+            };
+            let mut options = vec![(String::new(), empty)];
+            let mut default = String::new();
+            // Asked for only once “Encrypt” is on: an algorithm is chosen.
+            if name == "encryption" {
+                options.clear();
+                default = "aes-256-gcm".to_owned();
+            }
             options.extend(list.into_iter().map(|v| (v.clone(), v)));
-            let mut field = Field::new(name, label, FieldKind::Choice(options), String::new());
+            let mut field = Field::new(name, label, FieldKind::Choice(options), default);
             field.help = Some(name.to_owned());
             field
         }
@@ -1777,7 +1789,7 @@ fn create_fields() -> Vec<Field> {
             gettext("Type"),
             vec![
                 ("filesystem", gettext("Filesystem")),
-                ("volume", gettext("Volume (zvol, block device)")),
+                ("volume", gettext("Volume (zvol)")),
             ],
             "filesystem",
         ),
@@ -1847,9 +1859,9 @@ fn create_fields() -> Vec<Field> {
                     "keyformat",
                     gettext("Key"),
                     vec![
-                        ("passphrase", gettext("Passphrase, typed now")),
-                        ("hex", gettext("Hexadecimal key, in a file on the server")),
-                        ("raw", gettext("Raw key (32 bytes), in a file on the server")),
+                        ("passphrase", gettext("Passphrase")),
+                        ("hex", gettext("Hex key, file on the server")),
+                        ("raw", gettext("Raw key, file on the server")),
                     ],
                     "passphrase",
                 );

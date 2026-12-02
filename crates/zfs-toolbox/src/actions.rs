@@ -231,7 +231,11 @@ fn entry_row(
 fn dialog(context: &ActionContext, action: Action) {
     let window = adw::Window::builder()
         .modal(true)
-        .default_width(560)
+        .default_width(if action.fields.iter().any(|f| f.section.is_some()) {
+            640
+        } else {
+            560
+        })
         .title(action.label.trim_end_matches('…'))
         .build();
     if let Some(parent) = context.ui.window.upgrade() {
@@ -247,6 +251,8 @@ fn dialog(context: &ActionContext, action: Action) {
     let groups: Rc<RefCell<Vec<adw::PreferencesGroup>>> =
         Rc::new(RefCell::new(vec![first_group.clone()]));
     let mut section: Option<String> = None;
+    // The group of each field, by index in `groups`.
+    let mut group_of: Vec<usize> = Vec::new();
     let inputs: Rc<RefCell<Vec<InputRow>>> = Rc::default();
     for field in &action.fields {
         if field.section.is_some() && field.section != section {
@@ -256,6 +262,7 @@ fn dialog(context: &ActionContext, action: Action) {
                 .build();
             groups.borrow_mut().push(group);
         }
+        group_of.push(groups.borrow().len() - 1);
         let group = groups
             .borrow()
             .last()
@@ -502,14 +509,16 @@ fn dialog(context: &ActionContext, action: Action) {
                 }
             }
             if sectioned {
-                // A group whose fields are all hidden is hidden too.
-                for group in groups.borrow().iter().skip(1) {
-                    let mut child = group.first_child();
-                    let mut any = false;
-                    while let Some(widget) = child {
-                        any |= has_visible_row(&widget);
-                        child = widget.next_sibling();
-                    }
+                // A group whose fields are all hidden is hidden too (the
+                // last one holds the ticket number).
+                let count = groups.borrow().len();
+                for (index, group) in groups.borrow().iter().enumerate().skip(1) {
+                    let any = index + 1 == count
+                        || action
+                            .fields
+                            .iter()
+                            .zip(&group_of)
+                            .any(|(f, g)| *g == index && f.applies(&values));
                     group.set_visible(any);
                 }
             }
@@ -695,25 +704,6 @@ fn show_mark(mark: &gtk::Image, field: &actions::Field, values: &Values) {
         }
     }
     mark.set_visible(true);
-}
-
-/// Whether a widget of a preferences group shows at least one row (the
-/// rows sit inside a list box, inside boxes).
-fn has_visible_row(widget: &gtk::Widget) -> bool {
-    if !widget.is_visible() {
-        return false;
-    }
-    if widget.is::<adw::PreferencesRow>() {
-        return true;
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        if has_visible_row(&c) {
-            return true;
-        }
-        child = c.next_sibling();
-    }
-    false
 }
 
 /// Runs an action that stays on this computer, then reloads the pages.

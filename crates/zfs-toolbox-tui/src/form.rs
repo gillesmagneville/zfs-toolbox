@@ -310,9 +310,9 @@ impl Form {
                     if let Some(assessment) = field.assessment(&self.values) {
                         let risks = assessment.lines.join(" ");
                         help = Some(format!(
-                            "{}\n{}: {risks}",
+                            "{}\n{} {risks}",
                             help.unwrap_or_default(),
-                            propinfo::level_title(assessment.level)
+                            gettext_f("{}:", &[&propinfo::level_title(assessment.level)])
                         ));
                     }
                     (field.label.clone(), shown, help)
