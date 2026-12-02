@@ -177,6 +177,7 @@ pub fn run(context: &ActionContext, label: &str, job: Job, ticket: Option<String
         });
     }
 
+    let stop_focus = stop.clone();
     let context = context.clone();
     let server = context.server.clone();
     let caps = Capabilities::clone(&context.caps);
@@ -223,4 +224,6 @@ pub fn run(context: &ActionContext, label: &str, job: Job, ticket: Option<String
         (context.ui.reload)();
     });
     window.present();
+    // Otherwise the selectable heading takes the focus and shows selected.
+    stop_focus.grab_focus();
 }
