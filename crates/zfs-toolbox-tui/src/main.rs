@@ -188,6 +188,37 @@ impl App {
         };
     }
 
+    /// Whether the section shows the key creating a dataset.
+    fn creates_datasets(&self) -> bool {
+        matches!(Tab::ALL[self.tab], Tab::Pools | Tab::Datasets)
+    }
+
+    /// Opens “Create a dataset or zvol”, inside the selected pool or
+    /// dataset when there is one (the parent can be changed in the form).
+    fn open_create(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        let Some(datasets) = self
+            .inventory
+            .as_ref()
+            .ok()
+            .and_then(|i| i.datasets.as_ref().ok())
+        else {
+            return Ok(());
+        };
+        let current = self
+            .list
+            .selected()
+            .and_then(|i| self.items.get(i))
+            .and_then(|i| match &i.subject {
+                Some(Subject::Dataset(d)) => Some(d.name.clone()),
+                Some(Subject::Pool { name, .. }) => Some(name.clone()),
+                _ => None,
+            });
+        match actions::create_dataset(datasets, current.as_deref(), &self.caps) {
+            Some(action) => self.start_action(action, terminal),
+            None => Ok(()),
+        }
+    }
+
     /// Opens the form of an action, or runs it at once when there is
     /// nothing to ask.
     fn start_action(&mut self, action: Action, terminal: &mut DefaultTerminal) -> io::Result<()> {
@@ -724,6 +755,7 @@ impl App {
                 KeyCode::Enter | KeyCode::Char('p') => self.open_properties(),
                 KeyCode::Char('a') => self.open_actions(),
                 KeyCode::Char('r') => self.load(terminal)?,
+                KeyCode::Char('n') if self.creates_datasets() => self.open_create(terminal)?,
                 KeyCode::Char('s') => {
                     let mut state = ListState::default();
                     state.select(Some(self.current));
@@ -805,10 +837,12 @@ impl App {
             detail,
         );
 
-        frame.render_widget(
-            Paragraph::new(gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · ? help · q quit")).dim(),
-            footer,
-        );
+        let keys = if self.creates_datasets() {
+            gettext("←/→ sections · ↑/↓ select · a actions · n create dataset/zvol · Enter properties · s server · r refresh · ? help · q quit")
+        } else {
+            gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · ? help · q quit")
+        };
+        frame.render_widget(Paragraph::new(keys).dim(), footer);
 
         match &mut self.popup {
             Popup::None => {}
@@ -892,6 +926,7 @@ impl App {
                     gettext("↑/↓, Page Up/Down: select"),
                     gettext("Enter or p: all properties of the selection"),
                     gettext("a: actions on the selection (also on a property)"),
+                    gettext("n: create a dataset or zvol (Pools and Datasets sections), inside the selection"),
                     gettext("s: choose the server"),
                     gettext("r: refresh"),
                     gettext("q or Esc: quit"),
