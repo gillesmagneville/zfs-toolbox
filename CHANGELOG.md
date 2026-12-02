@@ -54,6 +54,14 @@ uses [semantic versioning](https://semver.org/).
 - The property list shows the changeable properties first, then the
   read-only ones, each under a heading; sizes and dates are readable
   (exact value in the tooltip); “read-only” replaces the “-” origin.
+- “Create a dataset…” offers every property that can be given at creation
+  (including those fixed afterwards: volblocksize, casesensitivity,
+  normalization, utf8only, encryption), by theme, as lists when the values
+  can be listed (every compression level, block sizes...). Each chosen
+  value is marked green, orange or red; a dangerous one makes the creation
+  sensitive. Volumes: thin provisioning, volmode, snapdev. Encryption with
+  a passphrase or a key file on the server. The terminal form scrolls and
+  jumps to a value by its first letter.
 
 ### Changed
 

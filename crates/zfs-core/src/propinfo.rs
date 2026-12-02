@@ -137,6 +137,9 @@ pub enum Risk {
     Inherited,
     /// Access depends on the security labels (SELinux).
     Labels,
+    /// A thin-provisioned volume can promise more space than the pool
+    /// has: writes to it fail once the pool is full.
+    Overcommit,
 }
 
 impl Risk {
@@ -145,7 +148,7 @@ impl Risk {
         match self {
             NewDataOnly | Inherited => Level::Info,
             Remount | NoAutoMount | Limit | Performance | Space | Devices | KeyAccess
-            | Compatibility | AccessRights | Delegation | Labels => Level::Caution,
+            | Compatibility | AccessRights | Delegation | Labels | Overcommit => Level::Caution,
             Unmount | WritesRefused | LossOnCrash | Shrink | Irreversible | Boot | Exposure
             | NoChecksum | LessRedundancy | Panic | AutoFormat => Level::Danger,
         }
@@ -627,6 +630,30 @@ pub fn dangerous<'a>(scope: Scope, values: impl IntoIterator<Item = (&'a str, &'
     })
 }
 
+/// What giving this value to a property of a new dataset risks: the
+/// risks of a change, without those that only concern existing data or
+/// a mounted filesystem (a new dataset holds nothing yet).
+pub fn creation_risks(name: &str, value: &str) -> Vec<Risk> {
+    use Risk::*;
+    risks(&Change::blind(Scope::Dataset, name, Some(value)))
+        .into_iter()
+        .filter(|r| {
+            !matches!(
+                r,
+                NewDataOnly | Remount | Unmount | NoAutoMount | Inherited | Shrink
+            )
+        })
+        .collect()
+}
+
+/// Whether creating a dataset with these properties can be dangerous
+/// (used to class the request).
+pub fn dangerous_at_creation<'a>(values: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    values
+        .into_iter()
+        .any(|(name, value)| level(&creation_risks(name, value)) == Some(Level::Danger))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -710,6 +737,21 @@ mod tests {
         assert!(pool("comment", "rack 3").is_empty());
         let inherit = risks(&Change::blind(Scope::Dataset, "mountpoint", None));
         assert_eq!(inherit, vec![Risk::Remount, Risk::Inherited]);
+    }
+
+    #[test]
+    fn creation_risks_leave_out_existing_data() {
+        assert!(creation_risks("compression", "zstd").is_empty());
+        assert!(creation_risks("mountpoint", "none").is_empty());
+        assert!(creation_risks("canmount", "off").is_empty());
+        assert_eq!(creation_risks("sync", "disabled"), vec![Risk::LossOnCrash]);
+        assert_eq!(creation_risks("checksum", "off"), vec![Risk::NoChecksum]);
+        assert_eq!(creation_risks("quota", "10G"), vec![Risk::Limit]);
+        assert!(dangerous_at_creation([("sync", "disabled")]));
+        assert!(!dangerous_at_creation([
+            ("mountpoint", "none"),
+            ("atime", "off")
+        ]));
     }
 
     #[test]

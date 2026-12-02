@@ -151,6 +151,24 @@ impl Form {
             KeyCode::Char(c) => {
                 if let Some(text) = self.text_of(row) {
                     text.push(c);
+                } else if let Row::Field(i) = row {
+                    // In a long list, a letter jumps to the next value
+                    // starting with it (z: zstd, zstd-1...).
+                    let field = self.action.fields[i].clone();
+                    if let FieldKind::Choice(options) = &field.kind {
+                        let value = self.values.entry(field.key).or_default();
+                        let index = options.iter().position(|(v, _)| v == value).unwrap_or(0);
+                        let wanted = c.to_lowercase().to_string();
+                        if let Some((next, _)) = options
+                            .iter()
+                            .cycle()
+                            .skip(index + 1)
+                            .take(options.len())
+                            .find(|(_, l)| l.to_lowercase().starts_with(&wanted))
+                        {
+                            *value = next.clone();
+                        }
+                    }
                 }
             }
             _ => {}
@@ -212,7 +230,11 @@ impl Form {
         }
     }
 
-    pub fn lines(&self) -> Vec<Line<'static>> {
+    /// The lines of the form, and the index of the line of the focused
+    /// field (to scroll long forms).
+    pub fn lines(&self) -> (Vec<Line<'static>>, usize) {
+        let mut focus_line = 0;
+        let mut section: Option<String> = None;
         let mut lines: Vec<Line<'static>> = self
             .action
             .description
@@ -247,9 +269,32 @@ impl Form {
         lines.push(Line::from(""));
         let focused = self.current();
         for row in self.rows() {
+            let mut color = None;
             let (label, value, help) = match row {
                 Row::Field(i) => {
                     let field = &self.action.fields[i];
+                    if field.section.is_some() && field.section != section {
+                        section = field.section.clone();
+                        lines.push(Line::from(""));
+                        lines.push(
+                            Line::from(format!("── {} ──", section.clone().unwrap_or_default()))
+                                .bold(),
+                        );
+                    }
+                    // A property of a new dataset: green, orange or red
+                    // depending on what the chosen value risks.
+                    if field.property
+                        && !self
+                            .values
+                            .get(field.key)
+                            .is_none_or(|v| v.trim().is_empty())
+                    {
+                        color = Some(match field.assessment(&self.values).map(|a| a.level) {
+                            None => Color::Green,
+                            Some(Level::Danger) => Color::Red,
+                            Some(_) => Color::Yellow,
+                        });
+                    }
                     let value = self.values.get(field.key).cloned().unwrap_or_default();
                     let shown = match &field.kind {
                         FieldKind::Text => value,
@@ -264,7 +309,22 @@ impl Form {
                             format!("‹ {label} ›")
                         }
                     };
-                    (field.label.clone(), shown, field.help.clone())
+                    let mut help = field.help.clone();
+                    if let Some(info) = &field.info {
+                        help = Some(match help {
+                            Some(h) => format!("{h}\n{info}"),
+                            None => info.clone(),
+                        });
+                    }
+                    if let Some(assessment) = field.assessment(&self.values) {
+                        let risks = assessment.lines.join(" ");
+                        help = Some(format!(
+                            "{}\n{} {risks}",
+                            help.unwrap_or_default(),
+                            gettext_f("{}:", &[&propinfo::level_title(assessment.level)])
+                        ));
+                    }
+                    (field.label.clone(), shown, help)
                 }
                 Row::Again(i) => {
                     let key = confirm_key(self.action.fields[i].key);
@@ -304,6 +364,7 @@ impl Form {
                     );
                     if row == focused {
                         span = span.reversed();
+                        focus_line = lines.len() + 1;
                     }
                     lines.push(Line::from(""));
                     lines.push(Line::from(span));
@@ -311,8 +372,12 @@ impl Form {
                 }
             };
             let mut value = Span::raw(format!(" {value}"));
+            if let Some(color) = color {
+                value = value.fg(color);
+            }
             if row == focused {
                 value = value.reversed();
+                focus_line = lines.len();
             }
             lines.push(Line::from(vec![
                 Span::raw(format!("{} ", gettext_f("{}:", &[&label]))).bold(),
@@ -320,7 +385,9 @@ impl Form {
             ]));
             if row == focused {
                 if let Some(help) = help {
-                    lines.push(Line::from(format!("  {help}")).dim());
+                    for line in help.lines().filter(|l| !l.is_empty()) {
+                        lines.push(Line::from(format!("  {line}")).dim());
+                    }
                 }
             }
         }
@@ -331,10 +398,10 @@ impl Form {
         lines.push(Line::from(""));
         lines.push(
             Line::from(gettext(
-                "↑/↓ field · Space or ←/→ change a choice · Enter run · Esc cancel",
+                "↑/↓ field · Space or ←/→ change a choice, a letter jumps to it · Enter run · Esc cancel",
             ))
             .dim(),
         );
-        lines
+        (lines, focus_line)
     }
 }

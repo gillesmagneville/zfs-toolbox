@@ -850,9 +850,18 @@ impl Request {
     }
 
     pub fn class(&self) -> OperationClass {
-        use crate::propinfo::{dangerous, Scope};
+        use crate::propinfo::{dangerous, dangerous_at_creation, Scope};
         use OperationClass::*;
         match self {
+            // Same for the properties of a new dataset, except those that
+            // only matter for existing data.
+            Request::DatasetCreate { properties, .. }
+                if dangerous_at_creation(
+                    properties.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+                ) =>
+            {
+                Sensitive
+            }
             // A property that can lose data, make it unreachable or not
             // be undone (see `propinfo`) is sensitive; others are not.
             Request::Set { properties, .. } => {
@@ -1863,16 +1872,29 @@ impl Request {
                 (parent_of(target), "mount"),
             ]),
             Request::DatasetCreate {
-                name, passphrase, ..
+                name,
+                passphrase,
+                properties,
+                ..
             } => {
                 let parent = parent_of(name);
                 let mut list = vec![
                     (parent.to_owned(), "create".to_owned()),
                     (parent.to_owned(), "mount".to_owned()),
                 ];
+                // Each property given at creation needs its own permission.
+                for property in properties.keys() {
+                    let permission = match property.as_str() {
+                        "keyformat" | "keylocation" | "pbkdf2iters" => "encryption".to_owned(),
+                        other => property_permission(other),
+                    };
+                    list.push((parent.to_owned(), permission));
+                }
                 if passphrase.is_some() {
                     list.push((parent.to_owned(), "encryption".to_owned()));
                 }
+                list.sort();
+                list.dedup();
                 Some(list)
             }
             Request::DatasetDestroy { dataset, .. } => {
