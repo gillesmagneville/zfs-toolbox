@@ -19,6 +19,7 @@ use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
 use zfs_toolbox_common::propinfo;
+use zfs_toolbox_common::sendrecv;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -230,7 +231,7 @@ pub fn items(
         Tab::Pools => pools_items(inventory),
         Tab::Tuning => tuning_items(inventory),
         Tab::Datasets => datasets_items(inventory),
-        Tab::Snapshots => snapshots_items(inventory),
+        Tab::Snapshots => snapshots_items(inventory, sendrecv::peers(servers, server)),
         Tab::Health => health_items(inventory),
         Tab::Automation => automation_items(server, inventory),
         Tab::Configuration => configuration_items(),
@@ -509,6 +510,12 @@ fn datasets_items(inventory: &Inventory) -> Vec<Item> {
             if dataset.encryption.is_some() {
                 summary = format!("{summary} · {}", labels::key_status(dataset.key_status));
             }
+            if dataset.resume_token.is_some() {
+                summary = format!(
+                    "{summary} · {}",
+                    gettext("Interrupted transfer, can be resumed")
+                );
+            }
             let mut details = vec![
                 (gettext("Full name"), dataset.name.clone()),
                 (gettext("Type"), labels::dataset_kind(dataset.kind)),
@@ -540,7 +547,7 @@ fn datasets_items(inventory: &Inventory) -> Vec<Item> {
         .collect()
 }
 
-fn snapshots_items(inventory: &Inventory) -> Vec<Item> {
+fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
     let snapshots = match &inventory.snapshots {
         Ok(snapshots) => snapshots,
         Err(detail) => return section_error(detail),
@@ -606,10 +613,11 @@ fn snapshots_items(inventory: &Inventory) -> Vec<Item> {
                 Item::row(format!("  {}", snapshot.short_name()), value, None)
                     .with_details(details)
                     .with_properties(PropertyTarget::Dataset(snapshot.name.clone()))
-                    .with_subject(Subject::Snapshot {
-                        name: snapshot.name.clone(),
-                        holds: tags.clone(),
-                    }),
+                    .with_subject(sendrecv::snapshot_subject(
+                        inventory,
+                        snapshot,
+                        peers.clone(),
+                    )),
             );
         }
     }

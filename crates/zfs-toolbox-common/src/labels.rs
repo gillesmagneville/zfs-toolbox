@@ -292,6 +292,7 @@ pub fn action_error(error: &ActionError) -> String {
     match error {
         ActionError::Unavailable(reason) => unavailable(reason),
         ActionError::Cancelled => gettext("Authentication was cancelled."),
+        ActionError::Interrupted => gettext("The transfer was stopped. With “Keep an interrupted transfer” (-s), it can be resumed from the snapshot's Send menu, mode “Resume an interrupted transfer”."),
         ActionError::NotAuthorized(detail) => {
             with(gettext("Administrator authentication failed."), detail)
         }

@@ -2885,6 +2885,7 @@ name = "zfs-toolbox-tui"
 version = "0.1.0"
 dependencies = [
  "gettext-rs",
+ "libc",
  "ratatui",
  "zfs-core",
  "zfs-toolbox-common",

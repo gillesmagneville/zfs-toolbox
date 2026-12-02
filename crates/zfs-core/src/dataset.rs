@@ -48,6 +48,8 @@ pub struct Dataset {
     pub quota: Option<u64>,
     /// `refquota`: limit on the data the dataset itself references.
     pub refquota: Option<u64>,
+    /// Token left by an interrupted `zfs receive -s`, to resume it.
+    pub resume_token: Option<String>,
 }
 
 impl Dataset {
@@ -77,7 +79,9 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
         .map(|(i, line)| {
             let n = i + 1;
             let f: Vec<&str> = line.split('\t').collect();
-            if f.len() != expected {
+            // The last column (resume token) may be missing in older
+            // outputs.
+            if f.len() != expected && f.len() != expected - 1 {
                 return Err(Error::Parse {
                     program: "zfs",
                     line: n,
@@ -128,6 +132,7 @@ pub fn parse_dataset_list(output: &str) -> Result<Vec<Dataset>> {
                 origin: optional(f[12]),
                 quota: limit(f[13]),
                 refquota: limit(f[14]),
+                resume_token: f.get(15).copied().and_then(optional),
             })
         })
         .collect()
@@ -151,13 +156,17 @@ mod tests {
 rpool\tfilesystem\t412316860416\t1500000000000\t98304\t/\tno\toff\t-\t-\tnone\tnone\t-\t0\t0
 rpool/home\tfilesystem\t20000000\t1500000000000\t20000000\t/home\tyes\toff\t-\t-\tnone\tnone\t-\t100000000\tnone
 rpool/secret\tfilesystem\t4096\t1500000000000\t4096\t/secret\tno\taes-256-gcm\tunavailable\trpool/secret\tpassphrase\tprompt\t-\t0\t0
-rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone\t-\t-\t-
+rpool/vm\tvolume\t10737418240\t1500000000000\t5000000\t-\t-\toff\t-\t-\tnone\tnone\t-\t-\t-\t-
+rpool/copy\tfilesystem\t4096\t1500000000000\t4096\t/copy\tno\toff\t-\t-\tnone\tnone\t-\t0\t0\t1-e3f3c8c36-f8-789c
 ";
 
     #[test]
     fn parses_datasets() {
         let ds = parse_dataset_list(SAMPLE).unwrap();
-        assert_eq!(ds.len(), 4);
+        assert_eq!(ds.len(), 5);
+        assert_eq!(ds[3].resume_token, None);
+        assert_eq!(ds[4].resume_token.as_deref(), Some("1-e3f3c8c36-f8-789c"));
+        assert_eq!(ds[1].resume_token, None);
         assert_eq!(ds[1].mountpoint.as_deref(), Some("/home"));
         assert!(ds[1].mounted);
         assert_eq!(ds[1].depth(), 1);
