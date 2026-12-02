@@ -474,8 +474,8 @@ impl Action {
         }
         if let (ActionId::DatasetCreate, Subject::Dataset(parent)) = (self.id, &self.subject) {
             let level = self.creation_assessment(values)?.level;
-            return (level == Level::Danger)
-                .then(|| format!("{}/{}", parent.name, value(values, "name")));
+            let parent = optional(values, "parent").unwrap_or_else(|| parent.name.clone());
+            return (level == Level::Danger).then(|| format!("{parent}/{}", value(values, "name")));
         }
         if self.id.is_transfer() {
             return crate::sendrecv::confirm_name(&self.subject, self.id, values);
@@ -721,6 +721,8 @@ fn build(
         },
         DatasetCreate => {
             let child = required(values, "name", &gettext("Name"))?;
+            // Chosen in the form when opened from the page button.
+            let parent = optional(values, "parent").unwrap_or_else(dataset);
             let mut properties = parse_assignments(value(values, "properties"))?;
             // Every property chosen in a list or typed in its own field.
             for field in fields.iter().filter(|f| f.property && f.applies(values)) {
@@ -758,7 +760,7 @@ fn build(
                     .or_insert_with(|| "on".into());
             }
             Request::DatasetCreate {
-                name: format!("{}/{child}", dataset()),
+                name: format!("{parent}/{child}"),
                 volume_size,
                 sparse: volume && flag(values, "sparse"),
                 parents: child.contains('/'),
@@ -1479,6 +1481,60 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
             }
         })
         .collect()
+}
+
+/// “Create a dataset or zvol” for the button of the Datasets page: the
+/// parent is chosen in the form among the filesystems where creating is
+/// allowed, starting with `current` (the selected dataset, or the
+/// filesystem holding a selected volume), else the first pool.
+pub fn create_dataset(
+    datasets: &[Dataset],
+    current: Option<&str>,
+    caps: &Capabilities,
+) -> Option<Action> {
+    let creation = |dataset: &Dataset| {
+        actions(&Subject::Dataset(Box::new(dataset.clone())), caps)
+            .into_iter()
+            .find(|a| a.id == ActionId::DatasetCreate)
+    };
+    let filesystems: Vec<(&Dataset, Action)> = datasets
+        .iter()
+        .filter(|d| d.kind == DatasetKind::Filesystem)
+        .filter_map(|d| creation(d).map(|a| (d, a)))
+        .collect();
+    let allowed: Vec<&(&Dataset, Action)> = filesystems
+        .iter()
+        .filter(|(_, a)| a.is_available())
+        .collect();
+    // Nowhere allowed: the action is shown with the reason.
+    let Some(first) = allowed.first() else {
+        let (_, mut action) = filesystems.into_iter().next()?;
+        action.label = gettext("Create a dataset or zvol…");
+        return Some(action);
+    };
+    let current = current.map(|name| match datasets.iter().find(|d| d.name == name) {
+        Some(d) if d.kind != DatasetKind::Filesystem => {
+            name.rsplit_once('/').map_or(name, |(parent, _)| parent)
+        }
+        _ => name,
+    });
+    let (parent, action) = current
+        .and_then(|name| allowed.iter().find(|(d, _)| d.name == name))
+        .unwrap_or(first);
+    let mut action = action.clone();
+    action.label = gettext("Create a dataset or zvol…");
+    action.description = gettext("Creates a filesystem or a volume (zvol) inside the chosen filesystem, with its properties. Properties left on “Inherited” take the value of the parent, or the default.");
+    let options = allowed
+        .iter()
+        .map(|(d, _)| (d.name.as_str(), d.name.clone()))
+        .collect();
+    let mut field = with_help(
+        choice("parent", gettext("Inside"), options, &parent.name),
+        gettext("The filesystem that will hold the new dataset."),
+    );
+    field.default = parent.name.clone();
+    action.fields.insert(0, field);
+    Some(action)
 }
 
 fn drafts(subject: &Subject) -> Vec<Draft> {
@@ -2578,6 +2634,38 @@ mod tests {
             Some("file:///root/vm.key")
         );
         assert_eq!(create.assessment(&values).unwrap().level, Level::Caution);
+    }
+
+    #[test]
+    fn creates_from_the_page_button_with_a_chosen_parent() {
+        let caps = helper_caps();
+        let mut volume = dataset();
+        volume.name = "tank/home/vm".into();
+        volume.kind = DatasetKind::Volume;
+        let mut pool = dataset();
+        pool.name = "tank".into();
+        let list = vec![pool, dataset(), volume];
+        // Nothing selected: the first pool.
+        let create = create_dataset(&list, None, &caps).unwrap();
+        assert_eq!(create.fields[0].key, "parent");
+        assert_eq!(create.defaults()["parent"], "tank");
+        // A volume selected: the filesystem holding it.
+        let create = create_dataset(&list, Some("tank/home/vm"), &caps).unwrap();
+        assert_eq!(create.defaults()["parent"], "tank/home");
+        let FieldKind::Choice(options) = &create.fields[0].kind else {
+            panic!("parent is a list");
+        };
+        assert_eq!(options.len(), 2);
+        let mut values = create.defaults();
+        values.insert("name", "db".into());
+        values.insert("parent", "tank".into());
+        let Request::DatasetCreate { name, .. } = create.request(&values).unwrap() else {
+            panic!("creates a dataset");
+        };
+        assert_eq!(name, "tank/db");
+        values.insert("sync", "disabled".into());
+        assert_eq!(create.confirm_for(&values).as_deref(), Some("tank/db"));
+        assert!(create_dataset(&[], None, &caps).is_none());
     }
 
     #[test]

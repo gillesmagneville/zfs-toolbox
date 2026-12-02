@@ -8,6 +8,12 @@ uses [semantic versioning](https://semver.org/).
 
 ### Added
 
+- *Create a dataset or zvol…* button on the Datasets page, and a **+** next
+  to each pool: the form starts in the dataset last unfolded (or in that
+  pool) and lets choose the parent among the filesystems where creating is
+  allowed. In the TUI, key `n` in the Pools and Datasets sections, inside
+  the selection, shown in the status bar and the help. The entry of the ⋮
+  menu stays.
 - `zfs send` and `zfs receive` by hand, in GTK and the TUI: *Send…* on a
   snapshot (full, incremental from an earlier snapshot chosen in a list or
   from a bookmark, with or without the snapshots in between, `-R`, raw `-w`

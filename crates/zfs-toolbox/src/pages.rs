@@ -7,7 +7,9 @@
 //! The terminal interface shows the same sections with the same labels
 //! and actions.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
@@ -18,9 +20,9 @@ use zfs_core::status::PoolStatus;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
 
-use zfs_toolbox_common::actions::Subject;
+use zfs_toolbox_common::actions::{self, Subject};
 
-use crate::actions::{button_row, menu_button, ActionContext};
+use crate::actions::{button_row, menu_button, open, ActionContext};
 use crate::widgets::{
     escape, help_button, indented, info_row, properties_expander, property_row, spinner,
     status_label, status_page, summary_row, tone_row, toned_property_row, toned_row, toned_value,
@@ -393,12 +395,22 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         return status_page("folder-symbolic", &gettext("No dataset"), "").upcast();
     }
     let page = adw::PreferencesPage::new();
-    page.add(&changes_note(context));
+    // The dataset last unfolded: the place where “Create…” starts.
+    let current: Rc<RefCell<Option<String>>> = Rc::default();
+    let note = changes_note(context);
+    note.add(&create_button(&context.actions, datasets, &current, None));
+    page.add(&note);
     let mut groups: BTreeMap<&str, adw::PreferencesGroup> = BTreeMap::new();
     for dataset in datasets {
         let group = groups.entry(dataset.pool()).or_insert_with(|| {
             let group = adw::PreferencesGroup::builder()
                 .title(escape(dataset.pool()))
+                .header_suffix(&create_button(
+                    &context.actions,
+                    datasets,
+                    &current,
+                    Some(dataset.pool()),
+                ))
                 .build();
             page.add(&group);
             group
@@ -437,6 +449,15 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         }
         tone_row(&row, space_tone.worst(key_tone));
         row.add_row(&info_row(&gettext("Full name"), &dataset.name));
+        {
+            let current = current.clone();
+            let name = dataset.name.clone();
+            row.connect_expanded_notify(move |row| {
+                if row.is_expanded() {
+                    current.replace(Some(name.clone()));
+                }
+            });
+        }
         let ds = Scope::Dataset;
         row.add_row(&property_row(
             &gettext("Type"),
@@ -513,6 +534,55 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         group.add(&row);
     }
     page.upcast()
+}
+
+/// The button creating a dataset or a zvol: in `pool` for the button of
+/// a pool, otherwise in the dataset last unfolded (else the first pool).
+/// The parent can be changed in the form.
+fn create_button(
+    context: &ActionContext,
+    datasets: &[zfs_core::dataset::Dataset],
+    current: &Rc<RefCell<Option<String>>>,
+    pool: Option<&str>,
+) -> gtk::Widget {
+    let button = match pool {
+        None => gtk::Button::builder()
+            .label(gettext("Create a dataset or zvol…"))
+            .halign(gtk::Align::Start)
+            .css_classes(["suggested-action", "pill"])
+            .margin_top(6)
+            .build(),
+        Some(pool) => gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .tooltip_text(gettext_f("Create a dataset or zvol in {}", &[pool]))
+            .build(),
+    };
+    // Whether creating is possible somewhere, and why not.
+    match actions::create_dataset(datasets, None, &context.caps).map(|a| a.availability) {
+        Some(Ok(())) => {}
+        Some(Err(reason)) => {
+            button.set_sensitive(false);
+            button.set_tooltip_text(Some(&reason));
+            return button.upcast();
+        }
+        None => {
+            button.set_sensitive(false);
+            return button.upcast();
+        }
+    }
+    let context = context.clone();
+    let datasets = datasets.to_vec();
+    let current = current.clone();
+    let pool = pool.map(str::to_owned);
+    button.connect_clicked(move |_| {
+        let start = pool.clone().or_else(|| current.borrow().clone());
+        if let Some(action) = actions::create_dataset(&datasets, start.as_deref(), &context.caps) {
+            open(&context, action);
+        }
+    });
+    button.upcast()
 }
 
 // ----- Snapshots ---------------------------------------------------------
