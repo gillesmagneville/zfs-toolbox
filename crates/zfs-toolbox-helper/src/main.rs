@@ -4,8 +4,12 @@
 //! It is started as root by `pkexec` (polkit action
 //! `io.github.gillesmagneville.ZfsToolbox.manage`), by `sudo` restricted to
 //! this program, or as the forced command of a dedicated SSH account. It
-//! reads exactly one request on standard input, performs it, writes one
-//! response on standard output and exits.
+//! reads exactly one request on the first line of its standard input,
+//! performs it, writes one response on standard output and exits.
+//!
+//! Transfers (`zfs send`, `zfs receive`) report their progress and their
+//! response on the standard error instead, because the standard input and
+//! output may carry the stream (see `zfs_core::helper::Report`).
 //!
 //! Security rules:
 //! - only the operations of `zfs_core::ops::Request` exist, and their
@@ -18,18 +22,24 @@
 //!   number for sensitive operations or for every change.
 
 use std::io::{Read, Write};
-use std::process::ExitCode;
+use std::mem::ManuallyDrop;
+use std::os::fd::FromRawFd;
+use std::process::{ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use zfs_core::automation::{
     Automation, Edit, AGENT_PATH, AGENT_SERVICE, AUTOMATION_FILE, WEBHOOK_FILE,
 };
+use zfs_core::command::{Command, Tool};
 use zfs_core::helper::{
-    rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Request, Response,
-    DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
+    rfc3339, validate_ticket, AuditRecord, Envelope, ErrorCode, HelperPolicy, Report, Request,
+    Response, DEFAULT_AUDIT_LOG, MAX_REQUEST_BYTES, POLICY_FILE, PROTOCOL_VERSION,
 };
 use zfs_core::metrics::{ExporterConfig, EXPORTER_FILE, EXPORTER_SERVICE};
 use zfs_core::ops::{Step, TUNABLES_DIR};
-use zfs_core::runner::{LocalRunner, Runner};
+use zfs_core::runner::{locate_program, LocalRunner, Runner};
+use zfs_core::sendrecv::{parse_estimate, Sink, Source};
 
 /// Reads the policy. A broken policy file is an error, never a silent
 /// fall-back to defaults that could be weaker than what the site wants.
@@ -122,17 +132,53 @@ fn audit(path: &str, record: &AuditRecord) -> Result<(), String> {
     writeln!(file, "{line}").map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The standard input or output itself, unbuffered: the buffered
+/// `std::io::stdin()` would read ahead into the stream that follows the
+/// request.
+struct Fd(ManuallyDrop<std::fs::File>);
+
+fn raw_fd(fd: i32) -> Fd {
+    // SAFETY: 0 and 1 are open for the whole life of the process, and
+    // ManuallyDrop never closes them.
+    Fd(ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) }))
+}
+
+impl Read for Fd {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for Fd {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// Reads the request: the first line of the standard input (or all of it
+/// when it has no line break), never more.
 fn read_envelope() -> Result<Envelope, Response> {
     let mut buffer = Vec::new();
-    std::io::stdin()
-        .take(MAX_REQUEST_BYTES as u64 + 1)
-        .read_to_end(&mut buffer)
-        .map_err(|e| Response::error(ErrorCode::InvalidRequest, e.to_string()))?;
-    if buffer.len() > MAX_REQUEST_BYTES {
-        return Err(Response::error(
-            ErrorCode::InvalidRequest,
-            "request too large",
-        ));
+    let mut stdin = raw_fd(0);
+    let mut byte = [0u8; 1];
+    loop {
+        match stdin.read(&mut byte) {
+            Ok(0) => break,
+            Ok(_) if byte[0] == b'\n' => break,
+            Ok(_) => buffer.push(byte[0]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(Response::error(ErrorCode::InvalidRequest, e.to_string())),
+        }
+        if buffer.len() > MAX_REQUEST_BYTES {
+            return Err(Response::error(
+                ErrorCode::InvalidRequest,
+                "request too large",
+            ));
+        }
     }
     let envelope: Envelope = serde_json::from_slice(&buffer)
         .map_err(|e| Response::error(ErrorCode::InvalidRequest, e.to_string()))?;
@@ -185,6 +231,11 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
             Step::TestNotify => test_notify(),
             Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
+            Step::Transfer {
+                source,
+                sink,
+                estimate,
+            } => transfer(&source, &sink, estimate.as_ref()),
         };
         match result {
             Ok(text) => output.push_str(&text),
@@ -346,11 +397,284 @@ fn configure_exporter(listen: Option<&str>) -> Result<String, Response> {
     }
 }
 
+// ----- Transfers -----------------------------------------------------------
+
+/// Writes a report line on the standard error.
+fn report(report: &Report) {
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "{}", report.line());
+    let _ = stderr.flush();
+}
+
+/// Collects the standard error of a command in the background (at most
+/// 64 KiB).
+fn collect(stream: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = stream.take(64 * 1024).read_to_end(&mut text);
+        String::from_utf8_lossy(&text).trim().to_owned()
+    })
+}
+
+fn zfs_process(command: &Command) -> Result<std::process::Command, Response> {
+    let path = Tool::Zfs
+        .locate()
+        .ok_or_else(|| Response::error(ErrorCode::ToolNotFound, "zfs"))?;
+    let mut process = std::process::Command::new(path);
+    process
+        .args(&command.args)
+        .env_clear()
+        .env(
+            "PATH",
+            "/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin",
+        )
+        .env("LC_ALL", "C");
+    Ok(process)
+}
+
+/// A started command of a transfer, with its standard error.
+struct Running {
+    label: &'static str,
+    child: std::process::Child,
+    errors: std::thread::JoinHandle<String>,
+}
+
+impl Running {
+    /// Its error message, when it failed.
+    fn finish(mut self) -> Option<String> {
+        let status = self.child.wait().ok();
+        let errors = self.errors.join().unwrap_or_default();
+        match status {
+            Some(status) if status.success() => None,
+            _ if !errors.is_empty() => Some(format!("{}: {errors}", self.label)),
+            Some(status) => Some(format!("{}: exit code {:?}", self.label, status.code())),
+            None => Some(format!("{}: lost", self.label)),
+        }
+    }
+}
+
+/// Copies a stream from `source` to `sink`, reporting the bytes copied
+/// every second. While the standard input does not carry the stream, its
+/// end (the application closed it) stops the transfer.
+fn transfer(source: &Source, sink: &Sink, estimate: Option<&Command>) -> Result<String, Response> {
+    if let Some(command) = estimate {
+        // An estimate that fails is not an error: the transfer says why.
+        if let Some(size) = LocalRunner
+            .run(command)
+            .ok()
+            .and_then(|t| parse_estimate(&t))
+        {
+            report(&Report::Size(size));
+        }
+    }
+
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let pids: Arc<Mutex<Vec<u32>>> = Arc::default();
+    if *source != Source::Stdin {
+        let cancelled = Arc::clone(&cancelled);
+        let pids = Arc::clone(&pids);
+        std::thread::spawn(move || {
+            let mut stdin = raw_fd(0);
+            let mut buffer = [0u8; 256];
+            while matches!(stdin.read(&mut buffer), Ok(n) if n > 0) {}
+            cancelled.store(true, Ordering::SeqCst);
+            for pid in pids.lock().expect("pids").iter() {
+                // SAFETY: kill has no memory effects; the pids are our
+                // children, not reaped before the end of the transfer.
+                unsafe { libc::kill(*pid as libc::pid_t, libc::SIGTERM) };
+            }
+        });
+    }
+    let track = |child: &std::process::Child| pids.lock().expect("pids").push(child.id());
+
+    // Where the data comes from.
+    let mut sender = None;
+    let reader: Box<dyn Read> = match source {
+        Source::Zfs(command) => {
+            let mut child = zfs_process(command)?
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| failed(format!("zfs send: {e}")))?;
+            track(&child);
+            let stdout = child.stdout.take().expect("piped");
+            let errors = collect(child.stderr.take().expect("piped"));
+            sender = Some(Running {
+                label: "send",
+                child,
+                errors,
+            });
+            Box::new(stdout)
+        }
+        Source::Stdin => Box::new(raw_fd(0)),
+        Source::File(path) => {
+            use std::os::unix::fs::OpenOptionsExt;
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(path)
+                .map_err(|e| failed(format!("{path}: {e}")))?;
+            let meta = file
+                .metadata()
+                .map_err(|e| failed(format!("{path}: {e}")))?;
+            if !meta.is_file() {
+                return Err(failed(format!("{path}: not a regular file")));
+            }
+            report(&Report::Size(meta.len()));
+            Box::new(file)
+        }
+    };
+
+    // Where it goes.
+    let mut receiver = None;
+    let mut created = None;
+    let writer: Result<Box<dyn Write>, Response> = match sink {
+        Sink::Zfs(command) => zfs_process(command).and_then(|mut process| {
+            let mut child = process
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| failed(format!("zfs receive: {e}")))?;
+            track(&child);
+            let stdin = child.stdin.take().expect("piped");
+            let errors = collect(child.stderr.take().expect("piped"));
+            receiver = Some(Running {
+                label: "receive",
+                child,
+                errors,
+            });
+            Ok(Box::new(stdin) as Box<dyn Write>)
+        }),
+        Sink::Ssh(argv) => {
+            let ssh = locate_program("ssh").ok_or_else(|| failed("ssh was not found"));
+            ssh.and_then(|ssh| {
+                let mut child = std::process::Command::new(ssh)
+                    .args(&argv[1..])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| failed(format!("ssh: {e}")))?;
+                track(&child);
+                let stdin = child.stdin.take().expect("piped");
+                let errors = collect(child.stderr.take().expect("piped"));
+                receiver = Some(Running {
+                    label: "receive",
+                    child,
+                    errors,
+                });
+                Ok(Box::new(stdin) as Box<dyn Write>)
+            })
+        }
+        Sink::Stdout => Ok(Box::new(raw_fd(1))),
+        Sink::File(path) => {
+            use std::os::unix::fs::OpenOptionsExt;
+            // Never an existing file: a device or a system file would be
+            // overwritten.
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(path)
+                .map(|file| {
+                    created = Some(path.clone());
+                    Box::new(file) as Box<dyn Write>
+                })
+                .map_err(|e| failed(format!("{path}: {e}")))
+        }
+    };
+    let mut writer = match writer {
+        Ok(writer) => writer,
+        Err(response) => {
+            if let Some(sender) = sender {
+                // SAFETY: as above.
+                unsafe { libc::kill(sender.child.id() as libc::pid_t, libc::SIGTERM) };
+                let _ = sender.finish();
+            }
+            return Err(response);
+        }
+    };
+    if cancelled.load(Ordering::SeqCst) {
+        for pid in pids.lock().expect("pids").iter() {
+            // SAFETY: as above.
+            unsafe { libc::kill(*pid as libc::pid_t, libc::SIGTERM) };
+        }
+    }
+
+    let mut reader = reader;
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut copied: u64 = 0;
+    let mut last = std::time::Instant::now();
+    let mut problem = None;
+    loop {
+        let n = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                problem = Some(format!("read: {e}"));
+                break;
+            }
+        };
+        if let Err(e) = writer.write_all(&buffer[..n]) {
+            problem = Some(format!("write: {e}"));
+            break;
+        }
+        copied += n as u64;
+        if last.elapsed() >= std::time::Duration::from_secs(1) {
+            report(&Report::Progress(copied));
+            last = std::time::Instant::now();
+        }
+    }
+    if let Err(e) = writer.flush() {
+        problem.get_or_insert(format!("write: {e}"));
+    }
+    // Closes the input of `zfs receive` or `ssh`: the end of the stream.
+    drop(writer);
+    drop(reader);
+    report(&Report::Progress(copied));
+    if problem.is_some() {
+        if let Some(sender) = &sender {
+            // SAFETY: as above.
+            unsafe { libc::kill(sender.child.id() as libc::pid_t, libc::SIGTERM) };
+        }
+    }
+    let mut errors: Vec<String> = Vec::new();
+    // The receiving side first: its message explains a broken stream.
+    if let Some(message) = receiver.and_then(Running::finish) {
+        errors.push(message);
+    }
+    if let Some(message) = sender.and_then(Running::finish) {
+        errors.push(message);
+    }
+    if cancelled.load(Ordering::SeqCst) {
+        // The commands were stopped on purpose: their messages say no more.
+        errors = vec!["cancelled".into()];
+    } else if errors.is_empty() {
+        if let Some(problem) = problem {
+            errors.push(problem);
+        }
+    }
+    if errors.is_empty() {
+        Ok(copied.to_string())
+    } else {
+        if let Some(path) = created {
+            // A partial stream cannot be received: do not keep it.
+            let _ = std::fs::remove_file(path);
+        }
+        Err(failed(errors.join("\n")))
+    }
+}
+
 fn main() -> ExitCode {
     // SAFETY: geteuid has no preconditions and cannot fail.
     let is_root = unsafe { libc::geteuid() } == 0;
     let policy = load_policy();
     let envelope = read_envelope();
+    let is_transfer = envelope.as_ref().is_ok_and(|e| e.request.is_transfer());
 
     let response = match (&policy, &envelope) {
         _ if !is_root => Response::error(
@@ -387,6 +711,8 @@ fn main() -> ExitCode {
             outcome,
             detail: match &response {
                 Response::Error { detail, .. } => detail.clone(),
+                // The number of bytes copied.
+                Response::Ok { output } if is_transfer => format!("{output} bytes"),
                 Response::Ok { .. } => String::new(),
             },
         };
@@ -403,6 +729,13 @@ fn main() -> ExitCode {
         }
     }
 
+    if is_transfer {
+        report(&Report::Response(response.clone()));
+        return match response {
+            Response::Ok { .. } => ExitCode::SUCCESS,
+            Response::Error { .. } => ExitCode::from(1),
+        };
+    }
     let mut stdout = std::io::stdout().lock();
     let written = serde_json::to_writer(&mut stdout, &response)
         .map_err(std::io::Error::from)

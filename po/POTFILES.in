@@ -6,6 +6,7 @@ crates/zfs-toolbox-common/src/declarative.rs
 crates/zfs-toolbox-common/src/desktop.rs
 crates/zfs-toolbox-common/src/labels.rs
 crates/zfs-toolbox-common/src/propinfo.rs
+crates/zfs-toolbox-common/src/sendrecv.rs
 crates/zfs-toolbox/src/actions.rs
 crates/zfs-toolbox/src/declarative.rs
 crates/zfs-toolbox/src/main.rs
@@ -13,6 +14,7 @@ crates/zfs-toolbox/src/overview.rs
 crates/zfs-toolbox/src/pages.rs
 crates/zfs-toolbox/src/widgets.rs
 crates/zfs-toolbox/src/tray.rs
+crates/zfs-toolbox/src/transfer.rs
 crates/zfs-toolbox/src/window.rs
 crates/zfs-toolbox-tui/src/cli.rs
 crates/zfs-toolbox-tui/src/form.rs

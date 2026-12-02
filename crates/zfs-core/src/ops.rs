@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::automation::Edit;
 use crate::command::{Command, Tool};
+use crate::sendrecv::{ReceiveFrom, ReceiveOptions, SendOptions, SendTo, Sink, Source};
 use crate::{names, Error, Result};
 
 /// How much an operation can affect a server.
@@ -406,6 +407,27 @@ pub enum Request {
         remove: bool,
     },
 
+    // ----- Send and receive -----
+    /// `zfs send`, to a file, to `zfs receive` here or over SSH, or to the
+    /// standard output (see [`crate::transfer`]).
+    Send {
+        send: SendOptions,
+        to: SendTo,
+    },
+    /// `zfs receive`, from a file or from the standard input.
+    Receive {
+        receive: ReceiveOptions,
+        from: ReceiveFrom,
+    },
+    /// `zfs send -n -v -P`: what would be sent and its size.
+    SendEstimate {
+        send: SendOptions,
+    },
+    /// `zfs receive -A`: discards a partly received stream.
+    ReceiveAbort {
+        dataset: String,
+    },
+
     // ----- Kernel module -----
     /// Changes a module parameter (`/sys/module/zfs/parameters`) until the
     /// next reboot, and also at every boot with `persist`
@@ -464,6 +486,13 @@ pub enum Step {
     /// Writes the exporter's configuration then enables and restarts it,
     /// or disables and stops it.
     ConfigureExporter(Option<String>),
+    /// Copies a stream from a source to a sink, reporting its progress;
+    /// `estimate` gives the expected size first.
+    Transfer {
+        source: Source,
+        sink: Sink,
+        estimate: Option<Command>,
+    },
 }
 
 /// Directory of the ZFS module parameters.
@@ -713,6 +742,13 @@ fn zfs(args: Vec<String>) -> Step {
     }
 }
 
+fn zfs_step(command: Command) -> Step {
+    Step::Run {
+        command,
+        input: None,
+    }
+}
+
 fn zpool(args: Vec<String>) -> Step {
     Step::Run {
         command: Command {
@@ -730,6 +766,13 @@ fn flag(args: &mut Vec<String>, on: bool, flag: &str) {
 }
 
 impl Request {
+    /// Whether the request streams data: the helper then answers on its
+    /// standard error (see [`crate::helper`]) and its standard input and
+    /// output may carry the data.
+    pub fn is_transfer(&self) -> bool {
+        matches!(self, Request::Send { .. } | Request::Receive { .. })
+    }
+
     /// Name of the operation, as written in the audit log.
     pub fn operation(&self) -> &'static str {
         match self {
@@ -785,6 +828,10 @@ impl Request {
             Request::AllowList { .. } => "allow-list",
             Request::Allow { remove: false, .. } => "allow",
             Request::Allow { remove: true, .. } => "unallow",
+            Request::Send { .. } => "send",
+            Request::Receive { .. } => "receive",
+            Request::SendEstimate { .. } => "send-estimate",
+            Request::ReceiveAbort { .. } => "receive-abort",
             Request::TunableSet { .. } => "tunable-set",
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) => "automation-snapshot-set",
@@ -825,6 +872,19 @@ impl Request {
                     Standard
                 }
             }
+            // Copying to another dataset of the same server keeps the
+            // data here; anything else lets it leave the server. Forcing
+            // a receive rolls the target back and can destroy its
+            // snapshots.
+            Request::Send {
+                to: SendTo::Receive { receive },
+                ..
+            } if !receive.force => Standard,
+            Request::Receive { receive, .. } if !receive.force => Standard,
+            Request::Send { .. } | Request::Receive { .. } | Request::ReceiveAbort { .. } => {
+                Sensitive
+            }
+            Request::SendEstimate { .. } => Read,
             Request::Ping {}
             | Request::ImportList {}
             | Request::PoolHistory { .. }
@@ -998,6 +1058,10 @@ impl Request {
                 permissions,
                 ..
             } => vec![dataset.clone(), who.clone(), permissions.join(",")],
+            Request::Send { send, to } => vec![send.describe(), to.describe()],
+            Request::Receive { receive, from } => vec![from.describe(), receive.target.clone()],
+            Request::SendEstimate { send } => vec![send.describe()],
+            Request::ReceiveAbort { dataset } => one(dataset),
             Request::TunableSet { name, .. } => one(name),
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(p) => one(&p.dataset),
@@ -1287,6 +1351,16 @@ impl Request {
                 }
                 Ok(())
             }
+            Request::Send { send, to } => {
+                send.validate()?;
+                to.validate()
+            }
+            Request::Receive { receive, from } => {
+                receive.validate()?;
+                from.validate()
+            }
+            Request::SendEstimate { send } => send.validate(),
+            Request::ReceiveAbort { dataset: ds } => dataset(ds),
             Request::TunableSet { name, value, .. } => {
                 validate_tunable_name(name)?;
                 validate_tunable_value(value)
@@ -1708,6 +1782,20 @@ impl Request {
                 args.push(dataset.clone());
                 vec![zfs(args)]
             }
+            Request::Send { send, to } => vec![Step::Transfer {
+                source: Source::Zfs(send.command(false)),
+                sink: to.sink(),
+                estimate: Some(send.command(true)),
+            }],
+            Request::Receive { receive, from } => vec![Step::Transfer {
+                source: from.source(),
+                sink: Sink::Zfs(receive.command()),
+                estimate: None,
+            }],
+            Request::SendEstimate { send } => vec![zfs_step(send.command(true))],
+            Request::ReceiveAbort { dataset } => {
+                vec![zfs(vec!["receive".into(), "-A".into(), dataset.clone()])]
+            }
             Request::TunableSet {
                 name,
                 value,
@@ -1831,6 +1919,38 @@ impl Request {
                     SpaceKind::Project => "projectused",
                 },
             )]),
+            // Through delegation, the data always passes through the
+            // application (standard input and output): `zfs` alone cannot
+            // write a file or start `ssh`.
+            Request::Send {
+                send,
+                to: SendTo::Stream {},
+            }
+            | Request::SendEstimate { send } => {
+                if send.resume_token.is_some() {
+                    // The dataset is only known from the token: zfs checks.
+                    Some(Vec::new())
+                } else {
+                    need(&[(send.dataset(), "send")])
+                }
+            }
+            Request::Receive {
+                receive,
+                from: ReceiveFrom::Stream {},
+            } => {
+                let ds = receive.delegation_dataset();
+                let mut list = vec![
+                    (ds.to_owned(), "receive".to_owned()),
+                    (ds.to_owned(), "create".to_owned()),
+                    (ds.to_owned(), "mount".to_owned()),
+                ];
+                if receive.force {
+                    list.push((ds.to_owned(), "rollback".to_owned()));
+                    list.push((ds.to_owned(), "destroy".to_owned()));
+                }
+                Some(list)
+            }
+            Request::ReceiveAbort { dataset } => need(&[(dataset, "receive")]),
             // Anyone may read the delegations and list the bookmarks.
             Request::AllowList { .. } | Request::BookmarkList { .. } => Some(Vec::new()),
             _ => None,

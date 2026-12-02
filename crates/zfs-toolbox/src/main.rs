@@ -6,6 +6,7 @@ mod config;
 mod declarative;
 mod overview;
 mod pages;
+mod transfer;
 mod tray;
 mod widgets;
 mod window;

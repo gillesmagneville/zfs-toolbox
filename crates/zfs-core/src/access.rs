@@ -403,6 +403,8 @@ pub enum ActionError {
     },
     /// `zfs` or `zpool` failed (delegation), or anything else.
     Failed(String),
+    /// The user stopped a transfer.
+    Interrupted,
 }
 
 impl ActionError {
@@ -411,6 +413,7 @@ impl ActionError {
         match self {
             ActionError::Unavailable(reason) => format!("{reason:?}"),
             ActionError::Cancelled => "cancelled".into(),
+            ActionError::Interrupted => "interrupted".into(),
             ActionError::NotAuthorized(detail)
             | ActionError::Helper { detail, .. }
             | ActionError::Failed(detail) => detail.clone(),
@@ -418,12 +421,8 @@ impl ActionError {
     }
 }
 
-/// Sends an envelope to the helper and reads its answer.
-fn call_helper(
-    runner: &dyn Runner,
-    route: &Route,
-    envelope: &Envelope,
-) -> Result<String, ActionError> {
+/// The command line that starts the helper on a server.
+pub(crate) fn helper_argv(runner: &dyn Runner, route: &Route) -> Result<Vec<String>, ActionError> {
     let Route::Helper(argv) = route else {
         return Err(ActionError::Unavailable(Unavailable::ReadOnly));
     };
@@ -437,7 +436,39 @@ fn call_helper(
             }
         }
     }
-    let payload = serde_json::to_vec(envelope).map_err(|e| ActionError::Failed(e.to_string()))?;
+    Ok(argv)
+}
+
+/// The request as the helper reads it: one line of JSON.
+pub(crate) fn envelope_line(envelope: &Envelope) -> Result<Vec<u8>, ActionError> {
+    let mut payload =
+        serde_json::to_vec(envelope).map_err(|e| ActionError::Failed(e.to_string()))?;
+    payload.push(b'\n');
+    Ok(payload)
+}
+
+/// Why the helper gave no answer: the elevation command itself stopped.
+pub(crate) fn elevation_failure(program: &str, code: Option<i32>, stderr: String) -> ActionError {
+    match (program, code) {
+        ("pkexec", Some(126)) => ActionError::Cancelled,
+        ("pkexec", Some(127)) => ActionError::NotAuthorized(stderr),
+        ("sudo", Some(1)) => ActionError::NotAuthorized(stderr),
+        _ => ActionError::Failed(if stderr.is_empty() {
+            format!("exit code {code:?}")
+        } else {
+            stderr
+        }),
+    }
+}
+
+/// Sends an envelope to the helper and reads its answer.
+fn call_helper(
+    runner: &dyn Runner,
+    route: &Route,
+    envelope: &Envelope,
+) -> Result<String, ActionError> {
+    let argv = helper_argv(runner, route)?;
+    let payload = envelope_line(envelope)?;
     let output = runner
         .exec(&argv, Some(&payload))
         .map_err(|e| ActionError::Failed(e.to_string()))?;
@@ -447,17 +478,7 @@ fn call_helper(
             Response::Error { code, detail } => Err(ActionError::Helper { code, detail }),
         };
     }
-    // No answer: the elevation command itself stopped.
-    match (argv[0].as_str(), output.code) {
-        ("pkexec", Some(126)) => Err(ActionError::Cancelled),
-        ("pkexec", Some(127)) => Err(ActionError::NotAuthorized(output.stderr)),
-        ("sudo", Some(1)) => Err(ActionError::NotAuthorized(output.stderr)),
-        _ => Err(ActionError::Failed(if output.stderr.is_empty() {
-            format!("exit code {:?}", output.code)
-        } else {
-            output.stderr
-        })),
-    }
+    Err(elevation_failure(&argv[0], output.code, output.stderr))
 }
 
 /// Performs a request on a server, through the route of its elevation.
@@ -470,6 +491,11 @@ pub fn execute(
     envelope: &Envelope,
 ) -> Result<String, ActionError> {
     let request = &envelope.request;
+    if request.is_transfer() {
+        return Err(ActionError::Failed(
+            "transfers are run by zfs_core::transfer".into(),
+        ));
+    }
     request.validate().map_err(|e| ActionError::Helper {
         code: ErrorCode::from(&e),
         detail: e.to_string(),
@@ -505,7 +531,8 @@ pub fn execute(
                     | Step::WriteWebhook(_)
                     | Step::StartAgent
                     | Step::TestNotify
-                    | Step::ConfigureExporter(_) => {
+                    | Step::ConfigureExporter(_)
+                    | Step::Transfer { .. } => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;
                     }
@@ -519,7 +546,7 @@ pub fn execute(
 
 /// With delegation there is no helper: the record is kept in the user's
 /// own audit log (`~/.local/state/zfs-toolbox/audit.log`).
-fn audit_delegated(
+pub(crate) fn audit_delegated(
     server: &Server,
     caps: &Capabilities,
     envelope: &Envelope,

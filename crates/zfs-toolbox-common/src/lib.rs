@@ -10,6 +10,7 @@ pub mod desktop;
 pub mod i18n;
 pub mod labels;
 pub mod propinfo;
+pub mod sendrecv;
 pub mod tone;
 
 /// Name of the gettext translation domain (`zfs-toolbox.mo`).

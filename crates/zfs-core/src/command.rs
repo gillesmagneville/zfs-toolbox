@@ -54,7 +54,7 @@ pub const POOL_COLUMNS: &str = "name,size,allocated,free,fragmentation,capacity,
 
 /// Columns requested from `zfs list`, in the order parsed by [`crate::dataset`].
 pub const DATASET_COLUMNS: &str =
-    "name,type,used,available,referenced,mountpoint,mounted,encryption,keystatus,encryptionroot,keyformat,keylocation,origin,quota,refquota";
+    "name,type,used,available,referenced,mountpoint,mounted,encryption,keystatus,encryptionroot,keyformat,keylocation,origin,quota,refquota,receive_resume_token";
 
 /// `zfs version`
 pub fn version() -> Command {

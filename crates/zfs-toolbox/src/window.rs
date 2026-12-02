@@ -111,6 +111,7 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
             actions: ActionContext {
                 server,
                 caps: Rc::new(caps),
+                servers: Rc::new(state.servers.clone()),
                 ui,
             },
         };

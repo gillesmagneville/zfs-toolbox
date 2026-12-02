@@ -39,6 +39,8 @@ pub struct Ui {
 pub struct ActionContext {
     pub server: Server,
     pub caps: Rc<Capabilities>,
+    /// Every server of the list (transfers to another server).
+    pub servers: Rc<Vec<Server>>,
     pub ui: Rc<Ui>,
 }
 
@@ -228,9 +230,12 @@ fn entry_row(
 }
 
 fn dialog(context: &ActionContext, action: Action) {
+    // The transfer forms have many fields that only apply to some
+    // choices: they are hidden rather than disabled, in a wider window.
+    let hide_fields = action.id.is_transfer();
     let window = adw::Window::builder()
         .modal(true)
-        .default_width(560)
+        .default_width(if hide_fields { 760 } else { 560 })
         .title(action.label.trim_end_matches('…'))
         .build();
     if let Some(parent) = context.ui.window.upgrade() {
@@ -296,6 +301,34 @@ fn dialog(context: &ActionContext, action: Action) {
                     .title(escape(&field.label))
                     .model(&model)
                     .build();
+                // The whole label of each choice in the list, on several
+                // lines if needed (the default list cuts long ones).
+                let factory = gtk::SignalListItemFactory::new();
+                factory.connect_setup(|_, item| {
+                    if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+                        item.set_child(Some(
+                            &gtk::Label::builder()
+                                .xalign(0.0)
+                                .wrap(true)
+                                .max_width_chars(60)
+                                .build(),
+                        ));
+                    }
+                });
+                factory.connect_bind(|_, item| {
+                    let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                        return;
+                    };
+                    let text = item
+                        .item()
+                        .and_downcast::<gtk::StringObject>()
+                        .map(|s| s.string().to_string())
+                        .unwrap_or_default();
+                    if let Some(label) = item.child().and_downcast::<gtk::Label>() {
+                        label.set_label(&text);
+                    }
+                });
+                row.set_list_factory(Some(&factory));
                 if let Some(help) = &field.help {
                     row.set_subtitle(&escape(help));
                 }
@@ -442,7 +475,11 @@ fn dialog(context: &ActionContext, action: Action) {
                 // Rows are disabled rather than hidden, so that the dialog
                 // keeps its size.
                 for row in rows {
-                    row.set_sensitive(field.applies(&values));
+                    if hide_fields {
+                        row.set_visible(field.applies(&values));
+                    } else {
+                        row.set_sensitive(field.applies(&values));
+                    }
                 }
             }
             // The class, the ticket, the typed confirmation and the
@@ -580,6 +617,20 @@ fn dialog(context: &ActionContext, action: Action) {
                 return;
             }
         };
+        // `zfs send` and `zfs receive` run with their progress.
+        match actions::transfer_job(&action, &values, &context.servers) {
+            Ok(Some(job)) => {
+                window_ref.close();
+                let ticket = (!ticket_text.is_empty()).then_some(ticket_text);
+                crate::transfer::run(&context, &action.label, job, ticket);
+                return;
+            }
+            Ok(None) => {}
+            Err(message) => {
+                show_error(&message);
+                return;
+            }
+        }
         let mut envelope = Envelope::new(request);
         if !ticket_text.is_empty() {
             envelope = envelope.with_ticket(ticket_text);

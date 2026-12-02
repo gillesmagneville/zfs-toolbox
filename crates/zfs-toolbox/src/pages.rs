@@ -415,6 +415,9 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         if dataset.encryption.is_some() && dataset.key_status != KeyStatus::Unavailable {
             summary.push(labels::key_status(dataset.key_status));
         }
+        if dataset.resume_token.is_some() {
+            summary.push(gettext("Interrupted transfer, can be resumed"));
+        }
         let row = adw::ExpanderRow::builder()
             .title(escape(&indented(short, dataset.depth())))
             .subtitle(escape(&summary.join(" · ")))
@@ -581,6 +584,11 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             if snapshot.holds > 0 {
                 details.push(gettext_f("Held by: {}", &[&tags.join(", ")]));
             }
+            let subject = zfs_toolbox_common::sendrecv::snapshot_subject(
+                inventory,
+                snapshot,
+                zfs_toolbox_common::sendrecv::peers(&context.servers, &context.server),
+            );
             let row = adw::ActionRow::builder()
                 .title(escape(snapshot.short_name()))
                 .subtitle(escape(&details.join(" · ")))
@@ -590,13 +598,7 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 icon.set_tooltip_text(Some(&gettext("Held: cannot be destroyed")));
                 row.add_suffix(&icon);
             }
-            row.add_suffix(&menu_button(
-                &context.actions,
-                Subject::Snapshot {
-                    name: snapshot.name.clone(),
-                    holds: tags.clone(),
-                },
-            ));
+            row.add_suffix(&menu_button(&context.actions, subject));
             expander.add_row(&row);
         }
         group.add(&expander);

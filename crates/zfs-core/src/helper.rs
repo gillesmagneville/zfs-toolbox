@@ -6,10 +6,19 @@
 //! `zfs-toolbox-helper`, started through `pkexec` so that polkit asks for
 //! administrator authentication.
 //!
-//! The application writes one JSON [`Envelope`] on the helper's standard
-//! input and reads one JSON [`Response`] from its standard output. Only the
-//! operations listed in [`Request`] exist: the helper never runs an
-//! arbitrary command line.
+//! The application writes one JSON [`Envelope`] on one line of the
+//! helper's standard input and reads one JSON [`Response`] from its
+//! standard output. Only the operations listed in [`Request`] exist: the
+//! helper never runs an arbitrary command line.
+//!
+//! Transfers ([`Request::is_transfer`]: `zfs send`, `zfs receive`) stream
+//! data, so they answer differently. The standard output carries the
+//! stream of `zfs send` when it goes to the application, and the rest of
+//! the standard input the stream given to `zfs receive`. The helper
+//! reports on its standard error instead, one [`Report`] per line: the
+//! estimated size, the bytes copied so far, then the response. While the
+//! standard input does not carry the data, closing it cancels the
+//! transfer.
 //!
 //! Every operation belongs to a class ([`OperationClass`]): reading,
 //! standard changes, and sensitive changes (destroying, rolling back,
@@ -22,7 +31,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::ops::{OperationClass, Request, Secret};
 
 /// Bumped whenever [`Request`] or [`Response`] change incompatibly.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// Requests larger than this are rejected without being parsed.
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
@@ -214,6 +223,50 @@ impl Response {
     }
 }
 
+/// A line of the standard error of the helper during a transfer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    /// Estimated size of the stream, in bytes.
+    Size(u64),
+    /// Bytes copied so far.
+    Progress(u64),
+    /// The final answer.
+    Response(Response),
+}
+
+const SIZE_PREFIX: &str = "ZTB-SIZE ";
+const PROGRESS_PREFIX: &str = "ZTB-PROGRESS ";
+const RESPONSE_PREFIX: &str = "ZTB-RESPONSE ";
+
+impl Report {
+    /// The line written by the helper (without the line break).
+    pub fn line(&self) -> String {
+        match self {
+            Report::Size(bytes) => format!("{SIZE_PREFIX}{bytes}"),
+            Report::Progress(bytes) => format!("{PROGRESS_PREFIX}{bytes}"),
+            Report::Response(response) => format!(
+                "{RESPONSE_PREFIX}{}",
+                serde_json::to_string(response).unwrap_or_default()
+            ),
+        }
+    }
+
+    /// Reads a line of the standard error; other lines (messages of
+    /// `pkexec`, `sudo` or `ssh`) give `None`.
+    pub fn parse(line: &str) -> Option<Report> {
+        let line = line.trim_end();
+        if let Some(n) = line.strip_prefix(SIZE_PREFIX) {
+            return n.trim().parse().ok().map(Report::Size);
+        }
+        if let Some(n) = line.strip_prefix(PROGRESS_PREFIX) {
+            return n.trim().parse().ok().map(Report::Progress);
+        }
+        line.strip_prefix(RESPONSE_PREFIX)
+            .and_then(|json| serde_json::from_str(json).ok())
+            .map(Report::Response)
+    }
+}
+
 impl From<&crate::Error> for ErrorCode {
     fn from(error: &crate::Error) -> Self {
         use crate::Error as E;
@@ -235,12 +288,12 @@ mod tests {
     #[test]
     fn wire_format_is_stable() {
         let json = serde_json::to_string(&Envelope::new(Request::Ping {})).unwrap();
-        assert_eq!(json, r#"{"version":3,"request":{"op":"ping"}}"#);
+        assert_eq!(json, r#"{"version":4,"request":{"op":"ping"}}"#);
         let json =
             serde_json::to_string(&Envelope::new(Request::Ping {}).with_ticket("CHG-1")).unwrap();
         assert_eq!(
             json,
-            r#"{"version":3,"request":{"op":"ping"},"ticket":"CHG-1"}"#
+            r#"{"version":4,"request":{"op":"ping"},"ticket":"CHG-1"}"#
         );
 
         let ok: Response = serde_json::from_str(r#"{"status":"ok","output":"uid=0"}"#).unwrap();
@@ -261,12 +314,25 @@ mod tests {
     #[test]
     fn rejects_unknown_operations() {
         assert!(
-            serde_json::from_str::<Envelope>(r#"{"version":3,"request":{"op":"rm"}}"#).is_err()
+            serde_json::from_str::<Envelope>(r#"{"version":4,"request":{"op":"rm"}}"#).is_err()
         );
         assert!(
-            serde_json::from_str::<Envelope>(r#"{"version":3,"request":{"op":"ping","x":1}}"#)
+            serde_json::from_str::<Envelope>(r#"{"version":4,"request":{"op":"ping","x":1}}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn transfer_reports() {
+        for report in [
+            Report::Size(12),
+            Report::Progress(3),
+            Report::Response(Response::Ok { output: "x".into() }),
+            Report::Response(Response::error(ErrorCode::CommandFailed, "no")),
+        ] {
+            assert_eq!(Report::parse(&report.line()), Some(report));
+        }
+        assert_eq!(Report::parse("[sudo] password:"), None);
     }
 
     #[test]

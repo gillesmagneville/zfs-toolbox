@@ -275,6 +275,56 @@ impl App {
         Ok(())
     }
 
+    /// Runs a transfer with its progress on the terminal, given back
+    /// meanwhile (`pkexec` or `sudo` may ask for a password). Ctrl+C stops
+    /// it.
+    fn run_transfer(
+        &mut self,
+        label: &str,
+        job: &zfs_core::transfer::Job,
+        ticket: Option<String>,
+        terminal: &mut DefaultTerminal,
+    ) -> io::Result<()> {
+        use std::io::Write;
+        use zfs_toolbox_common::sendrecv;
+        let label = label.trim_end_matches('…').to_owned();
+        ratatui::restore();
+        println!("{}", gettext_f("{}: in progress…", &[&label]));
+        println!("{}", gettext("Ctrl+C stops the transfer."));
+        let cancel = zfs_core::transfer::Cancel::new();
+        let interrupt = interrupt::Guard::install();
+        let result = zfs_core::transfer::run(
+            job,
+            self.server(),
+            &self.caps,
+            ticket,
+            &cancel,
+            &mut |progress| {
+                if interrupt.fired() {
+                    cancel.cancel();
+                }
+                print!("\r{}\x1b[K", sendrecv::progress_line(progress));
+                let _ = io::stdout().flush();
+            },
+        );
+        drop(interrupt);
+        println!();
+        *terminal = ratatui::init();
+        let lines = match &result {
+            Ok(done) => vec![sendrecv::done_message(done)],
+            Err(error) => labels::action_error(error)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+        };
+        self.load(terminal)?;
+        self.popup = Popup::Message {
+            title: label,
+            lines,
+        };
+        Ok(())
+    }
+
     /// Enter on a line of the Configuration section.
     fn start_command(&mut self, command: Command) {
         let prompt = |title: String, value: &str, kind| Popup::Prompt {
@@ -515,6 +565,17 @@ impl App {
                     let action = form.action.clone();
                     self.popup = Popup::None;
                     self.run_local(&action, &values, terminal);
+                }
+                Outcome::Transfer(values, ticket) => {
+                    let action = form.action.clone();
+                    match actions::transfer_job(&action, &values, &self.servers) {
+                        Ok(Some(job)) => {
+                            self.popup = Popup::None;
+                            self.run_transfer(&action.label, &job, ticket, terminal)?;
+                        }
+                        Ok(None) => {}
+                        Err(message) => form.error = Some(message),
+                    }
                 }
             },
             Popup::Actions {
@@ -1097,6 +1158,41 @@ fn centered(area: Rect, width_percent: u16, height_percent: u16) -> Rect {
     ])
     .areas(v);
     h
+}
+
+/// Ctrl+C while a transfer runs (the terminal is in its normal mode).
+mod interrupt {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static FIRED: AtomicBool = AtomicBool::new(false);
+
+    extern "C" fn on_interrupt(_: libc::c_int) {
+        FIRED.store(true, Ordering::SeqCst);
+    }
+
+    /// Catches SIGINT until dropped.
+    pub struct Guard(libc::sighandler_t);
+
+    impl Guard {
+        pub fn install() -> Self {
+            FIRED.store(false, Ordering::SeqCst);
+            let handler = on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            // SAFETY: the handler only stores into an atomic, which is
+            // async-signal-safe.
+            Guard(unsafe { libc::signal(libc::SIGINT, handler) })
+        }
+
+        pub fn fired(&self) -> bool {
+            FIRED.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            // SAFETY: puts back the previous disposition.
+            unsafe { libc::signal(libc::SIGINT, self.0) };
+        }
+    }
 }
 
 fn usage() -> String {

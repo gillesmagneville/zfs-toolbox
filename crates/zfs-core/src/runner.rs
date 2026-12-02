@@ -42,6 +42,14 @@ pub trait Runner: Send + Sync {
     /// Short description of where commands run, for messages and logs.
     fn location(&self) -> String;
 
+    /// Prepares `zfs` or `zpool` without starting it, for the commands
+    /// whose standard input or output is a stream (`zfs send`...). The
+    /// caller chooses the standard streams.
+    fn zfs_process(&self, command: &Command) -> Result<std::process::Command>;
+
+    /// Prepares another program (the helper...) without starting it.
+    fn process(&self, argv: &[String]) -> Result<std::process::Command>;
+
     fn run(&self, command: &Command) -> Result<String> {
         self.run_with_input(command, None)
     }
@@ -147,6 +155,31 @@ impl Runner for LocalRunner {
 
     fn location(&self) -> String {
         "local".to_owned()
+    }
+
+    fn zfs_process(&self, command: &Command) -> Result<std::process::Command> {
+        let program = command.tool.program();
+        let path = command.tool.locate().ok_or(Error::ToolNotFound(program))?;
+        let mut process = std::process::Command::new(&path);
+        process
+            .args(&command.args)
+            .env_clear()
+            .env("PATH", ZFS_PATH)
+            .env("LC_ALL", "C");
+        Ok(process)
+    }
+
+    fn process(&self, argv: &[String]) -> Result<std::process::Command> {
+        let (program, args) = argv.split_first().ok_or(Error::InvalidConfig {
+            reason: "empty command".into(),
+        })?;
+        let path = locate_program(program).ok_or_else(|| Error::Spawn {
+            program: program.clone(),
+            source: std::io::Error::from(std::io::ErrorKind::NotFound),
+        })?;
+        let mut process = std::process::Command::new(path);
+        process.args(args).env("LC_ALL", "C");
+        Ok(process)
     }
 }
 
@@ -285,6 +318,22 @@ impl Runner for SshRunner {
     fn location(&self) -> String {
         self.target.destination()
     }
+
+    fn zfs_process(&self, command: &Command) -> Result<std::process::Command> {
+        self.target.validate()?;
+        let mut process = std::process::Command::new("ssh");
+        process
+            .args(self.ssh_args())
+            .arg(Self::remote_command(command));
+        Ok(process)
+    }
+
+    fn process(&self, argv: &[String]) -> Result<std::process::Command> {
+        self.target.validate()?;
+        let mut process = std::process::Command::new("ssh");
+        process.args(self.ssh_args()).arg(Self::remote_argv(argv));
+        Ok(process)
+    }
 }
 
 /// Splits the output of a batch into one result per command.
@@ -375,6 +424,14 @@ impl Runner for FakeRunner {
 
     fn location(&self) -> String {
         "fake".to_owned()
+    }
+
+    fn zfs_process(&self, _command: &Command) -> Result<std::process::Command> {
+        Ok(std::process::Command::new("false"))
+    }
+
+    fn process(&self, _argv: &[String]) -> Result<std::process::Command> {
+        Ok(std::process::Command::new("false"))
     }
 }
 
