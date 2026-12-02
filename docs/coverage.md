@@ -27,11 +27,11 @@ yet, ranked by usefulness. It was last reviewed against OpenZFS 2.2/2.3.
 | `add`, `remove`, `attach`, `detach`, `replace`, `online`, `offline`, `clear` | Yes. |
 | `scrub` (start, pause, stop), `trim` (start, stop) | Yes. |
 | `set` | Yes. |
-| `checkpoint` (create, discard) | Yes (since 0.1.0). |
-| `initialize` (start, suspend, cancel; pool or device) | Yes (since 0.1.0). |
-| `upgrade` | Yes, per pool (since 0.1.0). |
-| `reguid`, `split`, `labelclear` | Yes (since 0.1.0). |
-| `history -l`, `iostat -v`, `events` | Yes, shown in a window (since 0.1.0). |
+| `checkpoint` (create, discard) | Yes. |
+| `initialize` (start, suspend, cancel; pool or device) | Yes. |
+| `upgrade` | Yes, per pool. |
+| `reguid`, `split`, `labelclear` | Yes. |
+| `history -l`, `iostat -v`, `events` | Yes, shown in a window. |
 | `import -o readonly=on`, `-R` (other root), `--rewind-to-checkpoint`, `-F` (recovery) | No: first gap below. |
 | `trim -r` (rate), `trim -d` (secure) | No. |
 | `scrub -e` (error scrub, 2.3) | No. |
@@ -50,11 +50,11 @@ yet, ranked by usefulness. It was last reviewed against OpenZFS 2.2/2.3.
 | `mount`, `unmount` | Yes. |
 | `load-key`, `unload-key`, `change-key` | Yes. |
 | `hold`, `release`, `holds` | Yes. |
-| `send` / `receive` | By hand (after 0.1.0): full or incremental (`-i`/`-I`, snapshot or bookmark base), `-R`, `-w`, `-c`, `-L`, `-e`, `-p`, `-h`, estimate `-n -v -P`, resume `-t`; `receive -F -u -s -o -x -d -e -h`, abandon `-A`. To the same server, another server of the list (through this computer), a host over the server's SSH, or a file on the server or this computer, with progress and stop. Also the replication jobs of the agent. |
-| `bookmark`, `destroy` of a bookmark, list of bookmarks | Yes (since 0.1.0). |
-| `diff` | Yes (since 0.1.0). Classed sensitive: it shows file names. |
-| `userspace`, `groupspace`, `projectspace` | Yes (since 0.1.0). |
-| `allow`, `unallow` | Yes (since 0.1.0), for users, groups and everyone, local or descendants. Permission sets (`-s @name`) and create-time permissions (`-c`) are not created by the tool, but can be granted once defined. |
+| `send` / `receive` | Yes, by hand: full or incremental (`-i`/`-I`, snapshot or bookmark base), `-R`, `-w`, `-c`, `-L`, `-e`, `-p`, `-h`, estimate `-n -v -P`, resume `-t`; `receive -F -u -s -o -x -d -e -h`, abandon `-A`. To the same server, another server of the list (through this computer), a host over the server's SSH, or a file on the server or this computer, with progress and stop. Also the replication jobs of the agent. |
+| `bookmark`, `destroy` of a bookmark, list of bookmarks | Yes. |
+| `diff` | Yes. Classed sensitive: it shows file names. |
+| `userspace`, `groupspace`, `projectspace` | Yes. |
+| `allow`, `unallow` | Yes, for users, groups and everyone, local or descendants. Permission sets (`-s @name`) and create-time permissions (`-c`) are not created by the tool, but can be granted once defined. |
 | `share`, `unshare` | Through the `sharenfs` and `sharesmb` properties. |
 | `send --saved` (`-S`), `send -b`, `send --redact`, `receive -c` (corrective) | No. |
 | `upgrade` (filesystem version) | No: every supported system already creates version 5. |

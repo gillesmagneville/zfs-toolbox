@@ -7,7 +7,7 @@ mounting and native encryption keys.
 Available in English, French, German and Spanish. The interface follows the
 system language and falls back to English for any other language.
 
-> **Status:** first version (0.1.0), see [CHANGELOG.md](CHANGELOG.md).
+> **Status:** first stable version (1.0.0), see [CHANGELOG.md](CHANGELOG.md).
 > The application reads everything without administrator rights (pools and
 > their layout, datasets and volumes, encryption, snapshots and holds,
 > scrubs and device errors, the complete property lists, ARC figures and
