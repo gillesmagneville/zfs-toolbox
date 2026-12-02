@@ -31,6 +31,7 @@ use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 use zfs_toolbox_common::propinfo;
+use zfs_toolbox_common::tone::Tone;
 
 use form::{Form, Outcome};
 use views::{Command, Item, PropertyTarget, Tab};
@@ -790,9 +791,14 @@ impl App {
                 item.details
                     .iter()
                     .map(|(k, v)| {
+                        let tone = views::detail_tone(v);
+                        let value = match tone {
+                            Tone::Neutral => Span::raw(v.clone()),
+                            _ => Span::styled(v.clone(), views::tone_style(tone)),
+                        };
                         Line::from(vec![
                             Span::raw(format!("{} ", gettext_f("{}:", &[k]))).bold(),
-                            Span::raw(v.clone()),
+                            value,
                         ])
                     })
                     .collect()

@@ -20,6 +20,8 @@ use crate::pages::{Context, Page};
 
 /// Pages of the window, refreshed together.
 struct Pages {
+    /// To mark the Health section when a pool needs attention.
+    stack: gtk::Stack,
     overview: Overview,
     pools: Page,
     datasets: Page,
@@ -117,6 +119,15 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
         for page in pages.all() {
             page.show(&context);
         }
+        // A dot on the Health section when something is orange or red.
+        let attention = context.inventory.as_ref().is_ok_and(|inventory| {
+            zfs_toolbox_common::tone::server(inventory, zfs_toolbox_common::tone::now())
+                >= zfs_toolbox_common::tone::Tone::Warning
+        });
+        pages
+            .stack
+            .page(pages.health.widget())
+            .set_needs_attention(attention);
     });
 }
 
@@ -147,7 +158,6 @@ preferencespage > scrolledwindow > viewport > clamp > box {
 
 fn load_css() {
     let provider = gtk::CssProvider::new();
-    provider.load_from_data(CSS);
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,
@@ -155,6 +165,13 @@ fn load_css() {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
+    // The orange of the states differs between the light and dark themes.
+    let load = |provider: &gtk::CssProvider, dark: bool| {
+        provider.load_from_data(&format!("{CSS}{}", crate::widgets::tone_css(dark)));
+    };
+    let styles = adw::StyleManager::default();
+    load(&provider, styles.is_dark());
+    styles.connect_dark_notify(move |styles| load(&provider, styles.is_dark()));
 }
 
 pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
@@ -176,6 +193,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
 
     let pages = Rc::new(Pages {
+        stack: stack.clone(),
         overview: Overview::new(),
         pools: Page::pools(),
         datasets: Page::datasets(),
