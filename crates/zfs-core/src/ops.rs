@@ -803,8 +803,28 @@ impl Request {
     }
 
     pub fn class(&self) -> OperationClass {
+        use crate::propinfo::{dangerous, Scope};
         use OperationClass::*;
         match self {
+            // A property that can lose data, make it unreachable or not
+            // be undone (see `propinfo`) is sensitive; others are not.
+            Request::Set { properties, .. } => {
+                let values = properties.iter().map(|(k, v)| (k.as_str(), v.as_str()));
+                if dangerous(Scope::Dataset, values) {
+                    Sensitive
+                } else {
+                    Standard
+                }
+            }
+            Request::PoolSet {
+                property, value, ..
+            } => {
+                if dangerous(Scope::Pool, [(property.as_str(), value.as_str())]) {
+                    Sensitive
+                } else {
+                    Standard
+                }
+            }
             Request::Ping {}
             | Request::ImportList {}
             | Request::PoolHistory { .. }
@@ -834,7 +854,6 @@ impl Request {
             | Request::DatasetCreate { .. }
             | Request::Rename { .. }
             | Request::Promote { .. }
-            | Request::Set { .. }
             | Request::Inherit { .. }
             | Request::Mount { .. }
             | Request::Unmount { .. }
@@ -844,7 +863,6 @@ impl Request {
             | Request::Scrub { .. }
             | Request::Trim { .. }
             | Request::Clear { .. }
-            | Request::PoolSet { .. }
             | Request::Online { .. }
             | Request::WebhookSet { .. }
             | Request::AutomationRun {}

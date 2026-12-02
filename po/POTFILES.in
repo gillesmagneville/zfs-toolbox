@@ -5,6 +5,7 @@ crates/zfs-toolbox-common/src/actions.rs
 crates/zfs-toolbox-common/src/declarative.rs
 crates/zfs-toolbox-common/src/desktop.rs
 crates/zfs-toolbox-common/src/labels.rs
+crates/zfs-toolbox-common/src/propinfo.rs
 crates/zfs-toolbox/src/actions.rs
 crates/zfs-toolbox/src/declarative.rs
 crates/zfs-toolbox/src/main.rs

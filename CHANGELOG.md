@@ -22,8 +22,27 @@ uses [semantic versioning](https://semver.org/).
   login); its menu opens the window, or quits and stops the monitoring of
   this desktop. Needs a StatusNotifierItem host (on vanilla GNOME, the
   AppIndicator extension).
+- Help on every property of pools, datasets, volumes and snapshots: what
+  it is, its values, whether and how it can be changed and what a change
+  can do. Tooltip and “ⓘ” popover in GTK, help panel under the property
+  list of the TUI. One table (`zfs_core::propinfo`) serves both, and the
+  texts are translated.
+- Property changes (pencil next to each property, “Set a property…”)
+  offer the known values in a list and show what the chosen value risks
+  (data loss, unavailability even brief, remount, writes refused, cannot
+  be undone, boot...). Changes at risk ask to type the name of the
+  dataset or pool to confirm. Properties fixed at creation or import are
+  greyed out with the reason.
 
 ### Changed
+
+- `zfs set` and `zpool set` with a value that can lose data, make it
+  unreachable or cannot be undone (`readonly=on`, `sync=disabled`,
+  `canmount=off`, `mountpoint=none`, `volsize`, `feature@...=enabled`,
+  `failmode=panic`, `sharenfs`...) are sensitive operations, in the helper
+  too: a ticket number is asked when the site policy wants one.
+- New windows are 1180 × 900 (fitted to smaller screens), and every page
+  has room above and below its content.
 
 - Quitting ZFS Toolbox (menu, Ctrl+Q or the icon) pauses the desktop
   notifications until it is opened again.
@@ -32,6 +51,13 @@ uses [semantic versioning](https://semver.org/).
   back by ZFS, RAIDZ parity).
 - `zfs_toolbox_alert_since_timestamp_seconds` has a `dataset` label.
 - The existing capacity alert is named the raw fill of the pool.
+
+### Fixed
+
+- The actions menu (⋮) sometimes did not open for a minute or two: the
+  icon in the notification area was refreshed every 30 seconds from the
+  window's thread, which waited for the panel over D-Bus. It is refreshed
+  in the background now, and each menu is built before it opens.
 
 ## [0.1.0] - 2026-11-30
 

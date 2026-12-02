@@ -22,12 +22,14 @@ use zfs_core::ops::{
     self, InitializeAction, OperationClass, Properties, Request, ScrubAction, Secret, SpaceKind,
 };
 use zfs_core::properties::{Property, Source};
+use zfs_core::propinfo::{Change, Level, Scope};
 use zfs_core::status::ScanKind;
 use zfs_core::tunables::Tunable;
 use zfs_core::units::parse_size;
 
 use crate::i18n::gettext_f;
 use crate::labels;
+use crate::propinfo::{self, Assessment};
 
 /// What an action applies to.
 #[derive(Debug, Clone)]
@@ -58,6 +60,8 @@ pub enum Subject {
         target: String,
         is_pool: bool,
         property: Property,
+        /// Space used by the dataset, to compare a new quota with.
+        used: Option<u64>,
     },
     Tunable(Tunable),
     /// The automation of the server: new schedules, notifications.
@@ -271,6 +275,116 @@ impl Action {
     /// Whether the site wants a ticket number for this action.
     pub fn ticket_required(&self, caps: &Capabilities) -> bool {
         caps.ticket_required(self.class)
+    }
+
+    /// The property change this action makes with these values, if it
+    /// changes one: scope, target, property, new value (`None` to
+    /// inherit), current value and space used when known.
+    fn property_change<'a>(&'a self, values: &'a Values) -> Option<(Change<'a>, &'a str)> {
+        let typed = |key| values.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
+        let (scope, target, name, new, current, used) = match (&self.subject, self.id) {
+            (
+                Subject::Property {
+                    target,
+                    is_pool,
+                    property,
+                    used,
+                },
+                ActionId::PropertyEdit | ActionId::PropertyInherit,
+            ) => (
+                if *is_pool {
+                    Scope::Pool
+                } else {
+                    Scope::Dataset
+                },
+                target.as_str(),
+                property.name.as_str(),
+                if self.id == ActionId::PropertyEdit {
+                    Some(values.get("value").map(String::as_str).unwrap_or_default())
+                } else {
+                    None
+                },
+                Some(property.value.as_str()),
+                *used,
+            ),
+            (Subject::Dataset(d), ActionId::Set | ActionId::Inherit) => (
+                Scope::Dataset,
+                d.name.as_str(),
+                typed("property")?,
+                if self.id == ActionId::Set {
+                    Some(values.get("value").map(String::as_str).unwrap_or_default())
+                } else {
+                    None
+                },
+                None,
+                Some(d.used),
+            ),
+            (Subject::Pool { name, .. }, ActionId::PoolSet) => (
+                Scope::Pool,
+                name.as_str(),
+                typed("property")?,
+                Some(values.get("value").map(String::as_str).unwrap_or_default()),
+                None,
+                None,
+            ),
+            _ => return None,
+        };
+        Some((
+            Change {
+                scope,
+                name,
+                current,
+                new,
+                used,
+            },
+            target,
+        ))
+    }
+
+    /// Whether this action changes a property (its risks depend on the
+    /// value typed).
+    pub fn changes_property(&self) -> bool {
+        matches!(
+            (&self.subject, self.id),
+            (
+                Subject::Property { .. },
+                ActionId::PropertyEdit | ActionId::PropertyInherit
+            ) | (Subject::Dataset(_), ActionId::Set | ActionId::Inherit)
+                | (Subject::Pool { .. }, ActionId::PoolSet)
+        )
+    }
+
+    /// What changing a property with these values risks, if anything.
+    pub fn assessment(&self, values: &Values) -> Option<Assessment> {
+        let (change, _) = self.property_change(values)?;
+        propinfo::assess(&change)
+    }
+
+    /// The class of the request these values give (a property change can
+    /// be sensitive or not depending on the value).
+    pub fn class_for(&self, values: &Values) -> OperationClass {
+        match self.property_change(values) {
+            Some(_) => self
+                .request(values)
+                .map(|r| r.class())
+                .unwrap_or(self.class),
+            None => self.class,
+        }
+    }
+
+    pub fn ticket_required_for(&self, caps: &Capabilities, values: &Values) -> bool {
+        caps.ticket_required(self.class_for(values))
+    }
+
+    /// The name to type to confirm: destructive actions always, property
+    /// changes that risk data or its availability too.
+    pub fn confirm_for(&self, values: &Values) -> Option<String> {
+        if self.confirm_name.is_some() {
+            return self.confirm_name.clone();
+        }
+        let (change, target) = self.property_change(values)?;
+        let level = propinfo::assess(&change)?.level;
+        (level == Level::Danger).then(|| target.to_owned())
     }
 }
 
@@ -625,6 +739,7 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
                 target,
                 is_pool,
                 property,
+                ..
             } = subject
             else {
                 return Err(String::new());
@@ -1076,6 +1191,41 @@ fn replication_draft(job: Option<&Replication>, ask_source: bool) -> Draft {
 
 /// Placeholder values used to check whether an action is possible before
 /// the user types anything.
+/// The description of a property change: what the property is, and
+/// that the value is kept.
+fn property_edit_description(scope: Scope, name: &str) -> String {
+    let mut text = gettext_f("Changes the property “{}”.", &[name]);
+    if let Some(description) = propinfo::description(scope, name) {
+        text = format!("{text} {description}");
+    }
+    let editable = zfs_core::propinfo::Editable::Yes;
+    format!("{text}\n{}", propinfo::editable_text(scope, editable))
+}
+
+/// The value of a property: a list when its values are known, text
+/// otherwise, with the accepted values underneath.
+fn property_value_field(scope: Scope, property: &Property) -> Field {
+    let info = zfs_core::propinfo::info(scope, &property.name);
+    match info.and_then(|i| i.values.choices()) {
+        Some(choices) => {
+            let mut options: Vec<(&str, String)> =
+                choices.iter().map(|c| (*c, (*c).to_owned())).collect();
+            // A value outside the list (newer OpenZFS) stays selectable.
+            if !choices.contains(&property.value.as_str()) {
+                options.insert(0, (property.value.as_str(), property.value.clone()));
+            }
+            choice("value", gettext("Value"), options, &property.value)
+        }
+        None => {
+            let field = text("value", gettext("Value"), property.value.clone());
+            match info {
+                Some(info) => with_help(field, propinfo::values_text(info.values)),
+                None => field,
+            }
+        }
+    }
+}
+
 fn sample(field: &Field) -> String {
     if !field.default.is_empty() {
         return field.default.clone();
@@ -1125,6 +1275,23 @@ impl Draft {
     fn confirm(mut self, name: &str) -> Self {
         self.confirm_name = Some(name.to_owned());
         self
+    }
+}
+
+/// Why the value of this property cannot be changed, if it cannot.
+fn not_editable(subject: &Subject, id: ActionId) -> Result<(), String> {
+    match subject {
+        Subject::Property {
+            is_pool, property, ..
+        } if id == ActionId::PropertyEdit => {
+            let scope = if *is_pool {
+                Scope::Pool
+            } else {
+                Scope::Dataset
+            };
+            propinfo::not_editable_reason(scope, &property.name).map_or(Ok(()), Err)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -1194,7 +1361,7 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
                 fields: d.fields,
                 class,
                 confirm_name: d.confirm_name,
-                availability,
+                availability: availability.and(not_editable(subject, d.id)),
             }
         })
         .collect()
@@ -1369,8 +1536,9 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
         Subject::Property {
             is_pool, property, ..
         } => {
-            let mut list = vec![draft(PropertyEdit, gettext("Change the value…"), gettext_f("Changes the property “{}”.", &[&property.name])).fields(vec![
-                text("value", gettext("Value"), property.value.clone()),
+            let scope = if *is_pool { Scope::Pool } else { Scope::Dataset };
+            let mut list = vec![draft(PropertyEdit, gettext("Change the value…"), property_edit_description(scope, &property.name)).fields(vec![
+                property_value_field(scope, property),
             ])];
             if !is_pool && property.source == Source::Local {
                 list.push(draft(PropertyInherit, gettext("Inherit…"), gettext("Removes the local value: the property takes the value of the parent, or the default.")).fields(vec![
@@ -1820,6 +1988,72 @@ mod tests {
             quota: None,
             refquota: None,
         }
+    }
+
+    fn property_action(name: &str, value: &str, used: Option<u64>) -> Action {
+        let subject = Subject::Property {
+            target: "tank/home".into(),
+            is_pool: false,
+            property: Property {
+                name: name.into(),
+                value: value.into(),
+                source: Source::Local,
+            },
+            used,
+        };
+        actions(&subject, &helper_caps())
+            .into_iter()
+            .find(|a| a.id == ActionId::PropertyEdit)
+            .unwrap()
+    }
+
+    #[test]
+    fn property_changes_are_assessed() {
+        // A known list of values is offered as a choice.
+        let readonly = property_action("readonly", "off", None);
+        assert!(matches!(readonly.fields[0].kind, FieldKind::Choice(_)));
+        assert_eq!(readonly.class, OperationClass::Standard);
+        let mut values = readonly.defaults();
+        assert!(readonly.assessment(&values).is_none());
+        assert_eq!(readonly.confirm_for(&values), None);
+        // Read-only from now on: sensitive, the name must be typed.
+        values.insert("value", "on".into());
+        assert_eq!(readonly.class_for(&values), OperationClass::Sensitive);
+        assert_eq!(readonly.assessment(&values).unwrap().level, Level::Danger);
+        assert_eq!(readonly.confirm_for(&values).as_deref(), Some("tank/home"));
+        assert!(readonly.ticket_required_for(&helper_caps(), &values));
+
+        // A harmless change stays a standard one.
+        let compression = property_action("compression", "lz4", None);
+        let mut values = compression.defaults();
+        values.insert("value", "zstd".into());
+        assert_eq!(compression.class_for(&values), OperationClass::Standard);
+        assert_eq!(compression.assessment(&values).unwrap().level, Level::Info);
+        assert_eq!(compression.confirm_for(&values), None);
+
+        // A quota below the space used refuses the writes at once.
+        let quota = property_action("quota", "0", Some(20 << 30));
+        let mut values = quota.defaults();
+        values.insert("value", "10G".into());
+        assert_eq!(quota.assessment(&values).unwrap().level, Level::Danger);
+        values.insert("value", "100G".into());
+        assert_eq!(quota.assessment(&values).unwrap().level, Level::Caution);
+
+        // Fixed at creation: shown, greyed out with the reason.
+        assert!(!property_action("casesensitivity", "sensitive", None).is_available());
+
+        // The free-form “Set a property…” of a dataset is assessed too.
+        let set = actions(&Subject::Dataset(Box::new(dataset())), &helper_caps())
+            .into_iter()
+            .find(|a| a.id == ActionId::Set)
+            .unwrap();
+        let values: Values = [
+            ("property", "sync".to_owned()),
+            ("value", "disabled".to_owned()),
+        ]
+        .into();
+        assert_eq!(set.class_for(&values), OperationClass::Sensitive);
+        assert_eq!(set.confirm_for(&values).as_deref(), Some("tank/home"));
     }
 
     #[test]

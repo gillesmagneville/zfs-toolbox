@@ -9,6 +9,7 @@ pub mod declarative;
 pub mod desktop;
 pub mod i18n;
 pub mod labels;
+pub mod propinfo;
 
 /// Name of the gettext translation domain (`zfs-toolbox.mo`).
 pub const GETTEXT_PACKAGE: &str = "zfs-toolbox";

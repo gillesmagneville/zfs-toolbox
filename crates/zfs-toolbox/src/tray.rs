@@ -202,25 +202,50 @@ fn show(app: &adw::Application) -> bool {
     true
 }
 
+/// What [`sync`] found, away from the window.
+enum Sync {
+    Hide,
+    Show,
+    Nothing,
+}
+
 /// Shows or hides the icon to match the monitoring of this desktop, and
 /// refreshes the problems it lists.
+///
+/// Everything that can wait runs in the background: updating the icon
+/// waits for the tray service, which waits for the panel over D-Bus, and
+/// looking for a panel starts `gdbus`. Done in the window's thread every
+/// 30 seconds, a slow panel froze the window (menus did not open) for as
+/// long as it took.
 pub fn sync(app: &adw::Application) {
-    if !DesktopConfig::load().monitoring() {
-        hide();
-        return;
-    }
-    if is_shown() {
-        let problems = desktop::current_problems();
-        RUNNING.with(|r| {
-            if let Some(running) = r.borrow().as_ref() {
-                running
-                    .handle
-                    .update(|icon: &mut Icon| icon.problems = problems);
+    let handle = RUNNING.with(|r| r.borrow().as_ref().map(|r| r.handle.clone()));
+    let app = app.downgrade();
+    glib::spawn_future_local(async move {
+        let found = gio::spawn_blocking(move || {
+            if !DesktopConfig::load().monitoring() {
+                return Sync::Hide;
             }
-        });
-    } else if desktop::tray_host_available() {
-        show(app);
-    }
+            match handle {
+                Some(handle) => {
+                    let problems = desktop::current_problems();
+                    handle.update(|icon: &mut Icon| icon.problems = problems);
+                    Sync::Nothing
+                }
+                None if desktop::tray_host_available() => Sync::Show,
+                None => Sync::Nothing,
+            }
+        })
+        .await
+        .unwrap_or(Sync::Nothing);
+        let Some(app) = app.upgrade() else { return };
+        match found {
+            Sync::Hide => hide(),
+            Sync::Show => {
+                show(&app);
+            }
+            Sync::Nothing => {}
+        }
+    });
 }
 
 /// At start-up: resumes the monitoring paused by a previous quit, shows

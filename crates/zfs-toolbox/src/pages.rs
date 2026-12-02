@@ -22,9 +22,10 @@ use zfs_toolbox_common::actions::Subject;
 
 use crate::actions::{button_row, menu_button, ActionContext};
 use crate::widgets::{
-    escape, indented, info_row, properties_expander, spinner, status_label, status_page,
-    PropertyTarget,
+    escape, indented, info_row, properties_expander, property_row, spinner, status_label,
+    status_page, PropertyTarget,
 };
+use zfs_core::propinfo::Scope;
 
 /// What every page is built from.
 pub struct Context {
@@ -244,38 +245,53 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
 
         match &space {
             Some(space) => {
-                group.add(&info_row(
+                group.add(&property_row(
                     &gettext("Available to the datasets"),
                     &labels::pool_available(space),
+                    Scope::Dataset,
+                    "available",
                 ));
-                let raw = info_row(
+                let raw = property_row(
                     &gettext("Free in the pool (raw)"),
                     &labels::pool_raw_free(space),
+                    Scope::Pool,
+                    "free",
                 );
                 if space.set_aside > 0 {
                     raw.set_subtitle(&escape(&labels::pool_set_aside_help()));
                 }
                 group.add(&raw);
             }
-            None => group.add(&info_row(&gettext("Free"), &labels::size(pool.free))),
+            None => group.add(&property_row(
+                &gettext("Free"),
+                &labels::size(pool.free),
+                Scope::Pool,
+                "free",
+            )),
         }
-        group.add(&info_row(
+        group.add(&property_row(
             &gettext("Allocated (raw)"),
             &gettext_f(
                 "{} of {}",
                 &[&labels::size(pool.allocated), &labels::size(pool.size)],
             ),
+            Scope::Pool,
+            "allocated",
         ));
-        group.add(&info_row(
+        group.add(&property_row(
             &gettext("Raw fill (zpool CAP)"),
             &labels::percent(f32::from(pool.capacity)),
+            Scope::Pool,
+            "capacity",
         ));
-        group.add(&info_row(
+        group.add(&property_row(
             &gettext("Fragmentation"),
             &pool
                 .fragmentation
                 .map(|f| labels::percent(f32::from(f)))
                 .unwrap_or_else(|| "-".into()),
+            Scope::Pool,
+            "fragmentation",
         ));
 
         if let Some(status) = inventory.status_of(&pool.name) {
@@ -371,36 +387,62 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             .subtitle(escape(&summary.join(" · ")))
             .build();
         row.add_row(&info_row(&gettext("Full name"), &dataset.name));
-        row.add_row(&info_row(
+        let ds = Scope::Dataset;
+        row.add_row(&property_row(
             &gettext("Type"),
             &labels::dataset_kind(dataset.kind),
+            ds,
+            "type",
         ));
-        row.add_row(&info_row(
+        row.add_row(&property_row(
             &gettext("Referenced"),
             &labels::size(dataset.referenced),
+            ds,
+            "referenced",
         ));
         if let Some(mountpoint) = &dataset.mountpoint {
-            row.add_row(&info_row(&gettext("Mount point"), mountpoint));
-            row.add_row(&info_row(
+            row.add_row(&property_row(
+                &gettext("Mount point"),
+                mountpoint,
+                ds,
+                "mountpoint",
+            ));
+            row.add_row(&property_row(
                 &gettext("Mounted"),
                 &labels::yes_no(dataset.mounted),
+                ds,
+                "mounted",
             ));
         }
-        row.add_row(&info_row(
+        row.add_row(&property_row(
             &gettext("Encryption"),
             &labels::encryption(dataset),
+            ds,
+            "encryption",
         ));
         if dataset.encryption.is_some() {
             if let Some(root) = &dataset.encryption_root {
-                row.add_row(&info_row(&gettext("Encryption root"), root));
+                row.add_row(&property_row(
+                    &gettext("Encryption root"),
+                    root,
+                    ds,
+                    "encryptionroot",
+                ));
             }
             if let Some(format) = &dataset.key_format {
-                row.add_row(&info_row(&gettext("Key format"), format));
+                row.add_row(&property_row(
+                    &gettext("Key format"),
+                    format,
+                    ds,
+                    "keyformat",
+                ));
             }
             if let Some(location) = &dataset.key_location {
-                row.add_row(&info_row(
+                row.add_row(&property_row(
                     &gettext("Key location"),
                     &labels::key_location(location),
+                    ds,
+                    "keylocation",
                 ));
             }
         }

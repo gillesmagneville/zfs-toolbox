@@ -17,10 +17,12 @@ use gtk::{gio, glib};
 use zfs_core::access::Capabilities;
 use zfs_core::helper::{validate_ticket, Envelope};
 use zfs_core::ops::OperationClass;
+use zfs_core::propinfo::Level;
 use zfs_core::server::Server;
 use zfs_toolbox_common::actions::{self, confirm_key, Action, FieldKind, Subject, Values};
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
+use zfs_toolbox_common::propinfo;
 
 use crate::widgets::escape;
 
@@ -40,8 +42,14 @@ pub struct ActionContext {
     pub ui: Rc<Ui>,
 }
 
-/// A "⋮" button opening the actions of a subject. The menu is built when
-/// opened, so that long lists stay fast.
+/// A "⋮" button opening the actions of a subject.
+///
+/// The menu is built when the button is pressed, before the popover is
+/// shown (GTK's `create_popup_func`), from what is already known: the
+/// capabilities of the server were read in the background with the
+/// inventory, so opening a menu never waits for the server. (Filling the
+/// popover from its own `show` signal, as before, left it empty or
+/// unsized at times, until something else made GTK lay it out again.)
 pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton {
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
@@ -49,11 +57,22 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
         .tooltip_text(gettext("Actions"))
         .css_classes(["flat"])
         .build();
-    let popover = gtk::Popover::new();
-    button.set_popover(Some(&popover));
     let context = context.clone();
-    popover.connect_show(move |popover| {
-        popover.set_child(Some(&menu_content(&context, &subject, popover)));
+    button.set_create_popup_func(move |button| {
+        let popover = gtk::Popover::builder().has_arrow(true).build();
+        popover.set_child(Some(&menu_content(&context, &subject, &popover)));
+        // Built again at the next opening, with fresh defaults (snapshot
+        // names carry the time).
+        let weak = button.downgrade();
+        popover.connect_closed(move |_| {
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(button) = weak.upgrade() {
+                    button.set_popover(None::<&gtk::Popover>);
+                }
+            });
+        });
+        button.set_popover(Some(&popover));
     });
     button
 }
@@ -71,7 +90,10 @@ pub fn button_row(context: &ActionContext, subject: Subject) -> gtk::FlowBox {
         .hexpand(true)
         .build();
     for action in actions::actions(&subject, &context.caps) {
-        let button = gtk::Button::builder().label(&action.label).build();
+        let button = gtk::Button::builder()
+            .label(&action.label)
+            .tooltip_text(&action.description)
+            .build();
         match &action.availability {
             Ok(()) => {
                 let context = context.clone();
@@ -100,6 +122,7 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
         let button = gtk::Button::builder()
             .child(&label)
             .css_classes(["flat"])
+            .tooltip_text(&action.description)
             .build();
         if action.class == OperationClass::Sensitive {
             label.add_css_class("error");
@@ -144,6 +167,7 @@ pub fn open(context: &ActionContext, action: Action) {
     }
     let needs_dialog = !action.fields.is_empty()
         || action.confirm_name.is_some()
+        || action.assessment(&action.defaults()).is_some()
         || action.class == OperationClass::Sensitive
         || action.ticket_required(&context.caps);
     if needs_dialog {
@@ -288,37 +312,57 @@ fn dialog(context: &ActionContext, action: Action) {
         inputs.borrow_mut().push((field.key, input, rows));
     }
 
+    // What changing a property risks, updated with the value.
+    let risk_title = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["heading"])
+        .build();
+    // Room for three lines, so that the dialog keeps its size.
+    let risk_text = gtk::Label::builder()
+        .xalign(0.0)
+        .yalign(0.0)
+        .height_request(54)
+        .wrap(true)
+        .selectable(true)
+        .build();
+    let risk_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    risk_box.append(&risk_title);
+    risk_box.append(&risk_text);
+    // Shown from the start for property changes, so that the dialog
+    // keeps its size when the value changes.
+    let risk_frame = gtk::Frame::builder()
+        .child(&risk_box)
+        .visible(action.changes_property())
+        .build();
+
     // Ticket number.
-    let ticket_required = action.ticket_required(&context.caps);
     let ticket = gtk::Entry::builder()
         .hexpand(true)
         .valign(gtk::Align::Center)
         .placeholder_text("CHG-1234")
         .build();
+    let ticket_row = entry_row(&gettext("Ticket number (optional)"), None, &ticket);
     if action.class != OperationClass::Read {
-        let title = if ticket_required {
-            gettext("Ticket number")
-        } else {
-            gettext("Ticket number (optional)")
-        };
-        let subtitle =
-            ticket_required.then(|| gettext("Required by the site policy for this operation."));
-        group.add(&entry_row(&title, subtitle.as_deref(), &ticket));
+        group.add(&ticket_row);
     }
 
-    // Typed confirmation of destructive actions.
-    let confirm_entry = action.confirm_name.as_ref().map(|name| {
-        let entry = gtk::Entry::builder()
-            .hexpand(true)
-            .valign(gtk::Align::Center)
-            .build();
-        group.add(&entry_row(
-            &gettext_f("Type “{}” to confirm", &[name]),
-            None,
-            &entry,
-        ));
-        entry
-    });
+    // Typed confirmation of destructive actions, and of property changes
+    // that risk the data or its availability.
+    let confirm_entry = gtk::Entry::builder()
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    let confirm_row = entry_row("", None, &confirm_entry);
+    confirm_row.set_visible(action.changes_property());
+    group.add(&confirm_row);
 
     // Always shown (empty), so that an error does not push the buttons
     // out of the dialog.
@@ -332,11 +376,6 @@ fn dialog(context: &ActionContext, action: Action) {
     let cancel = gtk::Button::with_label(&gettext("Cancel"));
     let confirm = gtk::Button::builder()
         .label(action.label.trim_end_matches('…'))
-        .css_classes([if action.class == OperationClass::Sensitive {
-            "destructive-action"
-        } else {
-            "suggested-action"
-        }])
         .build();
 
     let buttons = gtk::Box::builder()
@@ -355,16 +394,16 @@ fn dialog(context: &ActionContext, action: Action) {
         .margin_start(18)
         .margin_end(18)
         .build();
-    if action.class == OperationClass::Sensitive {
-        body.append(
-            &gtk::Label::builder()
-                .label(labels::operation_class(action.class))
-                .xalign(0.0)
-                .css_classes(["error", "heading"])
-                .build(),
-        );
-    }
+    let sensitive = gtk::Label::builder()
+        .label(labels::operation_class(OperationClass::Sensitive))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["error", "heading"])
+        .visible(false)
+        .build();
+    body.append(&sensitive);
     body.append(&group);
+    body.append(&risk_frame);
     body.append(&error);
     body.append(&buttons);
     let scrolled = gtk::ScrolledWindow::builder()
@@ -391,16 +430,96 @@ fn dialog(context: &ActionContext, action: Action) {
     };
     let update_visibility = {
         let inputs = Rc::clone(&inputs);
-        let fields = action.fields.clone();
+        let action = action.clone();
         let read_values = read_values.clone();
+        let caps = Rc::clone(&context.caps);
+        let ticket_row = ticket_row.clone();
+        let confirm_row = confirm_row.clone();
+        let confirm = confirm.clone();
         move || {
             let values = read_values();
-            for (field, (_, _, rows)) in fields.iter().zip(inputs.borrow().iter()) {
+            for (field, (_, _, rows)) in action.fields.iter().zip(inputs.borrow().iter()) {
                 // Rows are disabled rather than hidden, so that the dialog
                 // keeps its size.
                 for row in rows {
                     row.set_sensitive(field.applies(&values));
                 }
+            }
+            // The class, the ticket, the typed confirmation and the
+            // warning can depend on the value (readonly=on...).
+            let class = action.class_for(&values);
+            // For a property, the class is told in the risk box below.
+            sensitive.set_visible(class == OperationClass::Sensitive && !action.changes_property());
+            if class == OperationClass::Sensitive {
+                confirm.remove_css_class("suggested-action");
+                confirm.add_css_class("destructive-action");
+            } else {
+                confirm.remove_css_class("destructive-action");
+                confirm.add_css_class("suggested-action");
+            }
+            if action.ticket_required_for(&caps, &values) {
+                ticket_row.set_title(&escape(&gettext("Ticket number")));
+                ticket_row.set_subtitle(&escape(&gettext(
+                    "Required by the site policy for this operation.",
+                )));
+            } else {
+                ticket_row.set_title(&escape(&gettext("Ticket number (optional)")));
+                ticket_row.set_subtitle("");
+            }
+            // Disabled rather than hidden for property changes, so that
+            // the dialog keeps its size.
+            match action.confirm_for(&values) {
+                Some(name) => {
+                    confirm_row.set_title(&escape(&gettext_f("Type “{}” to confirm", &[&name])));
+                    confirm_row.set_subtitle("");
+                    confirm_row.set_visible(true);
+                    confirm_row.set_sensitive(true);
+                }
+                None if action.changes_property() => {
+                    confirm_row.set_title(&escape(&gettext("Typed confirmation")));
+                    confirm_row.set_subtitle(&escape(&gettext(
+                        "Asked only for changes that put the data or its availability at risk.",
+                    )));
+                    confirm_row.set_sensitive(false);
+                }
+                None => confirm_row.set_visible(false),
+            }
+            match action.assessment(&values) {
+                Some(assessment) => {
+                    let mut title = propinfo::level_title(assessment.level);
+                    if class == OperationClass::Sensitive {
+                        title = format!("{title} · {}", labels::operation_class(class));
+                    }
+                    risk_title.set_label(&title);
+                    for class in ["error", "warning", "dim-label"] {
+                        risk_title.remove_css_class(class);
+                    }
+                    risk_title.add_css_class(match assessment.level {
+                        Level::Danger => "error",
+                        Level::Caution => "warning",
+                        Level::Info => "dim-label",
+                    });
+                    risk_text.set_label(
+                        &assessment
+                            .lines
+                            .iter()
+                            .map(|l| format!("• {l}"))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                    risk_frame.set_visible(true);
+                }
+                None if action.changes_property() => {
+                    risk_title.set_label(&gettext("No particular risk"));
+                    for class in ["error", "warning"] {
+                        risk_title.remove_css_class(class);
+                    }
+                    risk_title.add_css_class("dim-label");
+                    risk_text.set_label(&gettext(
+                        "With this value, the change has no known side effect. ⓘ next to the property explains it.",
+                    ));
+                }
+                None => risk_frame.set_visible(false),
             }
         }
     };
@@ -414,7 +533,10 @@ fn dialog(context: &ActionContext, action: Action) {
             Input::Choice(row, _) => {
                 row.connect_selected_notify(move |_| update());
             }
-            _ => {}
+            Input::Entry(entry) => {
+                entry.connect_changed(move |_| update());
+            }
+            Input::Secret(..) => {}
         }
     }
 
@@ -428,14 +550,15 @@ fn dialog(context: &ActionContext, action: Action) {
         let show_error = |message: &str| {
             error.set_label(message);
         };
-        if let (Some(entry), Some(name)) = (&confirm_entry, &action.confirm_name) {
-            if entry.text().as_str() != name {
-                show_error(&gettext_f("Type “{}” exactly to confirm.", &[name]));
+        let values = read_values();
+        if let Some(name) = action.confirm_for(&values) {
+            if confirm_entry.text().as_str() != name {
+                show_error(&gettext_f("Type “{}” exactly to confirm.", &[&name]));
                 return;
             }
         }
         let ticket_text = ticket.text().trim().to_owned();
-        if ticket_text.is_empty() && ticket_required {
+        if ticket_text.is_empty() && action.ticket_required_for(&context.caps, &values) {
             show_error(&gettext("A ticket number is required."));
             return;
         }

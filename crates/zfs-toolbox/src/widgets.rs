@@ -11,7 +11,68 @@ use zfs_core::properties::{Property, Source};
 use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::labels;
 
-use crate::actions::{menu_button, ActionContext};
+use zfs_core::propinfo::Scope;
+use zfs_toolbox_common::actions::{self as actions, ActionId};
+use zfs_toolbox_common::propinfo;
+
+use crate::actions::{menu_button, open, ActionContext};
+
+/// An “ⓘ” button showing the complete help of a property: what it is,
+/// its values, whether and how it can be changed, and what a change can
+/// do.
+pub fn help_button(scope: Scope, property: &str) -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .icon_name("help-about-symbolic")
+        .valign(gtk::Align::Center)
+        .tooltip_text(gettext("About this property"))
+        .css_classes(["flat", "circular"])
+        .build();
+    let property = property.to_owned();
+    button.set_create_popup_func(move |button| {
+        let body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .margin_top(8)
+            .margin_bottom(8)
+            .margin_start(8)
+            .margin_end(8)
+            .build();
+        body.append(
+            &gtk::Label::builder()
+                .label(&property)
+                .xalign(0.0)
+                .css_classes(["heading", "monospace"])
+                .build(),
+        );
+        for line in propinfo::help(scope, &property) {
+            let label = gtk::Label::builder()
+                .label(&line)
+                .xalign(0.0)
+                .wrap(true)
+                .max_width_chars(56)
+                .build();
+            body.append(&label);
+        }
+        // On the left: the button is at the right edge of the rows.
+        let popover = gtk::Popover::builder()
+            .child(&body)
+            .position(gtk::PositionType::Left)
+            .build();
+        button.set_popover(Some(&popover));
+    });
+    button
+}
+
+/// A row showing a value, with the help of the property it comes from
+/// as a tooltip and behind an “ⓘ” button.
+pub fn property_row(title: &str, value: &str, scope: Scope, property: &str) -> adw::ActionRow {
+    let row = info_row(title, value);
+    if let Some(tooltip) = propinfo::tooltip(scope, property) {
+        row.set_tooltip_text(Some(&tooltip));
+    }
+    row.add_suffix(&help_button(scope, property));
+    row
+}
 
 /// A row showing a value on the right, selectable so it can be copied.
 pub fn info_row(title: &str, value: &str) -> adw::ActionRow {
@@ -88,7 +149,7 @@ pub enum PropertyTarget {
 pub fn properties_expander(context: &ActionContext, target: PropertyTarget) -> adw::ExpanderRow {
     let expander = adw::ExpanderRow::builder()
         .title(escape(&gettext("All properties")))
-        .subtitle(escape(&gettext("Value and origin of every property")))
+        .subtitle(escape(&gettext("Value and origin of every property. ⓘ explains a property, the pencil changes its value.")))
         .build();
     let loaded = Rc::new(Cell::new(false));
     let context = context.clone();
@@ -143,25 +204,49 @@ fn add_property_rows(
         PropertyTarget::Pool(name) => (name, true),
         PropertyTarget::Dataset(name) => (name, false),
     };
+    let scope = if is_pool { Scope::Pool } else { Scope::Dataset };
+    let used = properties
+        .iter()
+        .find(|p| p.name == "used")
+        .and_then(|p| p.value.parse().ok());
     for property in properties {
         let row = adw::ActionRow::builder()
             .title(escape(&property.name))
             .subtitle(escape(&labels::property_source(&property.source)))
             .build();
+        if let Some(tooltip) = propinfo::tooltip(scope, &property.name) {
+            row.set_tooltip_text(Some(&tooltip));
+        }
         row.add_suffix(&value_label(&property.value));
+        row.add_suffix(&help_button(scope, &property.name));
         if property.source.is_set_here() {
             row.add_css_class("property-set-here");
         }
         // Statistics and read-only values (source `-`) cannot be changed.
         if property.source != Source::None {
-            row.add_suffix(&menu_button(
-                context,
-                Subject::Property {
-                    target: name.clone(),
-                    is_pool,
-                    property: property.clone(),
-                },
-            ));
+            let subject = Subject::Property {
+                target: name.clone(),
+                is_pool,
+                property: property.clone(),
+                used,
+            };
+            // The change itself is one click away; the menu has the rest
+            // (inherit...).
+            if let Some(edit) = actions::actions(&subject, &context.caps)
+                .into_iter()
+                .find(|a| a.id == ActionId::PropertyEdit && a.is_available())
+            {
+                let button = gtk::Button::builder()
+                    .icon_name("document-edit-symbolic")
+                    .valign(gtk::Align::Center)
+                    .tooltip_text(gettext("Change the value…"))
+                    .css_classes(["flat"])
+                    .build();
+                let context = context.clone();
+                button.connect_clicked(move |_| open(&context, edit.clone()));
+                row.add_suffix(&button);
+            }
+            row.add_suffix(&menu_button(context, subject));
         }
         expander.add_row(&row);
     }
