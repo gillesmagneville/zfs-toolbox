@@ -8,6 +8,24 @@ uses [semantic versioning](https://semver.org/).
 
 ### Added
 
+- `zfs send` and `zfs receive` by hand, in GTK and the TUI: *Send…* on a
+  snapshot (full, incremental from an earlier snapshot chosen in a list or
+  from a bookmark, with or without the snapshots in between, `-R`, raw `-w`
+  by default for encrypted datasets, `-c`, `-L`, `-e`, `-p`, `-h`, or only
+  the size estimate) to another dataset of the server, a dataset of
+  another server of the list (through this computer), a host reached by
+  the server's SSH keys, or a file on the server or on this computer;
+  *Receive a stream…* on a dataset, from a file; receive options `-F`,
+  `-u`, `-s`, `-o`, `-x`, `-d`/`-e`, `-h`. A window shows the progress,
+  speed and time left and can stop the transfer; an interrupted transfer
+  (`-s`) is shown on its dataset and can be resumed (token read on the
+  target) or abandoned (`zfs receive -A`). Overwriting a target (`-F`) is
+  sensitive and asks to type its name; sending raw data in clear, outside
+  the server or to a file is explained in orange.
+- Helper protocol 4: the request is one line, and transfers stream their
+  data on the standard input and output and report on the standard error.
+  Servers need the helper of the same version.
+
 - Health alert on the space the datasets can really use: for each pool, the
   AVAIL of its root dataset (reservations of volumes counted as used), and
   for each dataset limited by its own `quota` or `refquota`. Warning at 80%

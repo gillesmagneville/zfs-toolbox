@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: zfs-toolbox\n"
 "Report-Msgid-Bugs-To: https://github.com/gillesmagneville/zfs-toolbox/"
 "issues\n"
-"POT-Creation-Date: 2026-12-02 16:10+0000\n"
+"POT-Creation-Date: 2026-12-02 16:55+0000\n"
 "PO-Revision-Date: 2026-11-27 22:37+0000\n"
 "Last-Translator: ZFS Toolbox contributors\n"
 "Language-Team: German\n"
@@ -77,7 +77,7 @@ msgstr "[ZFS Toolbox] {}: {} Problem(e)"
 msgid "[ZFS Toolbox] {}: automation report"
 msgstr "[ZFS Toolbox] {}: Automatisierungsbericht"
 
-#: crates/zfs-toolbox-agent/src/main.rs:558 crates/zfs-toolbox/src/pages.rs:832
+#: crates/zfs-toolbox-agent/src/main.rs:558 crates/zfs-toolbox/src/pages.rs:834
 msgid "OK"
 msgstr "OK"
 
@@ -134,209 +134,219 @@ msgstr "Snapshots von {}"
 msgid "Replication {} ({} → {})"
 msgstr "Replikation {} ({} → {})"
 
-#: crates/zfs-toolbox-common/src/actions.rs:300
+#: crates/zfs-toolbox-common/src/actions.rs:316
 msgid "The two passphrases are different."
 msgstr "Die beiden Passphrasen sind verschieden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:307
+#: crates/zfs-toolbox-common/src/actions.rs:323
 msgid "Invalid value: {}"
 msgstr "Ungültiger Wert: {}"
 
-#: crates/zfs-toolbox-common/src/actions.rs:529
+#: crates/zfs-toolbox-common/src/actions.rs:562
 msgid "“{}” is required."
 msgstr "„{}“ ist erforderlich."
 
-#: crates/zfs-toolbox-common/src/actions.rs:538
+#: crates/zfs-toolbox-common/src/actions.rs:571
+#: crates/zfs-toolbox-common/src/sendrecv.rs:365
 msgid "“{}” is not of the form name=value."
 msgstr "„{}“ hat nicht die Form Name=Wert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:564
-#: crates/zfs-toolbox-common/src/actions.rs:1727
+#: crates/zfs-toolbox-common/src/actions.rs:597
+#: crates/zfs-toolbox-common/src/actions.rs:1769
 msgid "Inherited"
 msgstr "Geerbt"
 
-#: crates/zfs-toolbox-common/src/actions.rs:568
+#: crates/zfs-toolbox-common/src/actions.rs:601
 msgid "Off"
 msgstr "Aus"
 
-#: crates/zfs-toolbox-common/src/actions.rs:609
-#: crates/zfs-toolbox-common/src/actions.rs:690
-#: crates/zfs-toolbox-common/src/actions.rs:738
-#: crates/zfs-toolbox-common/src/actions.rs:888
-#: crates/zfs-toolbox-common/src/actions.rs:893
-#: crates/zfs-toolbox-common/src/actions.rs:1022
-#: crates/zfs-toolbox-common/src/actions.rs:1226
-#: crates/zfs-toolbox-common/src/actions.rs:1454
-#: crates/zfs-toolbox-common/src/actions.rs:1600
-#: crates/zfs-toolbox-common/src/actions.rs:1784
-#: crates/zfs-toolbox-common/src/actions.rs:1925
+#: crates/zfs-toolbox-common/src/actions.rs:642
+#: crates/zfs-toolbox-common/src/actions.rs:723
+#: crates/zfs-toolbox-common/src/actions.rs:771
+#: crates/zfs-toolbox-common/src/actions.rs:921
+#: crates/zfs-toolbox-common/src/actions.rs:926
+#: crates/zfs-toolbox-common/src/actions.rs:1055
+#: crates/zfs-toolbox-common/src/actions.rs:1260
+#: crates/zfs-toolbox-common/src/actions.rs:1489
+#: crates/zfs-toolbox-common/src/actions.rs:1641
+#: crates/zfs-toolbox-common/src/actions.rs:1826
+#: crates/zfs-toolbox-common/src/actions.rs:1967
 msgid "Name"
 msgstr "Name"
 
-#: crates/zfs-toolbox-common/src/actions.rs:619
-#: crates/zfs-toolbox-common/src/actions.rs:1479
+#: crates/zfs-toolbox-common/src/actions.rs:652
+#: crates/zfs-toolbox-common/src/actions.rs:1514
 msgid "Pool name or identifier"
 msgstr "Poolname oder Kennung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:641
-#: crates/zfs-toolbox-common/src/actions.rs:772
-#: crates/zfs-toolbox-common/src/actions.rs:780
-#: crates/zfs-toolbox-common/src/actions.rs:1507
-#: crates/zfs-toolbox-common/src/actions.rs:1988
-#: crates/zfs-toolbox-common/src/actions.rs:1998
+#: crates/zfs-toolbox-common/src/actions.rs:674
+#: crates/zfs-toolbox-common/src/actions.rs:805
+#: crates/zfs-toolbox-common/src/actions.rs:813
+#: crates/zfs-toolbox-common/src/actions.rs:1542
+#: crates/zfs-toolbox-common/src/actions.rs:2030
+#: crates/zfs-toolbox-common/src/actions.rs:2040
 msgid "Property"
 msgstr "Eigenschaft"
 
-#: crates/zfs-toolbox-common/src/actions.rs:679
-#: crates/zfs-toolbox-common/src/actions.rs:1557
-#: crates/zfs-toolbox-common/src/actions.rs:1560
+#: crates/zfs-toolbox-common/src/actions.rs:712
+#: crates/zfs-toolbox-common/src/actions.rs:1592
+#: crates/zfs-toolbox-common/src/actions.rs:1595
 msgid "New device"
 msgstr "Neues Gerät"
 
-#: crates/zfs-toolbox-common/src/actions.rs:700
-#: crates/zfs-toolbox-common/src/actions.rs:1796
+#: crates/zfs-toolbox-common/src/actions.rs:733
+#: crates/zfs-toolbox-common/src/actions.rs:1838
 msgid "Size"
 msgstr "Größe"
 
-#: crates/zfs-toolbox-common/src/actions.rs:701
+#: crates/zfs-toolbox-common/src/actions.rs:734
 msgid "“{}” is not a size."
 msgstr "„{}“ ist keine Größe."
 
-#: crates/zfs-toolbox-common/src/actions.rs:710
-#: crates/zfs-toolbox-common/src/actions.rs:1884
+#: crates/zfs-toolbox-common/src/actions.rs:743
+#: crates/zfs-toolbox-common/src/actions.rs:1926
 msgid "Key file"
 msgstr "Schlüsseldatei"
 
-#: crates/zfs-toolbox-common/src/actions.rs:719
+#: crates/zfs-toolbox-common/src/actions.rs:752
 msgid ""
 "The key file is a path on the server (/root/key) or an address https://…."
 msgstr ""
 "Die Schlüsseldatei ist ein Pfad auf dem Server (/root/key) oder eine Adresse "
 "https://…."
 
-#: crates/zfs-toolbox-common/src/actions.rs:744
-#: crates/zfs-toolbox-common/src/actions.rs:814
-#: crates/zfs-toolbox-common/src/actions.rs:1590
-#: crates/zfs-toolbox-common/src/actions.rs:2100
+#: crates/zfs-toolbox-common/src/actions.rs:777
+#: crates/zfs-toolbox-common/src/actions.rs:847
+#: crates/zfs-toolbox-common/src/actions.rs:1631
+#: crates/zfs-toolbox-common/src/actions.rs:2142
 msgid "New name"
 msgstr "Neuer Name"
 
-#: crates/zfs-toolbox-common/src/actions.rs:794
-#: crates/zfs-toolbox-common/src/actions.rs:799
-#: crates/zfs-toolbox-common/src/actions.rs:1593
-#: crates/zfs-toolbox-common/src/actions.rs:1605
+#: crates/zfs-toolbox-common/src/actions.rs:827
+#: crates/zfs-toolbox-common/src/actions.rs:832
+#: crates/zfs-toolbox-common/src/actions.rs:1634
+#: crates/zfs-toolbox-common/src/actions.rs:1647
 msgid "Tag"
 msgstr "Kennzeichen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:804
-#: crates/zfs-toolbox-common/src/actions.rs:1587
+#: crates/zfs-toolbox-common/src/actions.rs:837
+#: crates/zfs-toolbox-common/src/actions.rs:1628
 msgid "New dataset"
 msgstr "Neues Dataset"
 
-#: crates/zfs-toolbox-common/src/actions.rs:851
-#: crates/zfs-toolbox-common/src/actions.rs:1296
-#: crates/zfs-toolbox-common/src/actions.rs:1299
-#: crates/zfs-toolbox-common/src/actions.rs:1508
-#: crates/zfs-toolbox-common/src/actions.rs:1630
-#: crates/zfs-toolbox-common/src/actions.rs:1989
+#: crates/zfs-toolbox-common/src/actions.rs:884
+#: crates/zfs-toolbox-common/src/actions.rs:1330
+#: crates/zfs-toolbox-common/src/actions.rs:1333
+#: crates/zfs-toolbox-common/src/actions.rs:1543
+#: crates/zfs-toolbox-common/src/actions.rs:1672
+#: crates/zfs-toolbox-common/src/actions.rs:2031
 msgid "Value"
 msgstr "Wert"
 
-#: crates/zfs-toolbox-common/src/actions.rs:859
-#: crates/zfs-toolbox-common/src/actions.rs:1200
+#: crates/zfs-toolbox-common/src/actions.rs:892
+#: crates/zfs-toolbox-common/src/actions.rs:1234
 msgid "Dataset"
 msgstr "Dataset"
 
-#: crates/zfs-toolbox-common/src/actions.rs:865
-#: crates/zfs-toolbox-common/src/actions.rs:923
-#: crates/zfs-toolbox-common/src/actions.rs:1168
-#: crates/zfs-toolbox-tui/src/views.rs:867
-#: crates/zfs-toolbox-tui/src/views.rs:892
+#: crates/zfs-toolbox-common/src/actions.rs:898
+#: crates/zfs-toolbox-common/src/actions.rs:956
+#: crates/zfs-toolbox-common/src/actions.rs:1202
+#: crates/zfs-toolbox-tui/src/views.rs:875
+#: crates/zfs-toolbox-tui/src/views.rs:900
 msgid "Frequency"
 msgstr "Häufigkeit"
 
-#: crates/zfs-toolbox-common/src/actions.rs:894
-#: crates/zfs-toolbox-common/src/actions.rs:1231
+#: crates/zfs-toolbox-common/src/actions.rs:927
+#: crates/zfs-toolbox-common/src/actions.rs:1265
 msgid "Source dataset"
 msgstr "Quell-Dataset"
 
-#: crates/zfs-toolbox-common/src/actions.rs:908
-#: crates/zfs-toolbox-common/src/actions.rs:1244
+#: crates/zfs-toolbox-common/src/actions.rs:941
+#: crates/zfs-toolbox-common/src/actions.rs:1278
+#: crates/zfs-toolbox-common/src/sendrecv.rs:250
+#: crates/zfs-toolbox-common/src/sendrecv.rs:468
 msgid "SSH port"
 msgstr "SSH-Port"
 
-#: crates/zfs-toolbox-common/src/actions.rs:908
-#: crates/zfs-toolbox-common/src/actions.rs:1132
+#: crates/zfs-toolbox-common/src/actions.rs:941
+#: crates/zfs-toolbox-common/src/actions.rs:1166
+#: crates/zfs-toolbox-common/src/sendrecv.rs:468
 msgid "“{}” must be a whole number."
 msgstr "„{}“ muss eine ganze Zahl sein."
 
-#: crates/zfs-toolbox-common/src/actions.rs:916
-#: crates/zfs-toolbox-common/src/actions.rs:1236
+#: crates/zfs-toolbox-common/src/actions.rs:949
+#: crates/zfs-toolbox-common/src/actions.rs:1270
+#: crates/zfs-toolbox-common/src/sendrecv.rs:75
+#: crates/zfs-toolbox-common/src/sendrecv.rs:369
 msgid "Target dataset"
 msgstr "Ziel-Dataset"
 
-#: crates/zfs-toolbox-common/src/actions.rs:956
-#: crates/zfs-toolbox-common/src/actions.rs:1653
+#: crates/zfs-toolbox-common/src/actions.rs:989
+#: crates/zfs-toolbox-common/src/actions.rs:1695
 msgid "Address (URL)"
 msgstr "Adresse (URL)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:962
-#: crates/zfs-toolbox-common/src/actions.rs:1663
+#: crates/zfs-toolbox-common/src/actions.rs:995
+#: crates/zfs-toolbox-common/src/actions.rs:1705
 msgid "Address and port"
 msgstr "Adresse und Port"
 
-#: crates/zfs-toolbox-common/src/actions.rs:969
-#: crates/zfs-toolbox-common/src/actions.rs:1680
+#: crates/zfs-toolbox-common/src/actions.rs:1002
+#: crates/zfs-toolbox-common/src/actions.rs:1722
 msgid "Raw fill of the pool from which it is reported (%)"
 msgstr "Rohe Belegung des Pools, ab der er gemeldet wird (%)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:979
-#: crates/zfs-toolbox-common/src/actions.rs:1678
+#: crates/zfs-toolbox-common/src/actions.rs:1012
+#: crates/zfs-toolbox-common/src/actions.rs:1720
 msgid "Usable space used from which a warning is sent (%)"
 msgstr "Belegter nutzbarer Platz, ab dem eine Warnung gesendet wird (%)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:984
-#: crates/zfs-toolbox-common/src/actions.rs:1679
+#: crates/zfs-toolbox-common/src/actions.rs:1017
+#: crates/zfs-toolbox-common/src/actions.rs:1721
 msgid "Usable space used from which a critical alert is sent (%)"
 msgstr ""
 "Belegter nutzbarer Platz, ab dem ein kritischer Alarm gesendet wird (%)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:989
-#: crates/zfs-toolbox-common/src/actions.rs:1681
+#: crates/zfs-toolbox-common/src/actions.rs:1022
+#: crates/zfs-toolbox-common/src/actions.rs:1723
 msgid "Days without a scrub before a pool is reported"
 msgstr "Tage ohne Scrub, bevor ein Pool gemeldet wird"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1012
-#: crates/zfs-toolbox-common/src/actions.rs:1536
+#: crates/zfs-toolbox-common/src/actions.rs:1045
+#: crates/zfs-toolbox-common/src/actions.rs:1571
 msgid "New pool"
 msgstr "Neuer Pool"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1017
-#: crates/zfs-toolbox-common/src/actions.rs:1485
+#: crates/zfs-toolbox-common/src/actions.rs:1050
+#: crates/zfs-toolbox-common/src/actions.rs:1520
 msgid "Device"
 msgstr "Gerät"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1032
-#: crates/zfs-toolbox-common/src/actions.rs:2015
+#: crates/zfs-toolbox-common/src/actions.rs:1065
+#: crates/zfs-toolbox-common/src/actions.rs:2057
 msgid "Bookmark"
 msgstr "Lesezeichen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1069
-#: crates/zfs-toolbox-common/src/actions.rs:2051
+#: crates/zfs-toolbox-common/src/actions.rs:1102
+#: crates/zfs-toolbox-common/src/actions.rs:2093
 msgid "User or group name"
 msgstr "Benutzer- oder Gruppenname"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1087
+#: crates/zfs-toolbox-common/src/actions.rs:1121
 msgid "This action runs on this computer."
 msgstr "Diese Aktion läuft auf diesem Computer."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1110
-#: crates/zfs-toolbox-common/src/actions.rs:1666
-#: crates/zfs-toolbox-tui/src/main.rs:281
+#: crates/zfs-toolbox-common/src/actions.rs:1144
+#: crates/zfs-toolbox-common/src/actions.rs:1708
+#: crates/zfs-toolbox-common/src/sendrecv.rs:181
+#: crates/zfs-toolbox-common/src/sendrecv.rs:319
+#: crates/zfs-toolbox-common/src/sendrecv.rs:327
+#: crates/zfs-toolbox-common/src/sendrecv.rs:389
+#: crates/zfs-toolbox-tui/src/main.rs:331
 msgid "File"
 msgstr "Datei"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1116
+#: crates/zfs-toolbox-common/src/actions.rs:1150
 msgid ""
 "Dashboard saved to {}. In Grafana: Dashboards, New, Import, then choose this "
 "file and the Prometheus data source."
@@ -344,74 +354,74 @@ msgstr ""
 "Dashboard in {} gespeichert. In Grafana: Dashboards, New, Import, dann diese "
 "Datei und die Prometheus-Datenquelle wählen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1125
+#: crates/zfs-toolbox-common/src/actions.rs:1159
 msgid "This action runs on the server."
 msgstr "Diese Aktion läuft auf dem Server."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1141
-#: crates/zfs-toolbox-common/src/actions.rs:1177
+#: crates/zfs-toolbox-common/src/actions.rs:1175
+#: crates/zfs-toolbox-common/src/actions.rs:1211
 msgid "Latest snapshots kept"
 msgstr "Behaltene letzte Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1142
-#: crates/zfs-toolbox-common/src/actions.rs:1180
+#: crates/zfs-toolbox-common/src/actions.rs:1176
+#: crates/zfs-toolbox-common/src/actions.rs:1214
 msgid "Hourly snapshots kept"
 msgstr "Behaltene stündliche Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1143
-#: crates/zfs-toolbox-common/src/actions.rs:1181
+#: crates/zfs-toolbox-common/src/actions.rs:1177
+#: crates/zfs-toolbox-common/src/actions.rs:1215
 msgid "Daily snapshots kept"
 msgstr "Behaltene tägliche Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1144
-#: crates/zfs-toolbox-common/src/actions.rs:1182
+#: crates/zfs-toolbox-common/src/actions.rs:1178
+#: crates/zfs-toolbox-common/src/actions.rs:1216
 msgid "Weekly snapshots kept"
 msgstr "Behaltene wöchentliche Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1145
-#: crates/zfs-toolbox-common/src/actions.rs:1183
+#: crates/zfs-toolbox-common/src/actions.rs:1179
+#: crates/zfs-toolbox-common/src/actions.rs:1217
 msgid "Monthly snapshots kept"
 msgstr "Behaltene monatliche Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1146
-#: crates/zfs-toolbox-common/src/actions.rs:1184
+#: crates/zfs-toolbox-common/src/actions.rs:1180
+#: crates/zfs-toolbox-common/src/actions.rs:1218
 msgid "Yearly snapshots kept"
 msgstr "Behaltene jährliche Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1152
-#: crates/zfs-toolbox-common/src/labels.rs:320
+#: crates/zfs-toolbox-common/src/actions.rs:1186
+#: crates/zfs-toolbox-common/src/labels.rs:321
 msgid "Every 15 minutes"
 msgstr "Alle 15 Minuten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1153
-#: crates/zfs-toolbox-common/src/labels.rs:321
+#: crates/zfs-toolbox-common/src/actions.rs:1187
+#: crates/zfs-toolbox-common/src/labels.rs:322
 msgid "Every 30 minutes"
 msgstr "Alle 30 Minuten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1154
-#: crates/zfs-toolbox-common/src/labels.rs:322
+#: crates/zfs-toolbox-common/src/actions.rs:1188
+#: crates/zfs-toolbox-common/src/labels.rs:323
 msgid "Every hour"
 msgstr "Stündlich"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1155
+#: crates/zfs-toolbox-common/src/actions.rs:1189
 msgid "Every 4 hours"
 msgstr "Alle 4 Stunden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1156
+#: crates/zfs-toolbox-common/src/actions.rs:1190
 msgid "Every 12 hours"
 msgstr "Alle 12 Stunden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1157
-#: crates/zfs-toolbox-common/src/labels.rs:323
+#: crates/zfs-toolbox-common/src/actions.rs:1191
+#: crates/zfs-toolbox-common/src/labels.rs:324
 msgid "Every day"
 msgstr "Täglich"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1158
-#: crates/zfs-toolbox-common/src/labels.rs:324
+#: crates/zfs-toolbox-common/src/actions.rs:1192
+#: crates/zfs-toolbox-common/src/labels.rs:325
 msgid "Every week"
 msgstr "Wöchentlich"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1178
+#: crates/zfs-toolbox-common/src/actions.rs:1212
 msgid ""
 "Then the newest snapshot of each hour, day, week, month and year, as many as "
 "set below. Only the snapshots made by ZFS Toolbox (ztb-…) are removed, never "
@@ -421,22 +431,22 @@ msgstr ""
 "Monats und Jahres, so viele wie unten eingestellt. Nur von ZFS Toolbox "
 "erstellte Snapshots (ztb-…) werden entfernt, niemals gehaltene."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1204
-#: crates/zfs-toolbox-common/src/actions.rs:1246
-#: crates/zfs-toolbox-common/src/actions.rs:1926
-#: crates/zfs-toolbox-tui/src/views.rs:870
+#: crates/zfs-toolbox-common/src/actions.rs:1238
+#: crates/zfs-toolbox-common/src/actions.rs:1280
+#: crates/zfs-toolbox-common/src/actions.rs:1968
+#: crates/zfs-toolbox-tui/src/views.rs:878
 msgid "Also the datasets below"
 msgstr "Auch die Datasets darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1210
+#: crates/zfs-toolbox-common/src/actions.rs:1244
 msgid "Change the schedule…"
 msgstr "Zeitplan ändern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1212
+#: crates/zfs-toolbox-common/src/actions.rs:1246
 msgid "Schedule snapshots…"
 msgstr "Snapshots planen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1217
+#: crates/zfs-toolbox-common/src/actions.rs:1251
 msgid ""
 "Takes snapshots automatically and removes the old ones by the retention "
 "rules. The schedule runs on the server, even when the application is closed."
@@ -445,20 +455,20 @@ msgstr ""
 "Aufbewahrungsregeln. Der Zeitplan läuft auf dem Server, auch wenn die "
 "Anwendung geschlossen ist."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1227
+#: crates/zfs-toolbox-common/src/actions.rs:1261
 msgid "Letters, digits, - _ and ., e.g. home-to-nas."
 msgstr "Buchstaben, Ziffern, - _ und ., z. B. home-to-nas."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1237
+#: crates/zfs-toolbox-common/src/actions.rs:1271
 msgid "Created by the first transfer; it must not exist yet."
 msgstr ""
 "Wird bei der ersten Übertragung angelegt; es darf noch nicht existieren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1240
+#: crates/zfs-toolbox-common/src/actions.rs:1274
 msgid "Target server"
 msgstr "Zielserver"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1241
+#: crates/zfs-toolbox-common/src/actions.rs:1275
 msgid ""
 "Empty for this server. Otherwise the agent connects with SSH as root, with "
 "the key below; connect once by hand to accept the server's key."
@@ -467,38 +477,39 @@ msgstr ""
 "dem Schlüssel unten; verbinden Sie sich einmal von Hand, um den "
 "Serverschlüssel zu akzeptieren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1243
+#: crates/zfs-toolbox-common/src/actions.rs:1277
+#: crates/zfs-toolbox-common/src/sendrecv.rs:249
 msgid "SSH user"
 msgstr "SSH-Benutzer"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1245
+#: crates/zfs-toolbox-common/src/actions.rs:1279
 msgid "SSH key"
 msgstr "SSH-Schlüssel"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1248
+#: crates/zfs-toolbox-common/src/actions.rs:1282
 msgid "Send encrypted data as is (raw)"
 msgstr "Verschlüsselte Daten unverändert senden (raw)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1249
+#: crates/zfs-toolbox-common/src/actions.rs:1283
 msgid "The target receives the data encrypted and never needs the key."
 msgstr "Das Ziel erhält die Daten verschlüsselt und braucht nie den Schlüssel."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1255
+#: crates/zfs-toolbox-common/src/actions.rs:1289
 msgid ""
 "Retention of the snapshots on the target, by the same rules as the schedules."
 msgstr ""
 "Aufbewahrung der Snapshots auf dem Ziel, nach denselben Regeln wie die "
 "Zeitpläne."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1259
+#: crates/zfs-toolbox-common/src/actions.rs:1293
 msgid "Change the replication…"
 msgstr "Replikation ändern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1261
+#: crates/zfs-toolbox-common/src/actions.rs:1295
 msgid "Replicate…"
 msgstr "Replizieren…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1266
+#: crates/zfs-toolbox-common/src/actions.rs:1300
 msgid ""
 "Sends the snapshots of the dataset to another dataset, on this server or "
 "another one, then only the changes. Interrupted transfers resume."
@@ -507,15 +518,15 @@ msgstr ""
 "einem anderen Server, danach nur die Änderungen. Unterbrochene Übertragungen "
 "werden fortgesetzt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1276
+#: crates/zfs-toolbox-common/src/actions.rs:1310
 msgid "Changes the property “{}”."
 msgstr "Ändert die Eigenschaft „{}“."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1453
+#: crates/zfs-toolbox-common/src/actions.rs:1488
 msgid "Create a pool…"
 msgstr "Pool erstellen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1453
+#: crates/zfs-toolbox-common/src/actions.rs:1488
 msgid ""
 "Creates a pool on the given devices. Everything stored on these devices is "
 "lost."
@@ -523,12 +534,12 @@ msgstr ""
 "Erstellt einen Pool auf den angegebenen Geräten. Alles, was auf diesen "
 "Geräten gespeichert ist, geht verloren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1456
-#: crates/zfs-toolbox-common/src/actions.rs:1512
+#: crates/zfs-toolbox-common/src/actions.rs:1491
+#: crates/zfs-toolbox-common/src/actions.rs:1547
 msgid "Layout"
 msgstr "Aufbau"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1457
+#: crates/zfs-toolbox-common/src/actions.rs:1492
 msgid ""
 "Devices and groups as zpool expects them, e.g. “mirror /dev/disk/by-id/A /"
 "dev/disk/by-id/B log nvme0n1”. Keywords: mirror, raidz1, raidz2, raidz3, "
@@ -538,78 +549,78 @@ msgstr ""
 "dev/disk/by-id/B log nvme0n1“. Schlüsselwörter: mirror, raidz1, raidz2, "
 "raidz3, log, cache, spare, special, dedup."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1459
+#: crates/zfs-toolbox-common/src/actions.rs:1494
 msgid "Sector size (ashift)"
 msgstr "Sektorgröße (ashift)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1460
+#: crates/zfs-toolbox-common/src/actions.rs:1495
 msgid "Automatic"
 msgstr "Automatisch"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1465
-#: crates/zfs-toolbox-common/src/actions.rs:1807
+#: crates/zfs-toolbox-common/src/actions.rs:1500
+#: crates/zfs-toolbox-common/src/actions.rs:1849
 msgid "Compression"
 msgstr "Komprimierung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1466
-#: crates/zfs-toolbox-common/src/actions.rs:1802
-#: crates/zfs-toolbox-tui/src/views.rs:519 crates/zfs-toolbox/src/pages.rs:405
+#: crates/zfs-toolbox-common/src/actions.rs:1501
+#: crates/zfs-toolbox-common/src/actions.rs:1844
+#: crates/zfs-toolbox-tui/src/views.rs:526 crates/zfs-toolbox/src/pages.rs:408
 msgid "Mount point"
 msgstr "Einhängepunkt"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1468
+#: crates/zfs-toolbox-common/src/actions.rs:1503
 msgid "Other pool properties"
 msgstr "Weitere Pool-Eigenschaften"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1469
+#: crates/zfs-toolbox-common/src/actions.rs:1504
 msgid "name=value pairs separated by spaces (zpool create -o)."
 msgstr "Name=Wert-Paare, durch Leerzeichen getrennt (zpool create -o)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1472
+#: crates/zfs-toolbox-common/src/actions.rs:1507
 msgid "Other properties of the root dataset"
 msgstr "Weitere Eigenschaften des Wurzel-Datasets"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1473
+#: crates/zfs-toolbox-common/src/actions.rs:1508
 msgid "name=value pairs separated by spaces (zpool create -O)."
 msgstr "Name=Wert-Paare, durch Leerzeichen getrennt (zpool create -O)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1475
-#: crates/zfs-toolbox-common/src/actions.rs:1515
+#: crates/zfs-toolbox-common/src/actions.rs:1510
+#: crates/zfs-toolbox-common/src/actions.rs:1550
 msgid "Force (devices in use or of different sizes)"
 msgstr "Erzwingen (Geräte in Benutzung oder unterschiedlich groß)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1477
+#: crates/zfs-toolbox-common/src/actions.rs:1512
 msgid "Find pools to import"
 msgstr "Importierbare Pools suchen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1477
+#: crates/zfs-toolbox-common/src/actions.rs:1512
 msgid "Lists the pools found on the disks of the server that are not imported."
 msgstr ""
 "Listet die Pools auf den Festplatten des Servers auf, die nicht importiert "
 "sind."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1478
+#: crates/zfs-toolbox-common/src/actions.rs:1513
 msgid "Import a pool…"
 msgstr "Pool importieren …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1478
+#: crates/zfs-toolbox-common/src/actions.rs:1513
 msgid "Imports a pool found on the disks of the server."
 msgstr ""
 "Importiert einen Pool, der auf den Festplatten des Servers gefunden wurde."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1480
+#: crates/zfs-toolbox-common/src/actions.rs:1515
 msgid "New name (optional)"
 msgstr "Neuer Name (optional)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1481
+#: crates/zfs-toolbox-common/src/actions.rs:1516
 msgid "Force (pool last used by another system)"
 msgstr "Erzwingen (Pool zuletzt von einem anderen System benutzt)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1483
+#: crates/zfs-toolbox-common/src/actions.rs:1518
 msgid "Recent events"
 msgstr "Letzte Ereignisse"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1483
+#: crates/zfs-toolbox-common/src/actions.rs:1518
 msgid ""
 "Shows the recent events of the ZFS module (zpool events): errors, device "
 "changes, scrubs."
@@ -617,11 +628,11 @@ msgstr ""
 "Zeigt die letzten Ereignisse des ZFS-Moduls (zpool events): Fehler, "
 "Geräteänderungen, Scrubs."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1484
+#: crates/zfs-toolbox-common/src/actions.rs:1519
 msgid "Erase a ZFS label…"
 msgstr "ZFS-Label löschen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1484
+#: crates/zfs-toolbox-common/src/actions.rs:1519
 msgid ""
 "Removes the ZFS label of a device that no longer belongs to an imported "
 "pool, so that it can be reused. Use it only on a device you are sure about."
@@ -630,99 +641,99 @@ msgstr ""
 "gehört, damit es wiederverwendet werden kann. Nur bei einem Gerät verwenden, "
 "bei dem Sie sicher sind."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1485
+#: crates/zfs-toolbox-common/src/actions.rs:1520
 msgid "e.g. /dev/disk/by-id/ata-…"
 msgstr "z. B. /dev/disk/by-id/ata-…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1486
+#: crates/zfs-toolbox-common/src/actions.rs:1521
 msgid "Force (label of an exported or foreign pool)"
 msgstr "Erzwingen (Label eines exportierten oder fremden Pools)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1493
+#: crates/zfs-toolbox-common/src/actions.rs:1528
 msgid "Pause the scrub"
 msgstr "Scrub anhalten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1493
+#: crates/zfs-toolbox-common/src/actions.rs:1528
 msgid "Pauses the scrub; starting it again resumes where it stopped."
 msgstr ""
 "Hält den Scrub an; ein erneuter Start setzt dort fort, wo er angehalten "
 "wurde."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1494
-#: crates/zfs-toolbox-common/src/actions.rs:1498
+#: crates/zfs-toolbox-common/src/actions.rs:1529
+#: crates/zfs-toolbox-common/src/actions.rs:1533
 msgid "Cancels the running scrub."
 msgstr "Bricht den laufenden Scrub ab."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1494
-#: crates/zfs-toolbox-common/src/actions.rs:1498
+#: crates/zfs-toolbox-common/src/actions.rs:1529
+#: crates/zfs-toolbox-common/src/actions.rs:1533
 msgid "Stop the scrub"
 msgstr "Scrub abbrechen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1497
+#: crates/zfs-toolbox-common/src/actions.rs:1532
 msgid "Resume the scrub"
 msgstr "Scrub fortsetzen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1497
+#: crates/zfs-toolbox-common/src/actions.rs:1532
 msgid "Resumes the paused scrub where it stopped."
 msgstr "Setzt den angehaltenen Scrub dort fort, wo er stand."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1500
+#: crates/zfs-toolbox-common/src/actions.rs:1535
 msgid ""
 "Reads and checks every block of the pool. The pool stays usable but slower."
 msgstr ""
 "Liest und prüft jeden Block des Pools. Der Pool bleibt nutzbar, aber "
 "langsamer."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1500
+#: crates/zfs-toolbox-common/src/actions.rs:1535
 msgid "Start a scrub"
 msgstr "Scrub starten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1503
+#: crates/zfs-toolbox-common/src/actions.rs:1538
 msgid "Start a TRIM"
 msgstr "TRIM starten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1503
+#: crates/zfs-toolbox-common/src/actions.rs:1538
 msgid "Tells SSDs which blocks are free."
 msgstr "Teilt SSDs mit, welche Blöcke frei sind."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1504
+#: crates/zfs-toolbox-common/src/actions.rs:1539
 msgid "Stop the TRIM"
 msgstr "TRIM abbrechen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1504
+#: crates/zfs-toolbox-common/src/actions.rs:1539
 msgid "Stops a running TRIM."
 msgstr "Bricht ein laufendes TRIM ab."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1505
-#: crates/zfs-toolbox-common/src/actions.rs:1555
+#: crates/zfs-toolbox-common/src/actions.rs:1540
+#: crates/zfs-toolbox-common/src/actions.rs:1590
 msgid "Clear errors"
 msgstr "Fehler zurücksetzen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1505
+#: crates/zfs-toolbox-common/src/actions.rs:1540
 msgid "Resets the error counters of every device of the pool."
 msgstr "Setzt die Fehlerzähler aller Geräte des Pools zurück."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1506
+#: crates/zfs-toolbox-common/src/actions.rs:1541
 msgid "Changes a property of the pool."
 msgstr "Ändert eine Eigenschaft des Pools."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1506
-#: crates/zfs-toolbox-common/src/actions.rs:1987
+#: crates/zfs-toolbox-common/src/actions.rs:1541
+#: crates/zfs-toolbox-common/src/actions.rs:2029
 msgid "Set a property…"
 msgstr "Eigenschaft setzen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1510
+#: crates/zfs-toolbox-common/src/actions.rs:1545
 msgid "Add devices…"
 msgstr "Geräte hinzufügen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1510
+#: crates/zfs-toolbox-common/src/actions.rs:1545
 msgid ""
 "Adds devices to the pool. Data devices cannot always be removed afterwards."
 msgstr ""
 "Fügt dem Pool Geräte hinzu. Datengeräte lassen sich danach nicht immer "
 "wieder entfernen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1513
+#: crates/zfs-toolbox-common/src/actions.rs:1548
 msgid ""
 "e.g. “mirror sdc sdd”, “log nvme0n1”, “cache nvme1n1”, “spare sde”, “special "
 "mirror nvme2n1 nvme3n1”."
@@ -730,11 +741,11 @@ msgstr ""
 "z. B. „mirror sdc sdd“, „log nvme0n1“, „cache nvme1n1“, „spare sde“, "
 "„special mirror nvme2n1 nvme3n1“."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1517
+#: crates/zfs-toolbox-common/src/actions.rs:1552
 msgid "Export…"
 msgstr "Exportieren …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1517
+#: crates/zfs-toolbox-common/src/actions.rs:1552
 msgid ""
 "Unmounts every dataset and exports the pool. It is no longer usable until it "
 "is imported again."
@@ -742,28 +753,28 @@ msgstr ""
 "Hängt alle Datasets aus und exportiert den Pool. Er ist erst nach einem "
 "erneuten Import wieder nutzbar."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1518
-#: crates/zfs-toolbox-common/src/actions.rs:1521
+#: crates/zfs-toolbox-common/src/actions.rs:1553
+#: crates/zfs-toolbox-common/src/actions.rs:1556
 msgid "Force the unmount"
 msgstr "Aushängen erzwingen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1520
+#: crates/zfs-toolbox-common/src/actions.rs:1555
 msgid "Destroys the pool and everything it contains. This cannot be undone."
 msgstr ""
 "Zerstört den Pool und seinen gesamten Inhalt. Dies kann nicht rückgängig "
 "gemacht werden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1520
-#: crates/zfs-toolbox-common/src/actions.rs:1609
-#: crates/zfs-toolbox-common/src/actions.rs:2107
+#: crates/zfs-toolbox-common/src/actions.rs:1555
+#: crates/zfs-toolbox-common/src/actions.rs:1651
+#: crates/zfs-toolbox-common/src/actions.rs:2149
 msgid "Destroy…"
 msgstr "Zerstören …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1523
+#: crates/zfs-toolbox-common/src/actions.rs:1558
 msgid "History"
 msgstr "Verlauf"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1523
+#: crates/zfs-toolbox-common/src/actions.rs:1558
 msgid ""
 "Shows every command that changed the pool since its creation (zpool "
 "history), with who ran it."
@@ -771,11 +782,11 @@ msgstr ""
 "Zeigt jeden Befehl, der den Pool seit seiner Erstellung geändert hat (zpool "
 "history), mit dem ausführenden Benutzer."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1524
+#: crates/zfs-toolbox-common/src/actions.rs:1559
 msgid "I/O statistics"
 msgstr "E/A-Statistik"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1524
+#: crates/zfs-toolbox-common/src/actions.rs:1559
 msgid ""
 "Shows the operations and bandwidth of every device since the pool was "
 "imported (zpool iostat -v)."
@@ -783,11 +794,11 @@ msgstr ""
 "Zeigt Operationen und Bandbreite jedes Geräts seit dem Import des Pools "
 "(zpool iostat -v)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1525
+#: crates/zfs-toolbox-common/src/actions.rs:1560
 msgid "Create a checkpoint"
 msgstr "Checkpoint erstellen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1525
+#: crates/zfs-toolbox-common/src/actions.rs:1560
 msgid ""
 "Records the whole state of the pool, to go back to it before a risky change "
 "(zpool import --rewind-to-checkpoint). Space held by the checkpoint is not "
@@ -798,11 +809,11 @@ msgstr ""
 "Checkpoint belegter Platz wird nicht freigegeben, und solange er existiert, "
 "können keine Geräte entfernt werden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1526
+#: crates/zfs-toolbox-common/src/actions.rs:1561
 msgid "Discard the checkpoint"
 msgstr "Checkpoint verwerfen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1526
+#: crates/zfs-toolbox-common/src/actions.rs:1561
 msgid ""
 "Removes the checkpoint and frees the space it holds. The pool can no longer "
 "go back to it."
@@ -810,12 +821,12 @@ msgstr ""
 "Entfernt den Checkpoint und gibt seinen Platz frei. Der Pool kann nicht mehr "
 "dorthin zurückkehren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1527
 #: crates/zfs-toolbox-common/src/actions.rs:1562
+#: crates/zfs-toolbox-common/src/actions.rs:1597
 msgid "Initialize…"
 msgstr "Initialisieren…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1527
+#: crates/zfs-toolbox-common/src/actions.rs:1562
 msgid ""
 "Writes to the unallocated space of every device, to avoid the first-write "
 "penalty of some virtual or thin-provisioned disks."
@@ -824,34 +835,34 @@ msgstr ""
 "Verzögerung mancher virtueller oder dünn bereitgestellter Datenträger zu "
 "vermeiden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1528
 #: crates/zfs-toolbox-common/src/actions.rs:1563
+#: crates/zfs-toolbox-common/src/actions.rs:1598
 msgid "Action"
 msgstr "Aktion"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1529
 #: crates/zfs-toolbox-common/src/actions.rs:1564
+#: crates/zfs-toolbox-common/src/actions.rs:1599
 msgid "Start or resume"
 msgstr "Starten oder fortsetzen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1530
 #: crates/zfs-toolbox-common/src/actions.rs:1565
+#: crates/zfs-toolbox-common/src/actions.rs:1600
 msgid "Suspend"
 msgstr "Anhalten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1531
 #: crates/zfs-toolbox-common/src/actions.rs:1566
-#: crates/zfs-toolbox/src/actions.rs:430
+#: crates/zfs-toolbox-common/src/actions.rs:1601
+#: crates/zfs-toolbox/src/actions.rs:465
 #: crates/zfs-toolbox/src/declarative.rs:108
 #: crates/zfs-toolbox/src/declarative.rs:157
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1534
+#: crates/zfs-toolbox-common/src/actions.rs:1569
 msgid "Enable all features…"
 msgstr "Alle Funktionen aktivieren…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1534
+#: crates/zfs-toolbox-common/src/actions.rs:1569
 msgid ""
 "Enables every feature supported by this version of OpenZFS (zpool upgrade). "
 "Systems with an older OpenZFS can then no longer import the pool, and this "
@@ -861,7 +872,7 @@ msgstr ""
 "upgrade). Systeme mit älterem OpenZFS können den Pool danach nicht mehr "
 "importieren; dies lässt sich nicht rückgängig machen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1535
+#: crates/zfs-toolbox-common/src/actions.rs:1570
 msgid ""
 "Detaches one disk of every mirror into a new pool, left exported, holding a "
 "copy of the data. The pool keeps the other disks and loses that redundancy."
@@ -870,11 +881,11 @@ msgstr ""
 "mit einer Kopie der Daten. Der Pool behält die übrigen Platten und verliert "
 "diese Redundanz."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1535
+#: crates/zfs-toolbox-common/src/actions.rs:1570
 msgid "Split the mirrors…"
 msgstr "Spiegel aufteilen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1538
+#: crates/zfs-toolbox-common/src/actions.rs:1573
 msgid ""
 "Gives the pool a new unique identifier (zpool reguid), for instance after "
 "cloning its disks. Replication bases are kept."
@@ -882,41 +893,41 @@ msgstr ""
 "Gibt dem Pool eine neue eindeutige Kennung (zpool reguid), etwa nach dem "
 "Klonen seiner Platten. Replikationsbasen bleiben erhalten."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1538
+#: crates/zfs-toolbox-common/src/actions.rs:1573
 msgid "New identifier…"
 msgstr "Neue Kennung…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1549
+#: crates/zfs-toolbox-common/src/actions.rs:1584
 msgid "Bring online"
 msgstr "Online schalten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1549
+#: crates/zfs-toolbox-common/src/actions.rs:1584
 msgid "Puts the device back into service."
 msgstr "Nimmt das Gerät wieder in Betrieb."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1550
+#: crates/zfs-toolbox-common/src/actions.rs:1585
 msgid "Use the whole size of a larger device"
 msgstr "Die volle Größe eines größeren Geräts nutzen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1552
+#: crates/zfs-toolbox-common/src/actions.rs:1587
 msgid "Stops using the device. Redundancy is reduced until it comes back."
 msgstr ""
 "Benutzt das Gerät nicht mehr. Die Redundanz ist bis zu seiner Rückkehr "
 "verringert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1552
+#: crates/zfs-toolbox-common/src/actions.rs:1587
 msgid "Take offline"
 msgstr "Offline schalten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1553
+#: crates/zfs-toolbox-common/src/actions.rs:1588
 msgid "Until the next reboot only"
 msgstr "Nur bis zum nächsten Neustart"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1555
+#: crates/zfs-toolbox-common/src/actions.rs:1590
 msgid "Resets the error counters of this device."
 msgstr "Setzt die Fehlerzähler dieses Geräts zurück."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1556
+#: crates/zfs-toolbox-common/src/actions.rs:1591
 msgid ""
 "Copies the data to a new device, then removes this one. Leave the new device "
 "empty after swapping a disk at the same place."
@@ -924,15 +935,15 @@ msgstr ""
 "Kopiert die Daten auf ein neues Gerät und entfernt dann dieses. Lassen Sie "
 "das neue Gerät leer, wenn eine Festplatte am selben Platz getauscht wurde."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1556
+#: crates/zfs-toolbox-common/src/actions.rs:1591
 msgid "Replace…"
 msgstr "Ersetzen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1559
+#: crates/zfs-toolbox-common/src/actions.rs:1594
 msgid "Add a mirror…"
 msgstr "Spiegel hinzufügen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1559
+#: crates/zfs-toolbox-common/src/actions.rs:1594
 msgid ""
 "Attaches a new device that mirrors this one. Everything stored on the new "
 "device is lost."
@@ -940,7 +951,7 @@ msgstr ""
 "Hängt ein neues Gerät an, das dieses spiegelt. Alles, was auf dem neuen "
 "Gerät gespeichert ist, geht verloren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1562
+#: crates/zfs-toolbox-common/src/actions.rs:1597
 msgid ""
 "Writes to the unallocated space of this device, to avoid the first-write "
 "penalty of some virtual or thin-provisioned disks."
@@ -949,17 +960,17 @@ msgstr ""
 "Verzögerung mancher virtueller oder dünn bereitgestellter Datenträger zu "
 "vermeiden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1571
+#: crates/zfs-toolbox-common/src/actions.rs:1606
 msgid "Detach from the mirror"
 msgstr "Vom Spiegel lösen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1571
+#: crates/zfs-toolbox-common/src/actions.rs:1606
 msgid "Removes this device from its mirror; the other devices keep the data."
 msgstr ""
 "Entfernt dieses Gerät aus seinem Spiegel; die anderen Geräte behalten die "
 "Daten."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1574
+#: crates/zfs-toolbox-common/src/actions.rs:1609
 msgid ""
 "Moves the data off this device, then removes it (log, cache and spare "
 "devices are removed at once)."
@@ -967,11 +978,11 @@ msgstr ""
 "Verschiebt die Daten von diesem Gerät und entfernt es dann (Log-, Cache- und "
 "Ersatzgeräte werden sofort entfernt)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1574
+#: crates/zfs-toolbox-common/src/actions.rs:1609
 msgid "Remove from the pool…"
 msgstr "Aus dem Pool entfernen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1583
+#: crates/zfs-toolbox-common/src/actions.rs:1624
 msgid ""
 "Returns the dataset to the state of this snapshot. Changes made since are "
 "lost."
@@ -979,51 +990,51 @@ msgstr ""
 "Setzt das Dataset auf den Stand dieses Snapshots zurück. Spätere Änderungen "
 "gehen verloren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1583
+#: crates/zfs-toolbox-common/src/actions.rs:1624
 msgid "Roll back…"
 msgstr "Zurücksetzen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1584
+#: crates/zfs-toolbox-common/src/actions.rs:1625
 msgid "Also destroy the more recent snapshots"
 msgstr "Auch die neueren Snapshots zerstören"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1586
+#: crates/zfs-toolbox-common/src/actions.rs:1627
 msgid "Clone…"
 msgstr "Klonen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1586
+#: crates/zfs-toolbox-common/src/actions.rs:1627
 msgid "Creates a writable dataset from this snapshot."
 msgstr "Erstellt aus diesem Snapshot ein beschreibbares Dataset."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1589
+#: crates/zfs-toolbox-common/src/actions.rs:1630
 msgid "Renames the snapshot."
 msgstr "Benennt den Snapshot um."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1589
-#: crates/zfs-toolbox-common/src/actions.rs:2095
+#: crates/zfs-toolbox-common/src/actions.rs:1630
+#: crates/zfs-toolbox-common/src/actions.rs:2137
 msgid "Rename…"
 msgstr "Umbenennen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1592
+#: crates/zfs-toolbox-common/src/actions.rs:1633
 msgid "Hold…"
 msgstr "Festhalten …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1592
+#: crates/zfs-toolbox-common/src/actions.rs:1633
 msgid "Prevents the snapshot from being destroyed until the hold is released."
 msgstr ""
 "Verhindert das Zerstören des Snapshots, bis die Sperre aufgehoben wird."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1594
-#: crates/zfs-toolbox-common/src/actions.rs:1606
-#: crates/zfs-toolbox-common/src/actions.rs:1610
+#: crates/zfs-toolbox-common/src/actions.rs:1635
+#: crates/zfs-toolbox-common/src/actions.rs:1648
+#: crates/zfs-toolbox-common/src/actions.rs:1652
 msgid "Also the snapshots of the same name below"
 msgstr "Auch die gleichnamigen Snapshots darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1596
+#: crates/zfs-toolbox-common/src/actions.rs:1637
 msgid "Changes since this snapshot…"
 msgstr "Änderungen seit diesem Snapshot…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1596
+#: crates/zfs-toolbox-common/src/actions.rs:1637
 msgid ""
 "Lists the files created (+), removed (-), modified (M) or renamed (R) since "
 "this snapshot (zfs diff)."
@@ -1031,19 +1042,19 @@ msgstr ""
 "Listet die seit diesem Snapshot erstellten (+), gelöschten (-), geänderten "
 "(M) oder umbenannten (R) Dateien auf (zfs diff)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1597
+#: crates/zfs-toolbox-common/src/actions.rs:1638
 msgid "Empty: up to the current state."
 msgstr "Leer: bis zum aktuellen Zustand."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1597
+#: crates/zfs-toolbox-common/src/actions.rs:1638
 msgid "Up to the snapshot"
 msgstr "Bis zum Snapshot"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1599
+#: crates/zfs-toolbox-common/src/actions.rs:1640
 msgid "Bookmark…"
 msgstr "Lesezeichen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1599
+#: crates/zfs-toolbox-common/src/actions.rs:1640
 msgid ""
 "Creates a bookmark of this snapshot: it takes no space, survives the "
 "snapshot and can still serve as the base of an incremental send."
@@ -1052,36 +1063,36 @@ msgstr ""
 "überdauert den Snapshot und kann weiterhin als Basis eines inkrementellen "
 "Sendens dienen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1604
+#: crates/zfs-toolbox-common/src/actions.rs:1646
 msgid "Release a hold…"
 msgstr "Sperre aufheben …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1604
+#: crates/zfs-toolbox-common/src/actions.rs:1646
 msgid "Removes a hold; the snapshot can be destroyed once it has none."
 msgstr "Hebt eine Sperre auf; ohne Sperren kann der Snapshot zerstört werden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1609
+#: crates/zfs-toolbox-common/src/actions.rs:1651
 msgid ""
 "Destroys the snapshot. The space it holds is freed. This cannot be undone."
 msgstr ""
 "Zerstört den Snapshot. Der belegte Platz wird frei. Dies kann nicht "
 "rückgängig gemacht werden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1611
+#: crates/zfs-toolbox-common/src/actions.rs:1653
 msgid "Destroy when the last hold is released"
 msgstr "Zerstören, sobald die letzte Sperre aufgehoben ist"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1619
-#: crates/zfs-toolbox-common/src/actions.rs:1629
+#: crates/zfs-toolbox-common/src/actions.rs:1661
+#: crates/zfs-toolbox-common/src/actions.rs:1671
 #: crates/zfs-toolbox/src/widgets.rs:280
 msgid "Change the value…"
 msgstr "Wert ändern …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1623
+#: crates/zfs-toolbox-common/src/actions.rs:1665
 msgid "Inherit…"
 msgstr "Erben …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1623
+#: crates/zfs-toolbox-common/src/actions.rs:1665
 msgid ""
 "Removes the local value: the property takes the value of the parent, or the "
 "default."
@@ -1089,12 +1100,12 @@ msgstr ""
 "Entfernt den lokalen Wert: Die Eigenschaft übernimmt den Wert des "
 "übergeordneten Datasets oder den Standardwert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1624
-#: crates/zfs-toolbox-common/src/actions.rs:1999
+#: crates/zfs-toolbox-common/src/actions.rs:1666
+#: crates/zfs-toolbox-common/src/actions.rs:2041
 msgid "Also below"
 msgstr "Auch darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1629
+#: crates/zfs-toolbox-common/src/actions.rs:1671
 msgid ""
 "Changes the module parameter now. Kept at every boot, it is written to /etc/"
 "modprobe.d/zfs-toolbox.conf; with the root on ZFS, also rebuild the "
@@ -1105,15 +1116,15 @@ msgstr ""
 "auf ZFS, auch das initramfs neu erzeugen (update-initramfs -u oder dracut -"
 "f)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1631
+#: crates/zfs-toolbox-common/src/actions.rs:1673
 msgid "Also at every boot"
 msgstr "Auch bei jedem Start"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1640
+#: crates/zfs-toolbox-common/src/actions.rs:1682
 msgid "Run now"
 msgstr "Jetzt ausführen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1640
+#: crates/zfs-toolbox-common/src/actions.rs:1682
 msgid ""
 "Starts the agent at once instead of waiting for its next run (every 15 "
 "minutes). The results appear here when it is done."
@@ -1121,11 +1132,11 @@ msgstr ""
 "Startet den Agenten sofort, statt auf den nächsten Lauf (alle 15 Minuten) zu "
 "warten. Die Ergebnisse erscheinen hier, sobald er fertig ist."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1643
+#: crates/zfs-toolbox-common/src/actions.rs:1685
 msgid "Notifications…"
 msgstr "Benachrichtigungen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1643
+#: crates/zfs-toolbox-common/src/actions.rs:1685
 msgid ""
 "Sends a report by e-mail (with the server's sendmail) and to the webhook, if "
 "any."
@@ -1133,38 +1144,38 @@ msgstr ""
 "Sendet einen Bericht per E-Mail (mit dem sendmail des Servers) und an den "
 "Webhook, falls vorhanden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1644
-#: crates/zfs-toolbox-tui/src/views.rs:952 crates/zfs-toolbox/src/pages.rs:950
+#: crates/zfs-toolbox-common/src/actions.rs:1686
+#: crates/zfs-toolbox-tui/src/views.rs:960 crates/zfs-toolbox/src/pages.rs:952
 msgid "Send"
 msgstr "Senden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1645
-#: crates/zfs-toolbox-common/src/labels.rs:353
+#: crates/zfs-toolbox-common/src/actions.rs:1687
+#: crates/zfs-toolbox-common/src/labels.rs:354
 msgid "When a job fails or a problem appears, and when it is resolved"
 msgstr ""
 "Wenn eine Aufgabe fehlschlägt oder ein Problem auftritt, und wenn es behoben "
 "ist"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1646
-#: crates/zfs-toolbox-common/src/labels.rs:355
+#: crates/zfs-toolbox-common/src/actions.rs:1688
+#: crates/zfs-toolbox-common/src/labels.rs:356
 msgid "After every run"
 msgstr "Nach jedem Lauf"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1647
-#: crates/zfs-toolbox-common/src/labels.rs:351
+#: crates/zfs-toolbox-common/src/actions.rs:1689
+#: crates/zfs-toolbox-common/src/labels.rs:352
 msgid "Never"
 msgstr "Nie"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1649
-#: crates/zfs-toolbox-tui/src/views.rs:959 crates/zfs-toolbox/src/pages.rs:954
+#: crates/zfs-toolbox-common/src/actions.rs:1691
+#: crates/zfs-toolbox-tui/src/views.rs:967 crates/zfs-toolbox/src/pages.rs:956
 msgid "E-mail address"
 msgstr "E-Mail-Adresse"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1651
+#: crates/zfs-toolbox-common/src/actions.rs:1693
 msgid "Send a test message"
 msgstr "Testnachricht senden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1651
+#: crates/zfs-toolbox-common/src/actions.rs:1693
 msgid ""
 "Sends a test message now, by e-mail and to the webhook, to check that the "
 "notifications reach you."
@@ -1172,15 +1183,15 @@ msgstr ""
 "Sendet jetzt eine Testnachricht per E-Mail und an den Webhook, um zu prüfen, "
 "dass die Benachrichtigungen ankommen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1652
+#: crates/zfs-toolbox-common/src/actions.rs:1694
 msgid "Change the webhook…"
 msgstr "Webhook ändern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1652
+#: crates/zfs-toolbox-common/src/actions.rs:1694
 msgid "Set a webhook…"
 msgstr "Webhook festlegen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1652
+#: crates/zfs-toolbox-common/src/actions.rs:1694
 msgid ""
 "The report is also posted as JSON to this address (Slack, Mattermost, Teams, "
 "Gotify…). It is stored readable by root only."
@@ -1188,19 +1199,19 @@ msgstr ""
 "Der Bericht wird außerdem als JSON an diese Adresse gesendet (Slack, "
 "Mattermost, Teams, Gotify…). Sie wird nur für root lesbar gespeichert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1657
+#: crates/zfs-toolbox-common/src/actions.rs:1699
 msgid "Remove the webhook"
 msgstr "Webhook entfernen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1657
+#: crates/zfs-toolbox-common/src/actions.rs:1699
 msgid "Stops sending the reports to the webhook."
 msgstr "Sendet die Berichte nicht mehr an den Webhook."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1662
+#: crates/zfs-toolbox-common/src/actions.rs:1704
 msgid "Change the address…"
 msgstr "Adresse ändern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1662
+#: crates/zfs-toolbox-common/src/actions.rs:1704
 msgid ""
 "Serves the metrics in the Prometheus format, now and at every boot. Keep "
 "127.0.0.1 to read them from this server only (through a reverse proxy or "
@@ -1212,19 +1223,19 @@ msgstr ""
 "einen Reverse-Proxy oder node_exporter); 0.0.0.0 oder [::] macht sie aus dem "
 "Netz erreichbar und gibt den Aufbau des Servers preis."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1662
+#: crates/zfs-toolbox-common/src/actions.rs:1704
 msgid "Start…"
 msgstr "Starten…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1663
+#: crates/zfs-toolbox-common/src/actions.rs:1705
 msgid "For example 127.0.0.1:9811, 0.0.0.0:9811 or [::]:9811."
 msgstr "Zum Beispiel 127.0.0.1:9811, 0.0.0.0:9811 oder [::]:9811."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1665
+#: crates/zfs-toolbox-common/src/actions.rs:1707
 msgid "Save the Grafana dashboard…"
 msgstr "Grafana-Dashboard speichern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1665
+#: crates/zfs-toolbox-common/src/actions.rs:1707
 msgid ""
 "Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in "
 "Grafana (Dashboards, New, Import) and choose the Prometheus data source that "
@@ -1234,11 +1245,12 @@ msgstr ""
 "Importieren Sie es in Grafana (Dashboards, New, Import) und wählen Sie die "
 "Prometheus-Datenquelle, die diesen Exporter abfragt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1669
+#: crates/zfs-toolbox-common/src/actions.rs:1711
+#: crates/zfs-toolbox/src/transfer.rs:85
 msgid "Stop"
 msgstr "Beenden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1669
+#: crates/zfs-toolbox-common/src/actions.rs:1711
 msgid ""
 "Stops serving the metrics, now and at boot. Monitoring that relies on them "
 "will report the server as down."
@@ -1246,7 +1258,7 @@ msgstr ""
 "Beendet die Bereitstellung der Metriken, sofort und beim Start. Eine "
 "Überwachung, die sie nutzt, meldet den Server dann als ausgefallen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1675
+#: crates/zfs-toolbox-common/src/actions.rs:1717
 msgid ""
 "At every run (every 15 minutes), the agent checks the pools and reports a "
 "problem when it appears and when it is resolved: by e-mail and webhook "
@@ -1258,19 +1270,19 @@ msgstr ""
 "(Benachrichtigungen) und auf den Desktops, die diesem Server folgen. Eine "
 "Prüfung abzuschalten ist eine sensible Änderung."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1675
+#: crates/zfs-toolbox-common/src/actions.rs:1717
 msgid "Change the checks…"
 msgstr "Prüfungen ändern…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1676
+#: crates/zfs-toolbox-common/src/actions.rs:1718
 msgid "A pool is not ONLINE"
 msgstr "Ein Pool ist nicht ONLINE"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1677
+#: crates/zfs-toolbox-common/src/actions.rs:1719
 msgid "Disk errors or data errors"
 msgstr "Datenträger- oder Datenfehler"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1678
+#: crates/zfs-toolbox-common/src/actions.rs:1720
 msgid ""
 "For each pool, the space its datasets can use (AVAIL of the root dataset, "
 "reservations of volumes counted as used), and for each dataset limited by "
@@ -1283,7 +1295,7 @@ msgstr ""
 "wird ZFS langsamer und es bleibt wenig Zeit zum Reagieren). 0 schaltet die "
 "Warnung ab."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1679
+#: crates/zfs-toolbox-common/src/actions.rs:1721
 msgid ""
 "Must be above the warning. Recommended: 90% (writes fail once nothing is "
 "left). 0 turns it off."
@@ -1291,7 +1303,7 @@ msgstr ""
 "Muss über der Warnung liegen. Empfohlen: 90 % (Schreibvorgänge schlagen "
 "fehl, sobald nichts mehr frei ist). 0 schaltet ihn ab."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1680
+#: crates/zfs-toolbox-common/src/actions.rs:1722
 msgid ""
 "CAP of zpool list: the blocks really written, without reservations. 0 turns "
 "the check off."
@@ -1299,7 +1311,7 @@ msgstr ""
 "CAP von zpool list: die tatsächlich geschriebenen Blöcke, ohne "
 "Reservierungen. 0 schaltet die Prüfung ab."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1681
+#: crates/zfs-toolbox-common/src/actions.rs:1723
 msgid ""
 "0 turns the check off. A pool never scrubbed is reported once the agent has "
 "known it for that long."
@@ -1307,19 +1319,19 @@ msgstr ""
 "0 schaltet die Prüfung ab. Ein nie gescrubbter Pool wird gemeldet, sobald "
 "der Agent ihn so lange kennt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1687
+#: crates/zfs-toolbox-common/src/actions.rs:1729
 msgid "Stop the notifications"
 msgstr "Benachrichtigungen beenden"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1687
+#: crates/zfs-toolbox-common/src/actions.rs:1729
 msgid "This computer no longer shows the problems of this server."
 msgstr "Dieser Computer zeigt die Probleme dieses Servers nicht mehr an."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1690
+#: crates/zfs-toolbox-common/src/actions.rs:1732
 msgid "Show on this desktop"
 msgstr "Auf diesem Desktop anzeigen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1690
+#: crates/zfs-toolbox-common/src/actions.rs:1732
 msgid ""
 "Shows a notification on this computer when a problem of this server appears "
 "or is resolved (failed job, health alert, server unreachable), even when the "
@@ -1337,20 +1349,20 @@ msgstr ""
 "Rechtsklick auf das Symbol, um das Fenster zu öffnen oder um zu beenden und "
 "die Überwachung zu stoppen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1692
+#: crates/zfs-toolbox-common/src/actions.rs:1734
 msgid "Show a test notification"
 msgstr "Testbenachrichtigung anzeigen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1692
+#: crates/zfs-toolbox-common/src/actions.rs:1734
 msgid "Shows a notification now on this computer."
 msgstr "Zeigt jetzt eine Benachrichtigung auf diesem Computer."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1698
-#: crates/zfs-toolbox-common/src/actions.rs:1707
+#: crates/zfs-toolbox-common/src/actions.rs:1740
+#: crates/zfs-toolbox-common/src/actions.rs:1749
 msgid "Pause"
 msgstr "Pausieren"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1698
+#: crates/zfs-toolbox-common/src/actions.rs:1740
 msgid ""
 "Stops taking and removing snapshots until the schedule is resumed. Existing "
 "snapshots stay."
@@ -1358,20 +1370,20 @@ msgstr ""
 "Erstellt und entfernt keine Snapshots mehr, bis der Zeitplan fortgesetzt "
 "wird. Vorhandene Snapshots bleiben."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1700
-#: crates/zfs-toolbox-common/src/actions.rs:1709
+#: crates/zfs-toolbox-common/src/actions.rs:1742
+#: crates/zfs-toolbox-common/src/actions.rs:1751
 msgid "Resume"
 msgstr "Fortsetzen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1700
+#: crates/zfs-toolbox-common/src/actions.rs:1742
 msgid "Takes and removes snapshots again."
 msgstr "Erstellt und entfernt wieder Snapshots."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1702
+#: crates/zfs-toolbox-common/src/actions.rs:1744
 msgid "Remove the schedule…"
 msgstr "Zeitplan entfernen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1702
+#: crates/zfs-toolbox-common/src/actions.rs:1744
 msgid ""
 "Stops the automatic snapshots of this dataset. Existing snapshots stay; "
 "destroy them by hand if needed."
@@ -1379,19 +1391,19 @@ msgstr ""
 "Beendet die automatischen Snapshots dieses Datasets. Vorhandene Snapshots "
 "bleiben; löschen Sie sie bei Bedarf von Hand."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1707
+#: crates/zfs-toolbox-common/src/actions.rs:1749
 msgid "Stops the transfers until the replication is resumed."
 msgstr "Hält die Übertragungen an, bis die Replikation fortgesetzt wird."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1709
+#: crates/zfs-toolbox-common/src/actions.rs:1751
 msgid "Sends the changes again."
 msgstr "Sendet wieder die Änderungen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1711
+#: crates/zfs-toolbox-common/src/actions.rs:1753
 msgid "Remove the replication…"
 msgstr "Replikation entfernen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1711
+#: crates/zfs-toolbox-common/src/actions.rs:1753
 msgid ""
 "Stops the transfers. The target and its snapshots stay. The hold ztb-repl-… "
 "that protects the last snapshot sent stays too: release it from the "
@@ -1402,47 +1414,47 @@ msgstr ""
 "Sie ihn im Menü des Snapshots frei, damit die Aufbewahrung ihn entfernen "
 "kann."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1725
+#: crates/zfs-toolbox-common/src/actions.rs:1767
 msgid "Default"
 msgstr "Standard"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1747
+#: crates/zfs-toolbox-common/src/actions.rs:1789
 msgid "{} · {} Empty: inherited."
 msgstr "{} · {} Leer: geerbt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1756
+#: crates/zfs-toolbox-common/src/actions.rs:1798
 #: crates/zfs-toolbox-common/src/propinfo.rs:215
 msgid "Chosen at creation, cannot be changed afterwards."
 msgstr "Bei der Erstellung gewählt, danach nicht änderbar."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1785
+#: crates/zfs-toolbox-common/src/actions.rs:1827
 msgid "Below this dataset; a/b also creates the missing a."
 msgstr "Unterhalb dieses Datasets; a/b legt auch das fehlende a an."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1789
-#: crates/zfs-toolbox-tui/src/views.rs:514 crates/zfs-toolbox/src/pages.rs:392
+#: crates/zfs-toolbox-common/src/actions.rs:1831
+#: crates/zfs-toolbox-tui/src/views.rs:521 crates/zfs-toolbox/src/pages.rs:395
 msgid "Type"
 msgstr "Typ"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1791
+#: crates/zfs-toolbox-common/src/actions.rs:1833
 #: crates/zfs-toolbox-common/src/labels.rs:163
 msgid "Filesystem"
 msgstr "Dateisystem"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1792
+#: crates/zfs-toolbox-common/src/actions.rs:1834
 #: crates/zfs-toolbox-common/src/labels.rs:164
 msgid "Volume (zvol)"
 msgstr "Volume (zvol)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1796
+#: crates/zfs-toolbox-common/src/actions.rs:1838
 msgid "e.g. 20G"
 msgstr "z. B. 20G"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1798
+#: crates/zfs-toolbox-common/src/actions.rs:1840
 msgid "Thin provisioning"
 msgstr "Dünne Bereitstellung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1799
+#: crates/zfs-toolbox-common/src/actions.rs:1841
 msgid ""
 "Takes space only as data is written (zfs create -s); otherwise the whole "
 "size is reserved."
@@ -1450,7 +1462,7 @@ msgstr ""
 "Belegt Platz erst beim Schreiben (zfs create -s); sonst wird die ganze Größe "
 "reserviert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1803
+#: crates/zfs-toolbox-common/src/actions.rs:1845
 msgid ""
 "mountpoint · A path, none or legacy. Empty: inherited (below the mount point "
 "of the parent)."
@@ -1458,213 +1470,213 @@ msgstr ""
 "mountpoint · Ein Pfad, none oder legacy. Leer: geerbt (unter dem "
 "Einhängepunkt des übergeordneten Datasets)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1805
+#: crates/zfs-toolbox-common/src/actions.rs:1847
 msgid "Can be mounted"
 msgstr "Einhängbar"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1807
+#: crates/zfs-toolbox-common/src/actions.rs:1849
 #: crates/zfs-toolbox-common/src/labels.rs:103
 msgid "Data"
 msgstr "Daten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1808
+#: crates/zfs-toolbox-common/src/actions.rs:1850
 msgid "Record size"
 msgstr "Datensatzgröße"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1809
+#: crates/zfs-toolbox-common/src/actions.rs:1851
 msgid "Volume block size"
 msgstr "Blockgröße des Volumes"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1810
+#: crates/zfs-toolbox-common/src/actions.rs:1852
 msgid "Checksum"
 msgstr "Prüfsumme"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1811
+#: crates/zfs-toolbox-common/src/actions.rs:1853
 msgid "Deduplication"
 msgstr "Deduplizierung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1812
+#: crates/zfs-toolbox-common/src/actions.rs:1854
 msgid "Copies"
 msgstr "Kopien"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1813
+#: crates/zfs-toolbox-common/src/actions.rs:1855
 msgid "Synchronous writes"
 msgstr "Synchrone Schreibvorgänge"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1814
+#: crates/zfs-toolbox-common/src/actions.rs:1856
 msgid "Log bias"
 msgstr "Log-Ausrichtung (logbias)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1815
+#: crates/zfs-toolbox-common/src/actions.rs:1857
 msgid "Redundant metadata"
 msgstr "Redundante Metadaten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1816
+#: crates/zfs-toolbox-common/src/actions.rs:1858
 msgid "Small blocks on the special device"
 msgstr "Kleine Blöcke auf dem Special-Gerät"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1817
+#: crates/zfs-toolbox-common/src/actions.rs:1859
 msgid "Memory cache (ARC)"
 msgstr "Speicher-Cache (ARC)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1818
+#: crates/zfs-toolbox-common/src/actions.rs:1860
 msgid "Cache device (L2ARC)"
 msgstr "Cache-Gerät (L2ARC)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1819
-#: crates/zfs-toolbox-tui/src/views.rs:174
+#: crates/zfs-toolbox-common/src/actions.rs:1861
+#: crates/zfs-toolbox-tui/src/views.rs:175
 #: crates/zfs-toolbox/src/widgets.rs:217
 msgid "Read-only"
 msgstr "Schreibgeschützt"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1821
+#: crates/zfs-toolbox-common/src/actions.rs:1863
 msgid "Access time"
 msgstr "Zugriffszeit"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1821
+#: crates/zfs-toolbox-common/src/actions.rs:1863
 msgid "Files"
 msgstr "Dateien"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1822
+#: crates/zfs-toolbox-common/src/actions.rs:1864
 msgid "Relative access time"
 msgstr "Relative Zugriffszeit"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1823
+#: crates/zfs-toolbox-common/src/actions.rs:1865
 msgid "Extended attributes"
 msgstr "Erweiterte Attribute"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1824
+#: crates/zfs-toolbox-common/src/actions.rs:1866
 msgid "Access control lists"
 msgstr "Zugriffssteuerungslisten"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1825
+#: crates/zfs-toolbox-common/src/actions.rs:1867
 msgid "ACL inheritance"
 msgstr "ACL-Vererbung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1826
+#: crates/zfs-toolbox-common/src/actions.rs:1868
 msgid "ACL mode"
 msgstr "ACL-Modus"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1827
+#: crates/zfs-toolbox-common/src/actions.rs:1869
 msgid "Dnode size"
 msgstr "Dnode-Größe"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1828
+#: crates/zfs-toolbox-common/src/actions.rs:1870
 msgid "Programs can run"
 msgstr "Programme ausführbar"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1829
+#: crates/zfs-toolbox-common/src/actions.rs:1871
 msgid "Setuid"
 msgstr "Setuid"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1830
+#: crates/zfs-toolbox-common/src/actions.rs:1872
 msgid "Device files"
 msgstr "Gerätedateien"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1831
+#: crates/zfs-toolbox-common/src/actions.rs:1873
 msgid "Snapshot directory (.zfs)"
 msgstr "Snapshot-Verzeichnis (.zfs)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1832
+#: crates/zfs-toolbox-common/src/actions.rs:1874
 msgid "Case sensitivity"
 msgstr "Groß-/Kleinschreibung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1833
+#: crates/zfs-toolbox-common/src/actions.rs:1875
 msgid "Unicode normalization"
 msgstr "Unicode-Normalisierung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1834
+#: crates/zfs-toolbox-common/src/actions.rs:1876
 msgid "UTF-8 names only"
 msgstr "Nur UTF-8-Namen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1835
+#: crates/zfs-toolbox-common/src/actions.rs:1877
 msgid "NFS sharing"
 msgstr "NFS-Freigabe"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1836
+#: crates/zfs-toolbox-common/src/actions.rs:1878
 msgid "SMB sharing"
 msgstr "SMB-Freigabe"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1838
+#: crates/zfs-toolbox-common/src/actions.rs:1880
 msgid "Volume"
 msgstr "Volume"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1838
+#: crates/zfs-toolbox-common/src/actions.rs:1880
 msgid "Volume mode"
 msgstr "Volume-Modus"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1839
+#: crates/zfs-toolbox-common/src/actions.rs:1881
 msgid "Snapshot devices"
 msgstr "Snapshot-Geräte"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1841
+#: crates/zfs-toolbox-common/src/actions.rs:1883
 msgid "Quota"
 msgstr "Quota"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1841
-#: crates/zfs-toolbox-common/src/actions.rs:1843
-#: crates/zfs-toolbox-tui/src/views.rs:315
+#: crates/zfs-toolbox-common/src/actions.rs:1883
+#: crates/zfs-toolbox-common/src/actions.rs:1885
+#: crates/zfs-toolbox-tui/src/views.rs:316
 msgid "Space"
 msgstr "Platz"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1842
+#: crates/zfs-toolbox-common/src/actions.rs:1884
 msgid "Quota of the dataset itself"
 msgstr "Quota des Datasets selbst"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1843
+#: crates/zfs-toolbox-common/src/actions.rs:1885
 msgid "Reservation"
 msgstr "Reservierung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1844
+#: crates/zfs-toolbox-common/src/actions.rs:1886
 msgid "Reservation of the dataset itself"
 msgstr "Reservierung des Datasets selbst"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1845
+#: crates/zfs-toolbox-common/src/actions.rs:1887
 msgid "Maximum number of datasets"
 msgstr "Höchstzahl an Datasets"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1846
+#: crates/zfs-toolbox-common/src/actions.rs:1888
 msgid "Maximum number of snapshots"
 msgstr "Höchstzahl an Snapshots"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1850
+#: crates/zfs-toolbox-common/src/actions.rs:1892
 msgid "Encrypt"
 msgstr "Verschlüsseln"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1851
+#: crates/zfs-toolbox-common/src/actions.rs:1893
 msgid "Off: the dataset inherits the encryption of the parent, if any."
 msgstr ""
 "Aus: das Dataset erbt die Verschlüsselung des übergeordneten Datasets, falls "
 "vorhanden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1853
-#: crates/zfs-toolbox-tui/src/views.rs:523 crates/zfs-toolbox/src/pages.rs:418
+#: crates/zfs-toolbox-common/src/actions.rs:1895
+#: crates/zfs-toolbox-tui/src/views.rs:530 crates/zfs-toolbox/src/pages.rs:421
 msgid "Encryption"
 msgstr "Verschlüsselung"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1855
+#: crates/zfs-toolbox-common/src/actions.rs:1897
 msgid "Algorithm"
 msgstr "Algorithmus"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1860
+#: crates/zfs-toolbox-common/src/actions.rs:1902
 msgid "Key"
 msgstr "Schlüssel"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1862
-#: crates/zfs-toolbox-common/src/actions.rs:1877
-#: crates/zfs-toolbox-common/src/actions.rs:1961
+#: crates/zfs-toolbox-common/src/actions.rs:1904
+#: crates/zfs-toolbox-common/src/actions.rs:1919
+#: crates/zfs-toolbox-common/src/actions.rs:2003
 msgid "Passphrase"
 msgstr "Passphrase"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1863
+#: crates/zfs-toolbox-common/src/actions.rs:1905
 msgid "Hex key, file on the server"
 msgstr "Hex-Schlüssel, Datei auf dem Server"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1864
+#: crates/zfs-toolbox-common/src/actions.rs:1906
 msgid "Raw key, file on the server"
 msgstr "Rohschlüssel, Datei auf dem Server"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1885
+#: crates/zfs-toolbox-common/src/actions.rs:1927
 msgid ""
 "keylocation · Path on the server (/root/keys/data.key) or https://…. The key "
 "must already be there."
@@ -1672,24 +1684,24 @@ msgstr ""
 "keylocation · Pfad auf dem Server (/root/keys/data.key) oder https://…. Der "
 "Schlüssel muss dort bereits liegen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1896
+#: crates/zfs-toolbox-common/src/actions.rs:1938
 msgid "Other properties"
 msgstr "Weitere Eigenschaften"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1897
+#: crates/zfs-toolbox-common/src/actions.rs:1939
 msgid "name=value pairs separated by spaces, e.g. com.example:backup=daily."
 msgstr ""
 "Paare name=wert durch Leerzeichen getrennt, z. B. com.example:backup=daily."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1899
+#: crates/zfs-toolbox-common/src/actions.rs:1941
 msgid "Others"
 msgstr "Sonstiges"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1912
+#: crates/zfs-toolbox-common/src/actions.rs:1954
 msgid "Create a dataset…"
 msgstr "Dataset erstellen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1913
+#: crates/zfs-toolbox-common/src/actions.rs:1955
 msgid ""
 "Creates a filesystem or a volume (zvol) inside this dataset, with its "
 "properties. Properties left on “Inherited” take the value of the parent, or "
@@ -1699,51 +1711,51 @@ msgstr ""
 "Eigenschaften. Auf „Geerbt“ belassene Eigenschaften übernehmen den Wert des "
 "übergeordneten Datasets oder den Standardwert."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1921
+#: crates/zfs-toolbox-common/src/actions.rs:1963
 msgid "Snapshot now…"
 msgstr "Jetzt Snapshot …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1922
+#: crates/zfs-toolbox-common/src/actions.rs:1964
 msgid "Records the current state of the dataset."
 msgstr "Hält den aktuellen Stand des Datasets fest."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1935
+#: crates/zfs-toolbox-common/src/actions.rs:1977
 msgid "Unmount"
 msgstr "Aushängen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1936
+#: crates/zfs-toolbox-common/src/actions.rs:1978
 msgid "Unmounts the dataset."
 msgstr "Hängt das Dataset aus."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1940
+#: crates/zfs-toolbox-common/src/actions.rs:1982
 msgid "Force (files in use)"
 msgstr "Erzwingen (Dateien in Benutzung)"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1947
+#: crates/zfs-toolbox-common/src/actions.rs:1989
 msgid "Mount"
 msgstr "Einhängen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1948
+#: crates/zfs-toolbox-common/src/actions.rs:1990
 msgid "Mounts the dataset at its mount point."
 msgstr "Hängt das Dataset an seinem Einhängepunkt ein."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1963
+#: crates/zfs-toolbox-common/src/actions.rs:2005
 msgid "Mount once loaded"
 msgstr "Nach dem Laden einhängen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1965
+#: crates/zfs-toolbox-common/src/actions.rs:2007
 msgid "Loads the encryption key, which gives access to the data."
 msgstr "Lädt den Schlüssel, der den Zugriff auf die Daten freigibt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1968
+#: crates/zfs-toolbox-common/src/actions.rs:2010
 msgid "Loads the encryption key from {}."
 msgstr "Lädt den Schlüssel aus {}."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1974
+#: crates/zfs-toolbox-common/src/actions.rs:2016
 msgid "Load the key…"
 msgstr "Schlüssel laden …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1977
+#: crates/zfs-toolbox-common/src/actions.rs:2019
 msgid ""
 "Removes the key from memory: the data is no longer accessible until it is "
 "loaded again."
@@ -1751,19 +1763,19 @@ msgstr ""
 "Entfernt den Schlüssel aus dem Speicher: Die Daten sind erst nach erneutem "
 "Laden wieder zugänglich."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1977
+#: crates/zfs-toolbox-common/src/actions.rs:2019
 msgid "Unload the key…"
 msgstr "Schlüssel entladen …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1978
+#: crates/zfs-toolbox-common/src/actions.rs:2020
 msgid "Unmount first"
 msgstr "Vorher aushängen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1980
+#: crates/zfs-toolbox-common/src/actions.rs:2022
 msgid "Change the passphrase…"
 msgstr "Passphrase ändern …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1980
+#: crates/zfs-toolbox-common/src/actions.rs:2022
 msgid ""
 "Replaces the passphrase. The old one no longer works, including with backups "
 "made by replication of this dataset."
@@ -1771,11 +1783,11 @@ msgstr ""
 "Ersetzt die Passphrase. Die alte funktioniert nicht mehr, auch nicht für "
 "durch Replikation dieses Datasets erstellte Sicherungen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1981
+#: crates/zfs-toolbox-common/src/actions.rs:2023
 msgid "New passphrase"
 msgstr "Neue Passphrase"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1987
+#: crates/zfs-toolbox-common/src/actions.rs:2029
 msgid ""
 "Sets a property of the dataset (native, or user property such as com.example:"
 "backup)."
@@ -1783,27 +1795,27 @@ msgstr ""
 "Setzt eine Eigenschaft des Datasets (nativ oder Benutzereigenschaft wie com."
 "example:backup)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:1994
+#: crates/zfs-toolbox-common/src/actions.rs:2036
 msgid "Inherit a property…"
 msgstr "Eigenschaft erben …"
 
-#: crates/zfs-toolbox-common/src/actions.rs:1995
+#: crates/zfs-toolbox-common/src/actions.rs:2037
 msgid "Removes the local value of a property."
 msgstr "Entfernt den lokalen Wert einer Eigenschaft."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2006
+#: crates/zfs-toolbox-common/src/actions.rs:2048
 msgid "Bookmarks"
 msgstr "Lesezeichen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2007
+#: crates/zfs-toolbox-common/src/actions.rs:2049
 msgid "Lists the bookmarks of this dataset."
 msgstr "Listet die Lesezeichen dieses Datasets auf."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2012
+#: crates/zfs-toolbox-common/src/actions.rs:2054
 msgid "Destroy a bookmark…"
 msgstr "Lesezeichen löschen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2013
+#: crates/zfs-toolbox-common/src/actions.rs:2055
 msgid ""
 "Destroys a bookmark. An incremental send that relies on it will need another "
 "base."
@@ -1811,11 +1823,11 @@ msgstr ""
 "Löscht ein Lesezeichen. Ein inkrementelles Senden, das darauf beruht, "
 "braucht dann eine andere Basis."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2020
+#: crates/zfs-toolbox-common/src/actions.rs:2062
 msgid "Space by user…"
 msgstr "Platz pro Benutzer…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2021
+#: crates/zfs-toolbox-common/src/actions.rs:2063
 msgid ""
 "Shows the space used by each user, group or project, and their quotas (zfs "
 "userspace)."
@@ -1823,29 +1835,29 @@ msgstr ""
 "Zeigt den von jedem Benutzer, jeder Gruppe oder jedem Projekt belegten Platz "
 "und deren Kontingente (zfs userspace)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2025
+#: crates/zfs-toolbox-common/src/actions.rs:2067
 msgid "By"
 msgstr "Nach"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2027
-#: crates/zfs-toolbox-common/src/actions.rs:2045
+#: crates/zfs-toolbox-common/src/actions.rs:2069
+#: crates/zfs-toolbox-common/src/actions.rs:2087
 msgid "User"
 msgstr "Benutzer"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2028
-#: crates/zfs-toolbox-common/src/actions.rs:2046
+#: crates/zfs-toolbox-common/src/actions.rs:2070
+#: crates/zfs-toolbox-common/src/actions.rs:2088
 msgid "Group"
 msgstr "Gruppe"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2029
+#: crates/zfs-toolbox-common/src/actions.rs:2071
 msgid "Project"
 msgstr "Projekt"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2036
+#: crates/zfs-toolbox-common/src/actions.rs:2078
 msgid "Delegated permissions"
 msgstr "Delegierte Berechtigungen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2037
+#: crates/zfs-toolbox-common/src/actions.rs:2079
 msgid ""
 "Shows which users and groups may act on this dataset without administrator "
 "rights (zfs allow)."
@@ -1853,19 +1865,19 @@ msgstr ""
 "Zeigt, welche Benutzer und Gruppen ohne Administratorrechte auf dieses "
 "Dataset zugreifen dürfen (zfs allow)."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2043
+#: crates/zfs-toolbox-common/src/actions.rs:2085
 msgid "To"
 msgstr "An"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2047
+#: crates/zfs-toolbox-common/src/actions.rs:2089
 msgid "Everyone"
 msgstr "Alle"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2053
+#: crates/zfs-toolbox-common/src/actions.rs:2095
 msgid "Permissions"
 msgstr "Berechtigungen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2054
+#: crates/zfs-toolbox-common/src/actions.rs:2096
 msgid ""
 "Separated by commas, e.g. snapshot,mount,send,hold or compression; @name for "
 "a permission set."
@@ -1873,27 +1885,27 @@ msgstr ""
 "Durch Kommas getrennt, z. B. snapshot,mount,send,hold oder compression; "
 "@name für einen Berechtigungssatz."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2058
+#: crates/zfs-toolbox-common/src/actions.rs:2100
 msgid "Applies to"
 msgstr "Gilt für"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2060
+#: crates/zfs-toolbox-common/src/actions.rs:2102
 msgid "This dataset and those below"
 msgstr "Dieses Dataset und die darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2061
+#: crates/zfs-toolbox-common/src/actions.rs:2103
 msgid "This dataset only"
 msgstr "Nur dieses Dataset"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2062
+#: crates/zfs-toolbox-common/src/actions.rs:2104
 msgid "Only the datasets below"
 msgstr "Nur die Datasets darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2071
+#: crates/zfs-toolbox-common/src/actions.rs:2113
 msgid "Delegate permissions…"
 msgstr "Berechtigungen delegieren…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2072
+#: crates/zfs-toolbox-common/src/actions.rs:2114
 msgid ""
 "Lets a user or a group run some zfs commands on this dataset without "
 "administrator rights (zfs allow). ZFS Toolbox then runs them directly, "
@@ -1903,49 +1915,50 @@ msgstr ""
 "Dataset ohne Administratorrechte auszuführen (zfs allow). ZFS Toolbox führt "
 "sie dann direkt aus, ohne den Helfer."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2079
+#: crates/zfs-toolbox-common/src/actions.rs:2121
 msgid "Remove delegated permissions…"
 msgstr "Delegierte Berechtigungen entziehen…"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2080
+#: crates/zfs-toolbox-common/src/actions.rs:2122
 msgid "Takes back permissions given with zfs allow."
 msgstr "Entzieht mit zfs allow erteilte Berechtigungen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2087
+#: crates/zfs-toolbox-common/src/actions.rs:2129
 msgid "Promote"
 msgstr "Hochstufen"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2088
+#: crates/zfs-toolbox-common/src/actions.rs:2130
 msgid "Makes this clone independent from its origin snapshot."
 msgstr "Macht diesen Klon von seinem Ursprungs-Snapshot unabhängig."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2096
+#: crates/zfs-toolbox-common/src/actions.rs:2138
 msgid "Renames or moves the dataset within its pool."
 msgstr "Benennt das Dataset um oder verschiebt es innerhalb seines Pools."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2108
+#: crates/zfs-toolbox-common/src/actions.rs:2150
 msgid "Destroys the dataset and its data. This cannot be undone."
 msgstr ""
 "Zerstört das Dataset und seine Daten. Dies kann nicht rückgängig gemacht "
 "werden."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2112
+#: crates/zfs-toolbox-common/src/actions.rs:2154
 msgid "Also the datasets and snapshots below"
 msgstr "Auch die Datasets und Snapshots darunter"
 
-#: crates/zfs-toolbox-common/src/actions.rs:2146
+#: crates/zfs-toolbox-common/src/actions.rs:2206
+#: crates/zfs-toolbox-common/src/sendrecv.rs:669
 msgid "Nothing to show."
 msgstr "Nichts anzuzeigen."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2151
+#: crates/zfs-toolbox-common/src/actions.rs:2211
 msgid "… {} more lines not shown."
 msgstr "… {} weitere Zeilen nicht angezeigt."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2160
+#: crates/zfs-toolbox-common/src/actions.rs:2220
 msgid "No pool to import."
 msgstr "Kein Pool zum Importieren."
 
-#: crates/zfs-toolbox-common/src/actions.rs:2166
+#: crates/zfs-toolbox-common/src/actions.rs:2226
 msgid "{} (identifier {}): {}"
 msgstr "{} (Kennung {}): {}"
 
@@ -2113,7 +2126,7 @@ msgid "ZFS Toolbox · {}: resolved"
 msgstr "ZFS Toolbox · {}: behoben"
 
 #: crates/zfs-toolbox-common/src/desktop.rs:516
-#: crates/zfs-toolbox-tui/src/main.rs:1141
+#: crates/zfs-toolbox-tui/src/main.rs:1237
 msgid "Unknown server: {}"
 msgstr "Unbekannter Server: {}"
 
@@ -2456,112 +2469,122 @@ msgstr "Heikle Änderung"
 msgid "Authentication was cancelled."
 msgstr "Die Authentifizierung wurde abgebrochen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:296
+#: crates/zfs-toolbox-common/src/labels.rs:295
+msgid ""
+"The transfer was stopped. With “Keep an interrupted transfer” (-s), it can "
+"be resumed from the snapshot's Send menu, mode “Resume an interrupted "
+"transfer”."
+msgstr ""
+"Die Übertragung wurde angehalten. Mit „Unterbrochene Übertragung behalten“ (-"
+"s) kann sie über das Menü Senden des Snapshots fortgesetzt werden, Modus "
+"„Unterbrochene Übertragung fortsetzen“."
+
+#: crates/zfs-toolbox-common/src/labels.rs:297
 msgid "Administrator authentication failed."
 msgstr "Die Administrator-Authentifizierung ist fehlgeschlagen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:300
+#: crates/zfs-toolbox-common/src/labels.rs:301
 msgid "The request was rejected."
 msgstr "Die Anfrage wurde abgelehnt."
 
-#: crates/zfs-toolbox-common/src/labels.rs:301
+#: crates/zfs-toolbox-common/src/labels.rs:302
 msgid "The name is not valid."
 msgstr "Der Name ist ungültig."
 
-#: crates/zfs-toolbox-common/src/labels.rs:302
+#: crates/zfs-toolbox-common/src/labels.rs:303
 msgid "Administrator rights are required."
 msgstr "Administratorrechte sind erforderlich."
 
-#: crates/zfs-toolbox-common/src/labels.rs:303
+#: crates/zfs-toolbox-common/src/labels.rs:304
 msgid "OpenZFS is not installed."
 msgstr "OpenZFS ist nicht installiert."
 
-#: crates/zfs-toolbox-common/src/labels.rs:304
+#: crates/zfs-toolbox-common/src/labels.rs:305
 msgid "The ZFS command failed."
 msgstr "Der ZFS-Befehl ist fehlgeschlagen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:306
+#: crates/zfs-toolbox-common/src/labels.rs:307
 msgid "This operation requires a valid ticket number."
 msgstr "Dieser Vorgang erfordert eine gültige Ticketnummer."
 
-#: crates/zfs-toolbox-common/src/labels.rs:311
+#: crates/zfs-toolbox-common/src/labels.rs:312
 msgid "The operation failed."
 msgstr "Der Vorgang ist fehlgeschlagen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:325
+#: crates/zfs-toolbox-common/src/labels.rs:326
 msgid "Every {} days"
 msgstr "Alle {} Tage"
 
-#: crates/zfs-toolbox-common/src/labels.rs:326
+#: crates/zfs-toolbox-common/src/labels.rs:327
 msgid "Every {} hours"
 msgstr "Alle {} Stunden"
 
-#: crates/zfs-toolbox-common/src/labels.rs:327
+#: crates/zfs-toolbox-common/src/labels.rs:328
 msgid "Every {} minutes"
 msgstr "Alle {} Minuten"
 
-#: crates/zfs-toolbox-common/src/labels.rs:334
+#: crates/zfs-toolbox-common/src/labels.rs:335
 msgid "{} latest"
 msgstr "{} letzte"
 
-#: crates/zfs-toolbox-common/src/labels.rs:335
+#: crates/zfs-toolbox-common/src/labels.rs:336
 msgid "{} hourly"
 msgstr "{} stündliche"
 
-#: crates/zfs-toolbox-common/src/labels.rs:336
+#: crates/zfs-toolbox-common/src/labels.rs:337
 msgid "{} daily"
 msgstr "{} tägliche"
 
-#: crates/zfs-toolbox-common/src/labels.rs:337
+#: crates/zfs-toolbox-common/src/labels.rs:338
 msgid "{} weekly"
 msgstr "{} wöchentliche"
 
-#: crates/zfs-toolbox-common/src/labels.rs:338
+#: crates/zfs-toolbox-common/src/labels.rs:339
 msgid "{} monthly"
 msgstr "{} monatliche"
 
-#: crates/zfs-toolbox-common/src/labels.rs:339
+#: crates/zfs-toolbox-common/src/labels.rs:340
 msgid "{} yearly"
 msgstr "{} jährliche"
 
-#: crates/zfs-toolbox-common/src/labels.rs:363
+#: crates/zfs-toolbox-common/src/labels.rs:364
 msgid "with the datasets below"
 msgstr "mit den Datasets darunter"
 
-#: crates/zfs-toolbox-common/src/labels.rs:365
+#: crates/zfs-toolbox-common/src/labels.rs:366
 msgid "keeps {}"
 msgstr "behält {}"
 
-#: crates/zfs-toolbox-common/src/labels.rs:367
-#: crates/zfs-toolbox-common/src/labels.rs:382
+#: crates/zfs-toolbox-common/src/labels.rs:368
+#: crates/zfs-toolbox-common/src/labels.rs:383
 msgid "paused"
 msgstr "pausiert"
 
-#: crates/zfs-toolbox-common/src/labels.rs:375
+#: crates/zfs-toolbox-common/src/labels.rs:376
 msgid "{} → {}"
 msgstr "{} → {}"
 
-#: crates/zfs-toolbox-common/src/labels.rs:379
+#: crates/zfs-toolbox-common/src/labels.rs:380
 msgid "raw"
 msgstr "raw"
 
-#: crates/zfs-toolbox-common/src/labels.rs:390
+#: crates/zfs-toolbox-common/src/labels.rs:391
 msgid "Not run yet"
 msgstr "Noch nicht ausgeführt"
 
-#: crates/zfs-toolbox-common/src/labels.rs:391
+#: crates/zfs-toolbox-common/src/labels.rs:392
 msgid "OK on {}: {}"
 msgstr "OK am {}: {}"
 
-#: crates/zfs-toolbox-common/src/labels.rs:393
+#: crates/zfs-toolbox-common/src/labels.rs:394
 msgid "Failed on {}: {}"
 msgstr "Fehlgeschlagen am {}: {}"
 
-#: crates/zfs-toolbox-common/src/labels.rs:396
+#: crates/zfs-toolbox-common/src/labels.rs:397
 msgid "Last success: {}."
 msgstr "Letzter Erfolg: {}."
 
-#: crates/zfs-toolbox-common/src/labels.rs:406
+#: crates/zfs-toolbox-common/src/labels.rs:407
 msgid ""
 "The agent is not installed on this server (package zfs-toolbox): nothing "
 "runs automatically."
@@ -2569,7 +2592,7 @@ msgstr ""
 "Der Agent ist auf diesem Server nicht installiert (Paket zfs-toolbox): "
 "Nichts läuft automatisch."
 
-#: crates/zfs-toolbox-common/src/labels.rs:409
+#: crates/zfs-toolbox-common/src/labels.rs:410
 msgid ""
 "The agent is installed but its timer is stopped: run “systemctl enable --now "
 "zfs-toolbox-agent.timer” on the server."
@@ -2577,30 +2600,30 @@ msgstr ""
 "Der Agent ist installiert, aber sein Timer ist gestoppt: Führen Sie "
 "„systemctl enable --now zfs-toolbox-agent.timer“ auf dem Server aus."
 
-#: crates/zfs-toolbox-common/src/labels.rs:413
+#: crates/zfs-toolbox-common/src/labels.rs:414
 msgid "The agent runs every 15 minutes. Last run: {}."
 msgstr "Der Agent läuft alle 15 Minuten. Letzter Lauf: {}."
 
-#: crates/zfs-toolbox-common/src/labels.rs:416
+#: crates/zfs-toolbox-common/src/labels.rs:417
 msgid "The agent runs every 15 minutes; it has not run yet."
 msgstr "Der Agent läuft alle 15 Minuten; er ist noch nicht gelaufen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:423
+#: crates/zfs-toolbox-common/src/labels.rs:424
 msgid "The exporter is not installed on this server (package zfs-toolbox)."
 msgstr ""
 "Der Exporter ist auf diesem Server nicht installiert (Paket zfs-toolbox)."
 
-#: crates/zfs-toolbox-common/src/labels.rs:427
+#: crates/zfs-toolbox-common/src/labels.rs:428
 msgid "Serving the metrics at http://{}/metrics (from this server only)."
 msgstr ""
 "Metriken unter http://{}/metrics bereitgestellt (nur von diesem Server aus)."
 
-#: crates/zfs-toolbox-common/src/labels.rs:431
+#: crates/zfs-toolbox-common/src/labels.rs:432
 msgid "Serving the metrics at http://{}/metrics (reachable from the network)."
 msgstr ""
 "Metriken unter http://{}/metrics bereitgestellt (aus dem Netz erreichbar)."
 
-#: crates/zfs-toolbox-common/src/labels.rs:434
+#: crates/zfs-toolbox-common/src/labels.rs:435
 msgid ""
 "The exporter is enabled but not running: see “journalctl -u zfs-toolbox-"
 "exporter” on the server."
@@ -2608,7 +2631,7 @@ msgstr ""
 "Der Exporter ist aktiviert, läuft aber nicht: siehe „journalctl -u zfs-"
 "toolbox-exporter“ auf dem Server."
 
-#: crates/zfs-toolbox-common/src/labels.rs:435
+#: crates/zfs-toolbox-common/src/labels.rs:436
 msgid ""
 "Off. Start it to let Prometheus collect the state of the pools, disks, "
 "scrubs, datasets, snapshots, ARC and automation."
@@ -2616,92 +2639,92 @@ msgstr ""
 "Aus. Starten Sie ihn, damit Prometheus den Zustand von Pools, Datenträgern, "
 "Scrubs, Datasets, Snapshots, ARC und Automatisierung erfasst."
 
-#: crates/zfs-toolbox-common/src/labels.rs:443
+#: crates/zfs-toolbox-common/src/labels.rs:444
 msgid "the pool is {}"
 msgstr "der Pool ist {}"
 
-#: crates/zfs-toolbox-common/src/labels.rs:451
+#: crates/zfs-toolbox-common/src/labels.rs:452
 msgid "data errors (zpool status -v lists the files)"
 msgstr "Datenfehler (zpool status -v listet die Dateien auf)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:453
+#: crates/zfs-toolbox-common/src/labels.rs:454
 msgid "{} read, write or checksum error(s) on the disks"
 msgstr "{} Lese-, Schreib- oder Prüfsummenfehler auf den Datenträgern"
 
-#: crates/zfs-toolbox-common/src/labels.rs:457
+#: crates/zfs-toolbox-common/src/labels.rs:458
 msgid "{} error(s) on the disks, and data errors"
 msgstr "{} Fehler auf den Datenträgern und Datenfehler"
 
-#: crates/zfs-toolbox-common/src/labels.rs:462
+#: crates/zfs-toolbox-common/src/labels.rs:463
 msgid "pool {}% full (raw, limit: {}%)"
 msgstr "Pool zu {} % belegt (roh, Grenze: {} %)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:476
+#: crates/zfs-toolbox-common/src/labels.rs:477
 msgid ""
 "{}% of the space usable by the datasets used, {} left (warning from {}%)"
 msgstr ""
 "{} % des für die Datasets nutzbaren Platzes belegt, {} frei (Warnung ab {} %)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:480
+#: crates/zfs-toolbox-common/src/labels.rs:481
 msgid ""
 "{}% of the space usable by the datasets used, {} left (critical from {}%)"
 msgstr ""
 "{} % des für die Datasets nutzbaren Platzes belegt, {} frei (kritisch ab {} "
 "%)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:483
+#: crates/zfs-toolbox-common/src/labels.rs:484
 msgid "{}% of its quota used, {} left (warning from {}%)"
 msgstr "{} % seines Quotas belegt, {} frei (Warnung ab {} %)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:484
+#: crates/zfs-toolbox-common/src/labels.rs:485
 msgid "{}% of its quota used, {} left (critical from {}%)"
 msgstr "{} % seines Quotas belegt, {} frei (kritisch ab {} %)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:492
+#: crates/zfs-toolbox-common/src/labels.rs:493
 msgid "last scrub {} days ago (limit: {} days)"
 msgstr "letzter Scrub vor {} Tagen (Grenze: {} Tage)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:495
+#: crates/zfs-toolbox-common/src/labels.rs:496
 msgid "never scrubbed"
 msgstr "nie gescrubbt"
 
-#: crates/zfs-toolbox-common/src/labels.rs:504
+#: crates/zfs-toolbox-common/src/labels.rs:505
 msgid "pool state"
 msgstr "Pool-Zustand"
 
-#: crates/zfs-toolbox-common/src/labels.rs:507
+#: crates/zfs-toolbox-common/src/labels.rs:508
 msgid "disk errors"
 msgstr "Datenträgerfehler"
 
-#: crates/zfs-toolbox-common/src/labels.rs:511
+#: crates/zfs-toolbox-common/src/labels.rs:512
 msgid "raw pool fill above {}%"
 msgstr "rohe Pool-Belegung über {} %"
 
-#: crates/zfs-toolbox-common/src/labels.rs:517
+#: crates/zfs-toolbox-common/src/labels.rs:518
 msgid "usable space above {}%"
 msgstr "nutzbarer Platz über {} %"
 
-#: crates/zfs-toolbox-common/src/labels.rs:519
+#: crates/zfs-toolbox-common/src/labels.rs:520
 msgid "usable space above {}% (critical)"
 msgstr "nutzbarer Platz über {} % (kritisch)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:523
+#: crates/zfs-toolbox-common/src/labels.rs:524
 msgid "usable space above {}% (critical: {}%)"
 msgstr "nutzbarer Platz über {} % (kritisch: {} %)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:529
+#: crates/zfs-toolbox-common/src/labels.rs:530
 msgid "scrub older than {} days"
 msgstr "Scrub älter als {} Tage"
 
-#: crates/zfs-toolbox-common/src/labels.rs:534
+#: crates/zfs-toolbox-common/src/labels.rs:535
 msgid "No check"
 msgstr "Keine Prüfung"
 
-#: crates/zfs-toolbox-common/src/labels.rs:543
+#: crates/zfs-toolbox-common/src/labels.rs:544
 msgid "Not shown on this desktop."
 msgstr "Nicht auf diesem Desktop angezeigt."
 
-#: crates/zfs-toolbox-common/src/labels.rs:544
+#: crates/zfs-toolbox-common/src/labels.rs:545
 msgid ""
 "Paused: ZFS Toolbox was quit. Open it again, or choose “Show on this "
 "desktop”, to resume."
@@ -2709,11 +2732,11 @@ msgstr ""
 "Pausiert: ZFS Toolbox wurde beendet. Öffnen Sie es erneut oder wählen Sie "
 "„Auf diesem Desktop anzeigen“, um fortzufahren."
 
-#: crates/zfs-toolbox-common/src/labels.rs:545
+#: crates/zfs-toolbox-common/src/labels.rs:546
 msgid "Shown on this desktop (checked every 5 minutes)."
 msgstr "Auf diesem Desktop angezeigt (alle 5 Minuten geprüft)."
 
-#: crates/zfs-toolbox-common/src/labels.rs:546
+#: crates/zfs-toolbox-common/src/labels.rs:547
 msgid ""
 "Followed, but the user timer zfs-toolbox-notify.timer is not running: choose "
 "“Show on this desktop” again, or run “systemctl --user enable --now zfs-"
@@ -2723,7 +2746,7 @@ msgstr ""
 "Wählen Sie erneut „Auf diesem Desktop anzeigen“ oder führen Sie „systemctl --"
 "user enable --now zfs-toolbox-notify.timer“ aus."
 
-#: crates/zfs-toolbox-common/src/labels.rs:553
+#: crates/zfs-toolbox-common/src/labels.rs:554
 msgid ""
 "Available: while this desktop follows servers, ZFS Toolbox stays there when "
 "its window is closed, and starts there at login. Right-click its icon to "
@@ -2734,7 +2757,7 @@ msgstr ""
 "Rechtsklick auf das Symbol, um das Fenster zu öffnen oder um zu beenden und "
 "die Überwachung zu stoppen."
 
-#: crates/zfs-toolbox-common/src/labels.rs:555
+#: crates/zfs-toolbox-common/src/labels.rs:556
 msgid ""
 "Not available on this desktop: the notifications still work, but closing the "
 "window quits ZFS Toolbox. On GNOME, install and enable the AppIndicator "
@@ -2746,19 +2769,19 @@ msgstr ""
 "die Erweiterung AppIndicator installieren und aktivieren (Paket gnome-shell-"
 "extension-appindicator); Ubuntu hat sie bereits."
 
-#: crates/zfs-toolbox-common/src/labels.rs:563
+#: crates/zfs-toolbox-common/src/labels.rs:564
 msgid "{} available ({} used)"
 msgstr "{} verfügbar ({} belegt)"
 
-#: crates/zfs-toolbox-common/src/labels.rs:573
+#: crates/zfs-toolbox-common/src/labels.rs:574
 msgid "{} used of {}"
 msgstr "{} von {} belegt"
 
-#: crates/zfs-toolbox-common/src/labels.rs:583
+#: crates/zfs-toolbox-common/src/labels.rs:584
 msgid "{}, of which {} set aside"
 msgstr "{}, davon {} zurückgehalten"
 
-#: crates/zfs-toolbox-common/src/labels.rs:591
+#: crates/zfs-toolbox-common/src/labels.rs:592
 msgid ""
 "The gap with what the datasets can use is set aside: reservations of "
 "datasets and volumes (refreservation, reservation), the space ZFS keeps back "
@@ -2768,7 +2791,7 @@ msgstr ""
 "Reservierungen von Datasets und Volumes (refreservation, reservation), der "
 "Platz, den ZFS für sich behält (etwa 3 %), und bei RAIDZ die Parität."
 
-#: crates/zfs-toolbox-common/src/labels.rs:601
+#: crates/zfs-toolbox-common/src/labels.rs:602
 msgid "{} (since {})"
 msgstr "{} (seit {})"
 
@@ -3707,6 +3730,441 @@ msgstr ""
 msgid "none"
 msgstr "keine"
 
+#: crates/zfs-toolbox-common/src/sendrecv.rs:76
+msgid ""
+"Created by the first full send; an incremental send needs it to hold the "
+"base snapshot."
+msgstr ""
+"Wird beim ersten vollständigen Senden angelegt; ein inkrementelles Senden "
+"setzt voraus, dass er den Basis-Snapshot enthält."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:84
+msgid "Name of what is received"
+msgstr "Name des Empfangenen"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:86
+msgid "Exactly the target"
+msgstr "Genau das Ziel"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:87
+msgid "Below the target, with the sent name without its pool (-d)"
+msgstr "Unter dem Ziel, mit dem gesendeten Namen ohne Pool (-d)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:88
+msgid "Below the target, with the last part of the sent name (-e)"
+msgstr "Unter dem Ziel, mit dem letzten Teil des gesendeten Namens (-e)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:97
+msgid "Overwrite the target (-F)"
+msgstr "Ziel überschreiben (-F)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:98
+msgid ""
+"Rolls the target back to its last snapshot before receiving; with a "
+"recursive send, also destroys there the datasets and snapshots that the "
+"source no longer has. Changes made on the target are lost."
+msgstr ""
+"Setzt das Ziel vor dem Empfang auf seinen letzten Snapshot zurück; bei "
+"rekursivem Senden werden dort auch Datasets und Snapshots gelöscht, die die "
+"Quelle nicht mehr hat. Änderungen am Ziel gehen verloren."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:105
+msgid "Do not mount what is received (-u)"
+msgstr "Empfangenes nicht einhängen (-u)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:106
+msgid ""
+"Recommended for a backup copy: it stays out of the way of the files of the "
+"server."
+msgstr ""
+"Empfohlen für eine Sicherungskopie: sie kommt den Dateien des Servers nicht "
+"in die Quere."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:113
+msgid "Keep an interrupted transfer to resume it (-s)"
+msgstr "Unterbrochene Übertragung behalten, um sie fortzusetzen (-s)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:114
+msgid ""
+"If the transfer stops, what was received is kept on the target and the "
+"transfer can resume where it stopped (mode “Resume an interrupted transfer”)."
+msgstr ""
+"Bricht die Übertragung ab, bleibt das Empfangene auf dem Ziel und die "
+"Übertragung kann dort fortgesetzt werden (Modus „Unterbrochene Übertragung "
+"fortsetzen“)."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:121
+msgid "Properties set on what is received (-o)"
+msgstr "Auf dem Empfangenen gesetzte Eigenschaften (-o)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:122
+msgid ""
+"name=value pairs separated by spaces, e.g. readonly=on canmount=noauto. "
+"origin=pool/dataset@snapshot receives as a clone."
+msgstr ""
+"Paare name=wert, durch Leerzeichen getrennt, z. B. readonly=on "
+"canmount=noauto. origin=pool/dataset@snapshot empfängt als Klon."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:129
+msgid "Properties of the stream not received (-x)"
+msgstr "Nicht empfangene Eigenschaften des Streams (-x)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:130
+msgid ""
+"Names separated by spaces or commas, e.g. mountpoint sharenfs: the target "
+"keeps its own or inherited value."
+msgstr ""
+"Namen, durch Leerzeichen oder Kommas getrennt, z. B. mountpoint sharenfs: "
+"das Ziel behält seinen eigenen oder geerbten Wert."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:136
+msgid "Do not receive the holds (-h)"
+msgstr "Holds nicht empfangen (-h)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:151
+msgid "Another dataset of this server"
+msgstr "Ein anderes Dataset dieses Servers"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:155
+msgid "A dataset of another server of the list (through this computer)"
+msgstr "Ein Dataset eines anderen Servers der Liste (über diesen Computer)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:161
+msgid "Another host, with the SSH keys of the server (root)"
+msgstr "Ein anderer Host, mit den SSH-Schlüsseln des Servers (root)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:163
+#: crates/zfs-toolbox-common/src/sendrecv.rs:312
+msgid "A file on the server"
+msgstr "Eine Datei auf dem Server"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:164
+#: crates/zfs-toolbox-common/src/sendrecv.rs:313
+msgid "A file on this computer"
+msgstr "Eine Datei auf diesem Computer"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:169
+#: crates/zfs-toolbox-common/src/sendrecv.rs:174
+#: crates/zfs-toolbox-common/src/sendrecv.rs:432
+msgid "Base snapshot"
+msgstr "Basis-Snapshot"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:175
+msgid "Name of an earlier snapshot of the same dataset, e.g. daily-2026-12-01."
+msgstr ""
+"Name eines älteren Snapshots desselben Datasets, z. B. daily-2026-12-01."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:182
+msgid "Absolute path of a new file: an existing file is never overwritten."
+msgstr ""
+"Absoluter Pfad einer neuen Datei: eine vorhandene Datei wird nie "
+"überschrieben."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:193
+msgid "What to send"
+msgstr "Was gesendet wird"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:195
+msgid "Everything, up to this snapshot (full send)"
+msgstr "Alles, bis zu diesem Snapshot (vollständig)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:196
+msgid "The changes since an earlier snapshot (incremental)"
+msgstr "Die Änderungen seit einem älteren Snapshot (inkrementell)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:197
+msgid "Resume an interrupted transfer"
+msgstr "Unterbrochene Übertragung fortsetzen"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:204
+msgid "Or a bookmark as base"
+msgstr "Oder ein Lesezeichen als Basis"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:205
+msgid ""
+"Name of a bookmark of the same dataset; it replaces the base snapshot. Kept "
+"when the snapshot was destroyed."
+msgstr ""
+"Name eines Lesezeichens desselben Datasets; ersetzt den Basis-Snapshot. "
+"Bleibt erhalten, auch wenn der Snapshot gelöscht wurde."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:212
+msgid "Also the snapshots in between (-I)"
+msgstr "Auch die Snapshots dazwischen (-I)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:213
+msgid ""
+"Off: only the difference between the two snapshots (-i); the snapshots in "
+"between are not created on the target."
+msgstr ""
+"Aus: nur der Unterschied zwischen den beiden Snapshots (-i); die Snapshots "
+"dazwischen werden auf dem Ziel nicht angelegt."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:220
+msgid "Resume token"
+msgstr "Fortsetzungs-Token"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:221
+msgid ""
+"The receive_resume_token of the target. Empty: read on the target, when it "
+"is on this server or on a server of the list."
+msgstr ""
+"Das receive_resume_token des Ziels. Leer: wird auf dem Ziel gelesen, wenn es "
+"auf diesem Server oder einem Server der Liste liegt."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:226
+msgid "Destination"
+msgstr "Ziel"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:232
+#: crates/zfs-toolbox-common/src/sendrecv.rs:451
+#: crates/zfs-toolbox-tui/src/main.rs:881 crates/zfs-toolbox/src/window.rs:238
+msgid "Server"
+msgstr "Server"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:243
+#: crates/zfs-toolbox-common/src/sendrecv.rs:474
+msgid "Host"
+msgstr "Host"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:244
+msgid ""
+"Name or address of the receiving host. The SSH connection is made by root on "
+"this server, with its keys and ~/.ssh/config (as the replications of the "
+"agent)."
+msgstr ""
+"Name oder Adresse des empfangenden Hosts. Die SSH-Verbindung baut root auf "
+"diesem Server auf, mit dessen Schlüsseln und ~/.ssh/config (wie die "
+"Replikationen des Agenten)."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:253
+msgid "Private key on the server"
+msgstr "Privater Schlüssel auf dem Server"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:254
+msgid "Empty: the default keys of root."
+msgstr "Leer: die Standardschlüssel von root."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:266
+msgid "With the datasets below, their snapshots and properties (-R)"
+msgstr "Mit den Datasets darunter, ihren Snapshots und Eigenschaften (-R)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:267
+msgid ""
+"A replication stream: the whole tree as it is. With an incremental send, "
+"snapshots destroyed on the source are destroyed on the target only with "
+"“Overwrite the target”."
+msgstr ""
+"Ein Replikations-Stream: der ganze Baum, wie er ist. Beim inkrementellen "
+"Senden werden auf der Quelle gelöschte Snapshots auf dem Ziel nur mit „Ziel "
+"überschreiben“ gelöscht."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:270
+msgid "Encrypted data as it is (raw, -w)"
+msgstr "Verschlüsselte Daten unverändert (raw, -w)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:271
+msgid ""
+"The target receives the encrypted blocks and never needs the key; its copy "
+"stays encrypted with the key of the source. Without it, an encrypted dataset "
+"is sent decrypted."
+msgstr ""
+"Das Ziel erhält die verschlüsselten Blöcke und braucht nie den Schlüssel; "
+"seine Kopie bleibt mit dem Schlüssel der Quelle verschlüsselt. Ohne diese "
+"Option wird ein verschlüsseltes Dataset entschlüsselt gesendet."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:274
+msgid "Blocks compressed as on disk (-c)"
+msgstr "Blöcke komprimiert wie auf der Platte (-c)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:275
+msgid "Less data to transfer; the target keeps the compression of the source."
+msgstr ""
+"Weniger zu übertragende Daten; das Ziel behält die Kompression der Quelle."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:278
+msgid "Large blocks as they are (-L)"
+msgstr "Große Blöcke unverändert (-L)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:279
+msgid ""
+"Needed to keep a recordsize above 128K; the target must support large blocks."
+msgstr ""
+"Nötig, um eine recordsize über 128K zu behalten; das Ziel muss große Blöcke "
+"unterstützen."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:281
+msgid "Small embedded blocks as they are (-e)"
+msgstr "Kleine eingebettete Blöcke unverändert (-e)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:283
+msgid "With the properties of the dataset (-p)"
+msgstr "Mit den Eigenschaften des Datasets (-p)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:284
+msgid "Always with -R."
+msgstr "Immer mit -R."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:286
+msgid "With the holds of the snapshots (-h)"
+msgstr "Mit den Holds der Snapshots (-h)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:288
+msgid "Only estimate the size (nothing is sent)"
+msgstr "Nur die Größe schätzen (nichts wird gesendet)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:289
+msgid "zfs send -n -v -P: shows what would be sent and its size."
+msgstr "zfs send -n -v -P: zeigt, was gesendet würde, und die Größe."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:294
+msgid "Send…"
+msgstr "Senden…"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:295
+msgid ""
+"Sends this snapshot (zfs send) to another dataset, another server or a file, "
+"with its progress; the transfer can be stopped and, with -s, resumed."
+msgstr ""
+"Sendet diesen Snapshot (zfs send) an ein anderes Dataset, einen anderen "
+"Server oder eine Datei, mit Fortschrittsanzeige; die Übertragung kann "
+"angehalten und mit -s fortgesetzt werden."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:310
+msgid "Stream"
+msgstr "Stream"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:320
+#: crates/zfs-toolbox-common/src/sendrecv.rs:328
+msgid "Absolute path of a stream written by zfs send."
+msgstr "Absoluter Pfad eines von zfs send geschriebenen Streams."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:341
+msgid "Receive a stream…"
+msgstr "Stream empfangen…"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:342
+msgid ""
+"Receives a stream written by zfs send (a file on the server or on this "
+"computer) into a dataset, with its progress."
+msgstr ""
+"Empfängt einen von zfs send geschriebenen Stream (eine Datei auf dem Server "
+"oder auf diesem Computer) in ein Dataset, mit Fortschrittsanzeige."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:349
+msgid "Abandon the interrupted transfer…"
+msgstr "Unterbrochene Übertragung verwerfen…"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:350
+msgid ""
+"Deletes what an interrupted transfer left on this dataset (zfs receive -A). "
+"It can no longer be resumed: the next transfer starts over."
+msgstr ""
+"Löscht, was eine unterbrochene Übertragung auf diesem Dataset hinterlassen "
+"hat (zfs receive -A). Sie kann nicht mehr fortgesetzt werden: die nächste "
+"Übertragung beginnt von vorn."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:457
+msgid "Unknown server “{}”."
+msgstr "Unbekannter Server „{}“."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:493
+msgid ""
+"Type the resume token: it can only be read on a target of this server or of "
+"a server of the list."
+msgstr ""
+"Geben Sie das Fortsetzungs-Token ein: es kann nur auf einem Ziel dieses "
+"Servers oder eines Servers der Liste gelesen werden."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:525
+msgid "Type the resume token to estimate the size of a resumed transfer."
+msgstr ""
+"Geben Sie das Fortsetzungs-Token ein, um die Größe einer fortgesetzten "
+"Übertragung zu schätzen."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:552
+msgid ""
+"“{}” is rolled back to its last snapshot before receiving: changes made "
+"there are lost. With -R, datasets and snapshots that the source no longer "
+"has are destroyed there."
+msgstr ""
+"„{}“ wird vor dem Empfang auf seinen letzten Snapshot zurückgesetzt: dortige "
+"Änderungen gehen verloren. Mit -R werden dort Datasets und Snapshots "
+"gelöscht, die die Quelle nicht mehr hat."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:557
+msgid "If the transfer stops, it starts over from the beginning."
+msgstr "Bricht die Übertragung ab, beginnt sie von vorn."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:571
+msgid ""
+"The dataset is encrypted: without raw (-w), the data is sent decrypted, and "
+"stored unencrypted on the target unless it is received below an encrypted "
+"dataset."
+msgstr ""
+"Das Dataset ist verschlüsselt: ohne raw (-w) werden die Daten entschlüsselt "
+"gesendet und auf dem Ziel unverschlüsselt gespeichert, außer sie werden "
+"unter einem verschlüsselten Dataset empfangen."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:574
+msgid ""
+"The data leaves this server and goes through this computer: the connection "
+"of this computer must stay up until the end."
+msgstr ""
+"Die Daten verlassen diesen Server und laufen über diesen Computer: seine "
+"Verbindung muss bis zum Ende bestehen bleiben."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:575
+msgid ""
+"The data leaves this server, to a host chosen here: check its name before "
+"sending."
+msgstr ""
+"Die Daten verlassen diesen Server zu einem hier eingegebenen Host: prüfen "
+"Sie dessen Namen vor dem Senden."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:576
+msgid ""
+"A stream file has no redundancy: a single damaged byte makes it unreadable "
+"by zfs receive. It also holds all the data in clear unless sent raw from an "
+"encrypted dataset: keep it in a safe place."
+msgstr ""
+"Eine Stream-Datei hat keine Redundanz: ein einziges beschädigtes Byte macht "
+"sie für zfs receive unlesbar. Sie enthält zudem alle Daten im Klartext, "
+"außer bei raw-Senden eines verschlüsselten Datasets: bewahren Sie sie sicher "
+"auf."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:608
+msgid "{} of about {} ({}%)"
+msgstr "{} von etwa {} ({} %)"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:615
+msgid "{} transferred"
+msgstr "{} übertragen"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:620
+msgid "{}/s"
+msgstr "{}/s"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:626
+msgid "about {} left"
+msgstr "noch etwa {}"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:634
+msgid "Transfer done: {} in {}."
+msgstr "Übertragung abgeschlossen: {} in {}."
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:646
+msgid "Full send of {}: {}"
+msgstr "Vollständiges Senden von {}: {}"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:653
+msgid "Changes from {} to {}: {}"
+msgstr "Änderungen von {} bis {}: {}"
+
+#: crates/zfs-toolbox-common/src/sendrecv.rs:661
+msgid "Estimated size of the stream: {}"
+msgstr "Geschätzte Größe des Streams: {}"
+
 #: crates/zfs-toolbox-exporter/src/main.rs:143
 msgid ""
 "Usage: zfs-toolbox-exporter [--listen ADDRESS:PORT] [--config FILE]\n"
@@ -3732,7 +4190,7 @@ msgstr ""
 "Textfile-Collector von node_exporter."
 
 #: crates/zfs-toolbox-exporter/src/main.rs:168
-#: crates/zfs-toolbox-tui/src/cli.rs:74 crates/zfs-toolbox-tui/src/main.rs:1191
+#: crates/zfs-toolbox-tui/src/cli.rs:74 crates/zfs-toolbox-tui/src/main.rs:1287
 msgid "Unknown option: {}"
 msgstr "Unbekannte Option: {}"
 
@@ -3766,17 +4224,17 @@ msgstr "ja"
 msgid "Nothing was changed."
 msgstr "Es wurde nichts geändert."
 
-#: crates/zfs-toolbox-tui/src/cli.rs:180 crates/zfs-toolbox-tui/src/main.rs:404
+#: crates/zfs-toolbox-tui/src/cli.rs:180 crates/zfs-toolbox-tui/src/main.rs:454
 #: crates/zfs-toolbox/src/declarative.rs:357
 msgid "{} change(s) applied."
 msgstr "{} Änderung(en) angewendet."
 
-#: crates/zfs-toolbox-tui/src/cli.rs:185 crates/zfs-toolbox-tui/src/main.rs:415
+#: crates/zfs-toolbox-tui/src/cli.rs:185 crates/zfs-toolbox-tui/src/main.rs:465
 msgid "Some differences remain to be fixed by hand (marked with !)."
 msgstr ""
 "Einige Abweichungen müssen noch von Hand behoben werden (mit ! markiert)."
 
-#: crates/zfs-toolbox-tui/src/cli.rs:191 crates/zfs-toolbox-tui/src/main.rs:406
+#: crates/zfs-toolbox-tui/src/cli.rs:191 crates/zfs-toolbox-tui/src/main.rs:456
 #: crates/zfs-toolbox/src/declarative.rs:364
 msgid "Stopped at “{}”: {}"
 msgstr "Angehalten bei „{}“: {}"
@@ -3785,56 +4243,57 @@ msgstr "Angehalten bei „{}“: {}"
 msgid "Unknown command: {}"
 msgstr "Unbekannter Befehl: {}"
 
-#: crates/zfs-toolbox-tui/src/form.rs:184 crates/zfs-toolbox/src/actions.rs:633
+#: crates/zfs-toolbox-tui/src/form.rs:186 crates/zfs-toolbox/src/actions.rs:668
 msgid "Type “{}” exactly to confirm."
 msgstr "Geben Sie zur Bestätigung genau „{}“ ein."
 
-#: crates/zfs-toolbox-tui/src/form.rs:190
-#: crates/zfs-toolbox-tui/src/main.rs:365 crates/zfs-toolbox/src/actions.rs:639
+#: crates/zfs-toolbox-tui/src/form.rs:192
+#: crates/zfs-toolbox-tui/src/main.rs:415 crates/zfs-toolbox/src/actions.rs:674
 #: crates/zfs-toolbox/src/declarative.rs:302
 msgid "A ticket number is required."
 msgstr "Eine Ticketnummer ist erforderlich."
 
-#: crates/zfs-toolbox-tui/src/form.rs:195
-#: crates/zfs-toolbox-tui/src/main.rs:376 crates/zfs-toolbox/src/actions.rs:644
+#: crates/zfs-toolbox-tui/src/form.rs:197
+#: crates/zfs-toolbox-tui/src/main.rs:426 crates/zfs-toolbox/src/actions.rs:679
 #: crates/zfs-toolbox/src/declarative.rs:307
 msgid "The ticket number may only contain letters, digits and - _ . : / #."
 msgstr ""
 "Die Ticketnummer darf nur Buchstaben, Ziffern und - _ . : / # enthalten."
 
-#: crates/zfs-toolbox-tui/src/form.rs:324 crates/zfs-toolbox/src/actions.rs:300
+#: crates/zfs-toolbox-tui/src/form.rs:324
+#: crates/zfs-toolbox-tui/src/form.rs:383
+#: crates/zfs-toolbox-tui/src/main.rs:794
+#: crates/zfs-toolbox-tui/src/main.rs:981
+msgid "{}:"
+msgstr "{}:"
+
+#: crates/zfs-toolbox-tui/src/form.rs:333 crates/zfs-toolbox/src/actions.rs:307
 msgid "Confirm the passphrase"
 msgstr "Passphrase bestätigen"
 
-#: crates/zfs-toolbox-tui/src/form.rs:331
-#: crates/zfs-toolbox-tui/src/main.rs:363
-#: crates/zfs-toolbox-tui/src/main.rs:373
-#: crates/zfs-toolbox-tui/src/main.rs:624
-#: crates/zfs-toolbox-tui/src/views.rs:287
-#: crates/zfs-toolbox/src/actions.rs:538
+#: crates/zfs-toolbox-tui/src/form.rs:340
+#: crates/zfs-toolbox-tui/src/main.rs:413
+#: crates/zfs-toolbox-tui/src/main.rs:423
+#: crates/zfs-toolbox-tui/src/main.rs:685
+#: crates/zfs-toolbox-tui/src/views.rs:288
+#: crates/zfs-toolbox/src/actions.rs:573
 #: crates/zfs-toolbox/src/declarative.rs:244
 #: crates/zfs-toolbox/src/overview.rs:136
 msgid "Ticket number"
 msgstr "Ticketnummer"
 
-#: crates/zfs-toolbox-tui/src/form.rs:333
-#: crates/zfs-toolbox-tui/src/main.rs:626 crates/zfs-toolbox/src/actions.rs:406
-#: crates/zfs-toolbox/src/actions.rs:543
+#: crates/zfs-toolbox-tui/src/form.rs:342
+#: crates/zfs-toolbox-tui/src/main.rs:687 crates/zfs-toolbox/src/actions.rs:441
+#: crates/zfs-toolbox/src/actions.rs:578
 #: crates/zfs-toolbox/src/declarative.rs:246
 msgid "Ticket number (optional)"
 msgstr "Ticketnummer (optional)"
 
-#: crates/zfs-toolbox-tui/src/form.rs:340 crates/zfs-toolbox/src/actions.rs:550
+#: crates/zfs-toolbox-tui/src/form.rs:349 crates/zfs-toolbox/src/actions.rs:585
 msgid "Type “{}” to confirm"
 msgstr "Zur Bestätigung „{}“ eingeben"
 
-#: crates/zfs-toolbox-tui/src/form.rs:374
-#: crates/zfs-toolbox-tui/src/main.rs:733
-#: crates/zfs-toolbox-tui/src/main.rs:920
-msgid "{}:"
-msgstr "{}:"
-
-#: crates/zfs-toolbox-tui/src/form.rs:392
+#: crates/zfs-toolbox-tui/src/form.rs:401
 msgid ""
 "↑/↓ field · Space or ←/→ change a choice, a letter jumps to it · Enter run · "
 "Esc cancel"
@@ -3847,68 +4306,74 @@ msgid "Reading {}…"
 msgstr "{} wird gelesen …"
 
 #: crates/zfs-toolbox-tui/src/main.rs:249
-#: crates/zfs-toolbox-tui/src/main.rs:398 crates/zfs-toolbox/src/actions.rs:746
+#: crates/zfs-toolbox-tui/src/main.rs:291
+#: crates/zfs-toolbox-tui/src/main.rs:448 crates/zfs-toolbox/src/actions.rs:795
 #: crates/zfs-toolbox/src/declarative.rs:341
 msgid "{}: in progress…"
 msgstr "{}: läuft …"
 
-#: crates/zfs-toolbox-tui/src/main.rs:260 crates/zfs-toolbox/src/actions.rs:772
+#: crates/zfs-toolbox-tui/src/main.rs:260 crates/zfs-toolbox/src/actions.rs:821
+#: crates/zfs-toolbox/src/transfer.rs:211
 msgid "{}: done."
 msgstr "{}: erledigt."
 
-#: crates/zfs-toolbox-tui/src/main.rs:288
-#: crates/zfs-toolbox-tui/src/views.rs:1034
+#: crates/zfs-toolbox-tui/src/main.rs:292
+msgid "Ctrl+C stops the transfer."
+msgstr "Strg+C hält die Übertragung an."
+
+#: crates/zfs-toolbox-tui/src/main.rs:338
+#: crates/zfs-toolbox-tui/src/views.rs:1042
 #: crates/zfs-toolbox/src/declarative.rs:41
 msgid "YAML file"
 msgstr "YAML-Datei"
 
-#: crates/zfs-toolbox-tui/src/main.rs:293
-#: crates/zfs-toolbox-tui/src/views.rs:1039
+#: crates/zfs-toolbox-tui/src/main.rs:343
+#: crates/zfs-toolbox-tui/src/views.rs:1047
 #: crates/zfs-toolbox/src/declarative.rs:49
 msgid "Ansible playbook"
 msgstr "Ansible-Playbook"
 
-#: crates/zfs-toolbox-tui/src/main.rs:298
-#: crates/zfs-toolbox-tui/src/main.rs:353
-#: crates/zfs-toolbox-tui/src/views.rs:1044
+#: crates/zfs-toolbox-tui/src/main.rs:348
+#: crates/zfs-toolbox-tui/src/main.rs:403
+#: crates/zfs-toolbox-tui/src/views.rs:1052
 #: crates/zfs-toolbox/src/declarative.rs:71
 #: crates/zfs-toolbox/src/declarative.rs:153
 #: crates/zfs-toolbox/src/declarative.rs:188
 msgid "Compare with a file"
 msgstr "Mit einer Datei vergleichen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:314
-#: crates/zfs-toolbox-tui/src/views.rs:1025
-#: crates/zfs-toolbox-tui/src/views.rs:1032
+#: crates/zfs-toolbox-tui/src/main.rs:364
+#: crates/zfs-toolbox-tui/src/views.rs:1033
+#: crates/zfs-toolbox-tui/src/views.rs:1040
 #: crates/zfs-toolbox/src/declarative.rs:34
 #: crates/zfs-toolbox/src/declarative.rs:143
 msgid "Export"
 msgstr "Export"
 
-#: crates/zfs-toolbox-tui/src/main.rs:328
+#: crates/zfs-toolbox-tui/src/main.rs:378
 #: crates/zfs-toolbox/src/declarative.rs:140
 msgid "Saved in {}."
 msgstr "Gespeichert in {}."
 
-#: crates/zfs-toolbox-tui/src/main.rs:362
-#: crates/zfs-toolbox-tui/src/main.rs:372
-#: crates/zfs-toolbox-tui/src/main.rs:396
-#: crates/zfs-toolbox-tui/src/main.rs:622
+#: crates/zfs-toolbox-tui/src/main.rs:412
+#: crates/zfs-toolbox-tui/src/main.rs:422
+#: crates/zfs-toolbox-tui/src/main.rs:446
+#: crates/zfs-toolbox-tui/src/main.rs:683
 #: crates/zfs-toolbox/src/declarative.rs:337
 msgid "Apply the file"
 msgstr "Datei anwenden"
 
-#: crates/zfs-toolbox-tui/src/main.rs:485 crates/zfs-toolbox/src/widgets.rs:188
+#: crates/zfs-toolbox-tui/src/main.rs:535 crates/zfs-toolbox/src/widgets.rs:188
 msgid "Could not read the properties"
 msgstr "Die Eigenschaften konnten nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/main.rs:743
-#: crates/zfs-toolbox-tui/src/views.rs:465
-#: crates/zfs-toolbox-tui/src/views.rs:644 crates/zfs-toolbox/src/pages.rs:598
+#: crates/zfs-toolbox-tui/src/main.rs:804
+#: crates/zfs-toolbox-tui/src/views.rs:466
+#: crates/zfs-toolbox-tui/src/views.rs:652 crates/zfs-toolbox/src/pages.rs:600
 msgid "Details"
 msgstr "Details"
 
-#: crates/zfs-toolbox-tui/src/main.rs:748
+#: crates/zfs-toolbox-tui/src/main.rs:809
 msgid ""
 "←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r "
 "refresh · ? help · q quit"
@@ -3916,118 +4381,114 @@ msgstr ""
 "←/→ Bereiche · ↑/↓ Auswahl · a Aktionen · Eingabe Eigenschaften · s Server · "
 "r aktualisieren · ? Hilfe · q beenden"
 
-#: crates/zfs-toolbox-tui/src/main.rs:767 crates/zfs-toolbox/src/widgets.rs:151
+#: crates/zfs-toolbox-tui/src/main.rs:828 crates/zfs-toolbox/src/widgets.rs:151
 msgid "All properties"
 msgstr "Alle Eigenschaften"
 
-#: crates/zfs-toolbox-tui/src/main.rs:799
+#: crates/zfs-toolbox-tui/src/main.rs:860
 msgid "a: actions · Esc: close"
 msgstr "a: Aktionen · Esc: schließen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:820 crates/zfs-toolbox/src/window.rs:237
-msgid "Server"
-msgstr "Server"
-
-#: crates/zfs-toolbox-tui/src/main.rs:830
+#: crates/zfs-toolbox-tui/src/main.rs:891
 msgid "←/→, Tab, 1-9: change section"
 msgstr "←/→, Tab, 1-9: Abschnitt wechseln"
 
-#: crates/zfs-toolbox-tui/src/main.rs:831
+#: crates/zfs-toolbox-tui/src/main.rs:892
 msgid "↑/↓, Page Up/Down: select"
 msgstr "↑/↓, Bild auf/ab: auswählen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:832
+#: crates/zfs-toolbox-tui/src/main.rs:893
 msgid "Enter or p: all properties of the selection"
 msgstr "Eingabe oder p: alle Eigenschaften der Auswahl"
 
-#: crates/zfs-toolbox-tui/src/main.rs:833
+#: crates/zfs-toolbox-tui/src/main.rs:894
 msgid "a: actions on the selection (also on a property)"
 msgstr "a: Aktionen für die Auswahl (auch für eine Eigenschaft)"
 
-#: crates/zfs-toolbox-tui/src/main.rs:834
+#: crates/zfs-toolbox-tui/src/main.rs:895
 msgid "s: choose the server"
 msgstr "s: Server auswählen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:835
+#: crates/zfs-toolbox-tui/src/main.rs:896
 msgid "r: refresh"
 msgstr "r: aktualisieren"
 
-#: crates/zfs-toolbox-tui/src/main.rs:836
+#: crates/zfs-toolbox-tui/src/main.rs:897
 msgid "q or Esc: quit"
 msgstr "q oder Esc: beenden"
 
-#: crates/zfs-toolbox-tui/src/main.rs:843
+#: crates/zfs-toolbox-tui/src/main.rs:904
 msgid "Help"
 msgstr "Hilfe"
 
-#: crates/zfs-toolbox-tui/src/main.rs:874 crates/zfs-toolbox/src/actions.rs:57
+#: crates/zfs-toolbox-tui/src/main.rs:935 crates/zfs-toolbox/src/actions.rs:59
 msgid "Actions"
 msgstr "Aktionen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:929
+#: crates/zfs-toolbox-tui/src/main.rs:990
 msgid "Enter: confirm · Esc: cancel"
 msgstr "Eingabe: bestätigen · Esc: abbrechen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:951
+#: crates/zfs-toolbox-tui/src/main.rs:1012
 #: crates/zfs-toolbox/src/declarative.rs:206
 msgid "Differences with the file"
 msgstr "Unterschiede zur Datei"
 
-#: crates/zfs-toolbox-tui/src/main.rs:958
-#: crates/zfs-toolbox-tui/src/main.rs:960
+#: crates/zfs-toolbox-tui/src/main.rs:1019
+#: crates/zfs-toolbox-tui/src/main.rs:1021
 msgid "Esc: close"
 msgstr "Esc: schließen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:963
+#: crates/zfs-toolbox-tui/src/main.rs:1024
 msgid "y: apply {} change(s) · Esc: close"
 msgstr "y: {} Änderung(en) anwenden · Esc: schließen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:979
+#: crates/zfs-toolbox-tui/src/main.rs:1040
 msgid "Press any key."
 msgstr "Beliebige Taste drücken."
 
-#: crates/zfs-toolbox-tui/src/main.rs:998
+#: crates/zfs-toolbox-tui/src/main.rs:1059
 msgid "line {} of {}"
 msgstr "Zeile {} von {}"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1012
+#: crates/zfs-toolbox-tui/src/main.rs:1073
 msgid "Arrows, Page Up/Down: scroll · any other key: close"
 msgstr "Pfeiltasten, Bild auf/ab: blättern · andere Taste: schließen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1039
+#: crates/zfs-toolbox-tui/src/main.rs:1100
 #: crates/zfs-toolbox/src/declarative.rs:256
 msgid "Not in the file (left alone)"
 msgstr "Nicht in der Datei (unverändert gelassen)"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1068
-#: crates/zfs-toolbox-tui/src/views.rs:334 crates/zfs-toolbox/src/pages.rs:207
+#: crates/zfs-toolbox-tui/src/main.rs:1129
+#: crates/zfs-toolbox-tui/src/views.rs:335 crates/zfs-toolbox/src/pages.rs:207
 msgid "This server"
 msgstr "Dieser Server"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1077
-#: crates/zfs-toolbox-tui/src/views.rs:65 crates/zfs-toolbox/src/window.rs:209
+#: crates/zfs-toolbox-tui/src/main.rs:1138
+#: crates/zfs-toolbox-tui/src/views.rs:66 crates/zfs-toolbox/src/window.rs:210
 msgid "Automation"
 msgstr "Automatisierung"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1080
-#: crates/zfs-toolbox-tui/src/views.rs:987
-#: crates/zfs-toolbox-tui/src/views.rs:1000 crates/zfs-toolbox/src/pages.rs:972
+#: crates/zfs-toolbox-tui/src/main.rs:1141
+#: crates/zfs-toolbox-tui/src/views.rs:995
+#: crates/zfs-toolbox-tui/src/views.rs:1008 crates/zfs-toolbox/src/pages.rs:974
 msgid "Metrics (Prometheus)"
 msgstr "Metriken (Prometheus)"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1081
-#: crates/zfs-toolbox-tui/src/views.rs:900
-#: crates/zfs-toolbox-tui/src/views.rs:907 crates/zfs-toolbox/src/pages.rs:882
+#: crates/zfs-toolbox-tui/src/main.rs:1142
+#: crates/zfs-toolbox-tui/src/views.rs:908
+#: crates/zfs-toolbox-tui/src/views.rs:915 crates/zfs-toolbox/src/pages.rs:884
 msgid "Health alerts"
 msgstr "Zustandswarnungen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1082
-#: crates/zfs-toolbox-tui/src/views.rs:923
-#: crates/zfs-toolbox-tui/src/views.rs:931 crates/zfs-toolbox/src/pages.rs:914
+#: crates/zfs-toolbox-tui/src/main.rs:1143
+#: crates/zfs-toolbox-tui/src/views.rs:931
+#: crates/zfs-toolbox-tui/src/views.rs:939 crates/zfs-toolbox/src/pages.rs:916
 msgid "Desktop notifications"
 msgstr "Desktop-Benachrichtigungen"
 
-#: crates/zfs-toolbox-tui/src/main.rs:1103
+#: crates/zfs-toolbox-tui/src/main.rs:1199
 msgid ""
 "Usage: zfs-toolbox-tui [--server NAME] [--list-servers]\n"
 "       zfs-toolbox-tui [--server NAME] export [--ansible] [-o FILE]\n"
@@ -4071,305 +4532,309 @@ msgstr ""
 "servers.toml aufgeführt;\n"
 "ohne --server wird dieser Computer angezeigt."
 
-#: crates/zfs-toolbox-tui/src/main.rs:1153
+#: crates/zfs-toolbox-tui/src/main.rs:1249
 msgid "{} notification(s) shown."
 msgstr "{} Benachrichtigung(en) angezeigt."
 
-#: crates/zfs-toolbox-tui/src/views.rs:59 crates/zfs-toolbox/src/window.rs:191
+#: crates/zfs-toolbox-tui/src/views.rs:60 crates/zfs-toolbox/src/window.rs:192
 msgid "Overview"
 msgstr "Übersicht"
 
-#: crates/zfs-toolbox-tui/src/views.rs:60
-#: crates/zfs-toolbox-tui/src/views.rs:292
-#: crates/zfs-toolbox/src/overview.rs:92 crates/zfs-toolbox/src/window.rs:193
+#: crates/zfs-toolbox-tui/src/views.rs:61
+#: crates/zfs-toolbox-tui/src/views.rs:293
+#: crates/zfs-toolbox/src/overview.rs:92 crates/zfs-toolbox/src/window.rs:194
 msgid "Pools"
 msgstr "Pools"
 
-#: crates/zfs-toolbox-tui/src/views.rs:61 crates/zfs-toolbox/src/window.rs:197
+#: crates/zfs-toolbox-tui/src/views.rs:62 crates/zfs-toolbox/src/window.rs:198
 msgid "Datasets"
 msgstr "Datasets"
 
-#: crates/zfs-toolbox-tui/src/views.rs:62 crates/zfs-toolbox/src/pages.rs:454
-#: crates/zfs-toolbox/src/window.rs:202
+#: crates/zfs-toolbox-tui/src/views.rs:63 crates/zfs-toolbox/src/pages.rs:457
+#: crates/zfs-toolbox/src/window.rs:203
 msgid "Snapshots"
 msgstr "Snapshots"
 
-#: crates/zfs-toolbox-tui/src/views.rs:63 crates/zfs-toolbox/src/window.rs:204
+#: crates/zfs-toolbox-tui/src/views.rs:64 crates/zfs-toolbox/src/window.rs:205
 msgid "Health"
 msgstr "Zustand"
 
-#: crates/zfs-toolbox-tui/src/views.rs:64 crates/zfs-toolbox/src/window.rs:205
+#: crates/zfs-toolbox-tui/src/views.rs:65 crates/zfs-toolbox/src/window.rs:206
 msgid "Tuning"
 msgstr "Feineinstellung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:66 crates/zfs-toolbox/src/window.rs:214
+#: crates/zfs-toolbox-tui/src/views.rs:67 crates/zfs-toolbox/src/window.rs:215
 msgid "Configuration"
 msgstr "Konfiguration"
 
-#: crates/zfs-toolbox-tui/src/views.rs:67 crates/zfs-toolbox/src/pages.rs:738
-#: crates/zfs-toolbox/src/window.rs:216
+#: crates/zfs-toolbox-tui/src/views.rs:68 crates/zfs-toolbox/src/pages.rs:740
+#: crates/zfs-toolbox/src/window.rs:217
 msgid "Servers"
 msgstr "Server"
 
-#: crates/zfs-toolbox-tui/src/views.rs:173
+#: crates/zfs-toolbox-tui/src/views.rs:174
 #: crates/zfs-toolbox/src/widgets.rs:216
 msgid "Changeable"
 msgstr "Änderbar"
 
-#: crates/zfs-toolbox-tui/src/views.rs:223
+#: crates/zfs-toolbox-tui/src/views.rs:224
 #: crates/zfs-toolbox/src/overview.rs:47 crates/zfs-toolbox/src/pages.rs:72
 msgid "Could not read the OpenZFS status"
 msgstr "Der OpenZFS-Status konnte nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:251 crates/zfs-toolbox/src/pages.rs:133
+#: crates/zfs-toolbox-tui/src/views.rs:252 crates/zfs-toolbox/src/pages.rs:133
 msgid "Could not read this information"
 msgstr "Diese Informationen konnten nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:259
-#: crates/zfs-toolbox-tui/src/views.rs:796
-#: crates/zfs-toolbox/src/overview.rs:65 crates/zfs-toolbox/src/pages.rs:753
+#: crates/zfs-toolbox-tui/src/views.rs:260
+#: crates/zfs-toolbox-tui/src/views.rs:804
+#: crates/zfs-toolbox/src/overview.rs:65 crates/zfs-toolbox/src/pages.rs:755
 msgid "Connection"
 msgstr "Verbindung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:261
-#: crates/zfs-toolbox-tui/src/views.rs:797
-#: crates/zfs-toolbox/src/overview.rs:69 crates/zfs-toolbox/src/pages.rs:757
+#: crates/zfs-toolbox-tui/src/views.rs:262
+#: crates/zfs-toolbox-tui/src/views.rs:805
+#: crates/zfs-toolbox/src/overview.rs:69 crates/zfs-toolbox/src/pages.rs:759
 msgid "Elevation"
 msgstr "Rechteerhöhung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:268
+#: crates/zfs-toolbox-tui/src/views.rs:269
 #: crates/zfs-toolbox/src/overview.rs:76
 msgid "Unknown"
 msgstr "Unbekannt"
 
-#: crates/zfs-toolbox-tui/src/views.rs:274
+#: crates/zfs-toolbox-tui/src/views.rs:275
 #: crates/zfs-toolbox/src/overview.rs:83
 msgid "Not loaded"
 msgstr "Nicht geladen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:278
+#: crates/zfs-toolbox-tui/src/views.rs:279
 #: crates/zfs-toolbox/src/overview.rs:86
 msgid "Tools version"
 msgstr "Version der Werkzeuge"
 
-#: crates/zfs-toolbox-tui/src/views.rs:282
+#: crates/zfs-toolbox-tui/src/views.rs:283
 #: crates/zfs-toolbox/src/overview.rs:87
 msgid "Kernel module"
 msgstr "Kernelmodul"
 
-#: crates/zfs-toolbox-tui/src/views.rs:284
-#: crates/zfs-toolbox-tui/src/views.rs:804
-#: crates/zfs-toolbox/src/overview.rs:132 crates/zfs-toolbox/src/pages.rs:765
+#: crates/zfs-toolbox-tui/src/views.rs:285
+#: crates/zfs-toolbox-tui/src/views.rs:812
+#: crates/zfs-toolbox/src/overview.rs:132 crates/zfs-toolbox/src/pages.rs:767
 msgid "Changes"
 msgstr "Änderungen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:295
+#: crates/zfs-toolbox-tui/src/views.rs:296
 #: crates/zfs-toolbox/src/overview.rs:96
 msgid "Could not list the pools"
 msgstr "Die Pools konnten nicht aufgelistet werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:299
-#: crates/zfs-toolbox-tui/src/views.rs:342
-#: crates/zfs-toolbox-tui/src/views.rs:625
+#: crates/zfs-toolbox-tui/src/views.rs:300
+#: crates/zfs-toolbox-tui/src/views.rs:343
+#: crates/zfs-toolbox-tui/src/views.rs:633
 #: crates/zfs-toolbox/src/overview.rs:99 crates/zfs-toolbox/src/pages.rs:213
-#: crates/zfs-toolbox/src/pages.rs:571
+#: crates/zfs-toolbox/src/pages.rs:573
 msgid "No imported pool"
 msgstr "Kein importierter Pool"
 
-#: crates/zfs-toolbox-tui/src/views.rs:318
-#: crates/zfs-toolbox-tui/src/views.rs:389
-#: crates/zfs-toolbox-tui/src/views.rs:662 crates/zfs-toolbox/src/pages.rs:299
-#: crates/zfs-toolbox/src/pages.rs:593
+#: crates/zfs-toolbox-tui/src/views.rs:319
+#: crates/zfs-toolbox-tui/src/views.rs:390
+#: crates/zfs-toolbox-tui/src/views.rs:670 crates/zfs-toolbox/src/pages.rs:299
+#: crates/zfs-toolbox/src/pages.rs:595
 msgid "Scrub"
 msgstr "Scrub"
 
-#: crates/zfs-toolbox-tui/src/views.rs:335
+#: crates/zfs-toolbox-tui/src/views.rs:336
 msgid "Create or import a pool: press a"
 msgstr "Pool erstellen oder importieren: Taste a"
 
-#: crates/zfs-toolbox-tui/src/views.rs:356 crates/zfs-toolbox/src/pages.rs:249
+#: crates/zfs-toolbox-tui/src/views.rs:357 crates/zfs-toolbox/src/pages.rs:249
 msgid "Available to the datasets"
 msgstr "Für die Datasets verfügbar"
 
-#: crates/zfs-toolbox-tui/src/views.rs:360 crates/zfs-toolbox/src/pages.rs:255
+#: crates/zfs-toolbox-tui/src/views.rs:361 crates/zfs-toolbox/src/pages.rs:255
 msgid "Free in the pool (raw)"
 msgstr "Frei im Pool (roh)"
 
-#: crates/zfs-toolbox-tui/src/views.rs:364
+#: crates/zfs-toolbox-tui/src/views.rs:365
 msgid "Difference"
 msgstr "Differenz"
 
-#: crates/zfs-toolbox-tui/src/views.rs:367 crates/zfs-toolbox/src/pages.rs:266
+#: crates/zfs-toolbox-tui/src/views.rs:368 crates/zfs-toolbox/src/pages.rs:266
 msgid "Free"
 msgstr "Frei"
 
-#: crates/zfs-toolbox-tui/src/views.rs:371 crates/zfs-toolbox/src/pages.rs:273
+#: crates/zfs-toolbox-tui/src/views.rs:372 crates/zfs-toolbox/src/pages.rs:273
 msgid "Allocated (raw)"
 msgstr "Belegt (roh)"
 
-#: crates/zfs-toolbox-tui/src/views.rs:373 crates/zfs-toolbox/src/pages.rs:275
+#: crates/zfs-toolbox-tui/src/views.rs:374 crates/zfs-toolbox/src/pages.rs:275
 msgid "{} of {}"
 msgstr "{} von {}"
 
-#: crates/zfs-toolbox-tui/src/views.rs:378 crates/zfs-toolbox/src/pages.rs:282
+#: crates/zfs-toolbox-tui/src/views.rs:379 crates/zfs-toolbox/src/pages.rs:282
 msgid "Raw fill (zpool CAP)"
 msgstr "Rohe Belegung (zpool CAP)"
 
-#: crates/zfs-toolbox-tui/src/views.rs:382 crates/zfs-toolbox/src/pages.rs:288
+#: crates/zfs-toolbox-tui/src/views.rs:383 crates/zfs-toolbox/src/pages.rs:288
 msgid "Fragmentation"
 msgstr "Fragmentierung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:391
-#: crates/zfs-toolbox-tui/src/views.rs:920 crates/zfs-toolbox/src/pages.rs:303
+#: crates/zfs-toolbox-tui/src/views.rs:392
+#: crates/zfs-toolbox-tui/src/views.rs:928 crates/zfs-toolbox/src/pages.rs:303
 msgid "Problem"
 msgstr "Problem"
 
-#: crates/zfs-toolbox-tui/src/views.rs:392 crates/zfs-toolbox/src/pages.rs:306
+#: crates/zfs-toolbox-tui/src/views.rs:393 crates/zfs-toolbox/src/pages.rs:306
 msgid "Recommended action"
 msgstr "Empfohlene Maßnahme"
 
-#: crates/zfs-toolbox-tui/src/views.rs:393 crates/zfs-toolbox/src/pages.rs:309
+#: crates/zfs-toolbox-tui/src/views.rs:394 crates/zfs-toolbox/src/pages.rs:309
 msgid "Documentation"
 msgstr "Dokumentation"
 
-#: crates/zfs-toolbox-tui/src/views.rs:401
-#: crates/zfs-toolbox-tui/src/views.rs:649 crates/zfs-toolbox/src/pages.rs:313
-#: crates/zfs-toolbox/src/pages.rs:606
+#: crates/zfs-toolbox-tui/src/views.rs:402
+#: crates/zfs-toolbox-tui/src/views.rs:657 crates/zfs-toolbox/src/pages.rs:313
+#: crates/zfs-toolbox/src/pages.rs:608
 msgid "Data errors"
 msgstr "Datenfehler"
 
-#: crates/zfs-toolbox-tui/src/views.rs:450
+#: crates/zfs-toolbox-tui/src/views.rs:451
 msgid "Role"
 msgstr "Rolle"
 
-#: crates/zfs-toolbox-tui/src/views.rs:453
-#: crates/zfs-toolbox-tui/src/views.rs:647
-#: crates/zfs-toolbox-tui/src/views.rs:685 crates/zfs-toolbox/src/pages.rs:602
+#: crates/zfs-toolbox-tui/src/views.rs:454
+#: crates/zfs-toolbox-tui/src/views.rs:655
+#: crates/zfs-toolbox-tui/src/views.rs:693 crates/zfs-toolbox/src/pages.rs:604
 msgid "Device errors"
 msgstr "Gerätefehler"
 
-#: crates/zfs-toolbox-tui/src/views.rs:455
-#: crates/zfs-toolbox-tui/src/views.rs:687 crates/zfs-toolbox/src/pages.rs:164
-#: crates/zfs-toolbox/src/pages.rs:624
+#: crates/zfs-toolbox-tui/src/views.rs:456
+#: crates/zfs-toolbox-tui/src/views.rs:695 crates/zfs-toolbox/src/pages.rs:164
+#: crates/zfs-toolbox/src/pages.rs:626
 msgid "Errors: {} read, {} write, {} checksum"
 msgstr "Fehler: {} Lesen, {} Schreiben, {} Prüfsumme"
 
-#: crates/zfs-toolbox-tui/src/views.rs:496 crates/zfs-toolbox/src/pages.rs:361
+#: crates/zfs-toolbox-tui/src/views.rs:497 crates/zfs-toolbox/src/pages.rs:361
 msgid "No dataset"
 msgstr "Kein Dataset"
 
-#: crates/zfs-toolbox-tui/src/views.rs:503 crates/zfs-toolbox/src/pages.rs:376
+#: crates/zfs-toolbox-tui/src/views.rs:504 crates/zfs-toolbox/src/pages.rs:376
 msgid "{} used, {} available"
 msgstr "{} belegt, {} verfügbar"
 
-#: crates/zfs-toolbox-tui/src/views.rs:513
-#: crates/zfs-toolbox-tui/src/views.rs:584 crates/zfs-toolbox/src/pages.rs:389
+#: crates/zfs-toolbox-tui/src/views.rs:516 crates/zfs-toolbox/src/pages.rs:386
+msgid "Interrupted transfer, can be resumed"
+msgstr "Unterbrochene Übertragung, kann fortgesetzt werden"
+
+#: crates/zfs-toolbox-tui/src/views.rs:520
+#: crates/zfs-toolbox-tui/src/views.rs:591 crates/zfs-toolbox/src/pages.rs:392
 msgid "Full name"
 msgstr "Vollständiger Name"
 
-#: crates/zfs-toolbox-tui/src/views.rs:515 crates/zfs-toolbox/src/pages.rs:398
+#: crates/zfs-toolbox-tui/src/views.rs:522 crates/zfs-toolbox/src/pages.rs:401
 msgid "Referenced"
 msgstr "Referenziert"
 
-#: crates/zfs-toolbox-tui/src/views.rs:526 crates/zfs-toolbox/src/pages.rs:426
+#: crates/zfs-toolbox-tui/src/views.rs:533 crates/zfs-toolbox/src/pages.rs:429
 msgid "Encryption root"
 msgstr "Verschlüsselungswurzel"
 
-#: crates/zfs-toolbox-tui/src/views.rs:529 crates/zfs-toolbox/src/pages.rs:434
+#: crates/zfs-toolbox-tui/src/views.rs:536 crates/zfs-toolbox/src/pages.rs:437
 msgid "Key format"
 msgstr "Schlüsselformat"
 
-#: crates/zfs-toolbox-tui/src/views.rs:532 crates/zfs-toolbox/src/pages.rs:442
+#: crates/zfs-toolbox-tui/src/views.rs:539 crates/zfs-toolbox/src/pages.rs:445
 msgid "Key location"
 msgstr "Speicherort des Schlüssels"
 
-#: crates/zfs-toolbox-tui/src/views.rs:549 crates/zfs-toolbox/src/pages.rs:476
+#: crates/zfs-toolbox-tui/src/views.rs:556 crates/zfs-toolbox/src/pages.rs:479
 msgid "No snapshot"
 msgstr "Kein Snapshot"
 
-#: crates/zfs-toolbox-tui/src/views.rs:554 crates/zfs-toolbox/src/pages.rs:484
+#: crates/zfs-toolbox-tui/src/views.rs:561 crates/zfs-toolbox/src/pages.rs:487
 msgid "Could not read the holds: {}"
 msgstr "Die Holds konnten nicht gelesen werden: {}"
 
-#: crates/zfs-toolbox-tui/src/views.rs:571 crates/zfs-toolbox/src/pages.rs:512
+#: crates/zfs-toolbox-tui/src/views.rs:578 crates/zfs-toolbox/src/pages.rs:515
 msgid "{} snapshot, {} used"
 msgid_plural "{} snapshots, {} used"
 msgstr[0] "{} Snapshot, {} belegt"
 msgstr[1] "{} Snapshots, {} belegt"
 
-#: crates/zfs-toolbox-tui/src/views.rs:585
+#: crates/zfs-toolbox-tui/src/views.rs:592
 msgid "Created"
 msgstr "Erstellt"
 
-#: crates/zfs-toolbox-tui/src/views.rs:587
+#: crates/zfs-toolbox-tui/src/views.rs:594
 msgid "Used"
 msgstr "Belegt"
 
-#: crates/zfs-toolbox-tui/src/views.rs:589 crates/zfs-toolbox/src/pages.rs:523
+#: crates/zfs-toolbox-tui/src/views.rs:596 crates/zfs-toolbox/src/pages.rs:526
 msgid "{} used, {} referenced"
 msgstr "{} belegt, {} referenziert"
 
-#: crates/zfs-toolbox-tui/src/views.rs:599
+#: crates/zfs-toolbox-tui/src/views.rs:606
 msgid "Holds"
 msgstr "Holds"
 
-#: crates/zfs-toolbox-tui/src/views.rs:602 crates/zfs-toolbox/src/pages.rs:535
+#: crates/zfs-toolbox-tui/src/views.rs:609 crates/zfs-toolbox/src/pages.rs:538
 msgid "Held by: {}"
 msgstr "Gehalten von: {}"
 
-#: crates/zfs-toolbox-tui/src/views.rs:632
+#: crates/zfs-toolbox-tui/src/views.rs:640
 msgid "State"
 msgstr "Zustand"
 
-#: crates/zfs-toolbox-tui/src/views.rs:634 crates/zfs-toolbox/src/pages.rs:583
+#: crates/zfs-toolbox-tui/src/views.rs:642 crates/zfs-toolbox/src/pages.rs:585
 msgid "No problem detected."
 msgstr "Kein Problem erkannt."
 
-#: crates/zfs-toolbox-tui/src/views.rs:639 crates/zfs-toolbox/src/pages.rs:588
+#: crates/zfs-toolbox-tui/src/views.rs:647 crates/zfs-toolbox/src/pages.rs:590
 msgid "This pool needs attention."
 msgstr "Dieser Pool erfordert Aufmerksamkeit."
 
-#: crates/zfs-toolbox-tui/src/views.rs:703 crates/zfs-toolbox/src/pages.rs:649
+#: crates/zfs-toolbox-tui/src/views.rs:711 crates/zfs-toolbox/src/pages.rs:651
 msgid "ARC cache"
 msgstr "ARC-Cache"
 
-#: crates/zfs-toolbox-tui/src/views.rs:708 crates/zfs-toolbox/src/pages.rs:655
+#: crates/zfs-toolbox-tui/src/views.rs:716 crates/zfs-toolbox/src/pages.rs:657
 msgid "Current size"
 msgstr "Aktuelle Größe"
 
-#: crates/zfs-toolbox-tui/src/views.rs:713 crates/zfs-toolbox/src/pages.rs:659
+#: crates/zfs-toolbox-tui/src/views.rs:721 crates/zfs-toolbox/src/pages.rs:661
 msgid "Target size"
 msgstr "Zielgröße"
 
-#: crates/zfs-toolbox-tui/src/views.rs:718 crates/zfs-toolbox/src/pages.rs:663
+#: crates/zfs-toolbox-tui/src/views.rs:726 crates/zfs-toolbox/src/pages.rs:665
 msgid "Limits"
 msgstr "Grenzen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:720 crates/zfs-toolbox/src/pages.rs:665
+#: crates/zfs-toolbox-tui/src/views.rs:728 crates/zfs-toolbox/src/pages.rs:667
 msgid "{} to {}"
 msgstr "{} bis {}"
 
-#: crates/zfs-toolbox-tui/src/views.rs:726 crates/zfs-toolbox/src/pages.rs:669
+#: crates/zfs-toolbox-tui/src/views.rs:734 crates/zfs-toolbox/src/pages.rs:671
 msgid "Hit ratio"
 msgstr "Trefferquote"
 
-#: crates/zfs-toolbox-tui/src/views.rs:732 crates/zfs-toolbox/src/pages.rs:672
+#: crates/zfs-toolbox-tui/src/views.rs:740 crates/zfs-toolbox/src/pages.rs:674
 msgid "L2ARC size"
 msgstr "L2ARC-Größe"
 
-#: crates/zfs-toolbox-tui/src/views.rs:737 crates/zfs-toolbox/src/pages.rs:676
+#: crates/zfs-toolbox-tui/src/views.rs:745 crates/zfs-toolbox/src/pages.rs:678
 msgid "L2ARC hit ratio"
 msgstr "L2ARC-Trefferquote"
 
-#: crates/zfs-toolbox-tui/src/views.rs:744 crates/zfs-toolbox/src/pages.rs:682
+#: crates/zfs-toolbox-tui/src/views.rs:752 crates/zfs-toolbox/src/pages.rs:684
 msgid "Could not read the ARC statistics"
 msgstr "Die ARC-Statistik konnte nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:750 crates/zfs-toolbox/src/pages.rs:689
+#: crates/zfs-toolbox-tui/src/views.rs:758 crates/zfs-toolbox/src/pages.rs:691
 msgid "Module parameters"
 msgstr "Modulparameter"
 
-#: crates/zfs-toolbox-tui/src/views.rs:752 crates/zfs-toolbox/src/pages.rs:691
+#: crates/zfs-toolbox-tui/src/views.rs:760 crates/zfs-toolbox/src/pages.rs:693
 msgid ""
 "Changes apply at once and last until the next reboot. To keep them, add them "
 "to /etc/modprobe.d/zfs.conf."
@@ -4377,32 +4842,32 @@ msgstr ""
 "Änderungen gelten sofort und bis zum nächsten Neustart. Um sie zu behalten, "
 "tragen Sie sie in /etc/modprobe.d/zfs.conf ein."
 
-#: crates/zfs-toolbox-tui/src/views.rs:759 crates/zfs-toolbox/src/pages.rs:696
+#: crates/zfs-toolbox-tui/src/views.rs:767 crates/zfs-toolbox/src/pages.rs:698
 msgid "The ZFS module is not loaded."
 msgstr "Das ZFS-Modul ist nicht geladen."
 
-#: crates/zfs-toolbox-tui/src/views.rs:773 crates/zfs-toolbox/src/pages.rs:725
+#: crates/zfs-toolbox-tui/src/views.rs:781 crates/zfs-toolbox/src/pages.rs:727
 msgid "Could not read the module parameters"
 msgstr "Die Modulparameter konnten nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:783 crates/zfs-toolbox/src/pages.rs:740
+#: crates/zfs-toolbox-tui/src/views.rs:791 crates/zfs-toolbox/src/pages.rs:742
 msgid "The list is read from {} and from {}."
 msgstr "Die Liste wird aus {} und aus {} gelesen."
 
-#: crates/zfs-toolbox-tui/src/views.rs:800 crates/zfs-toolbox/src/pages.rs:761
+#: crates/zfs-toolbox-tui/src/views.rs:808 crates/zfs-toolbox/src/pages.rs:763
 msgid "Elevation command"
 msgstr "Befehl zur Rechteerhöhung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:819 crates/zfs-toolbox/src/pages.rs:777
+#: crates/zfs-toolbox-tui/src/views.rs:827 crates/zfs-toolbox/src/pages.rs:779
 msgid "Problems in the server files"
 msgstr "Probleme in den Serverdateien"
 
-#: crates/zfs-toolbox-tui/src/views.rs:839
-#: crates/zfs-toolbox-tui/src/views.rs:847 crates/zfs-toolbox/src/pages.rs:803
+#: crates/zfs-toolbox-tui/src/views.rs:847
+#: crates/zfs-toolbox-tui/src/views.rs:855 crates/zfs-toolbox/src/pages.rs:805
 msgid "Agent"
 msgstr "Agent"
 
-#: crates/zfs-toolbox-tui/src/views.rs:850
+#: crates/zfs-toolbox-tui/src/views.rs:858
 msgid ""
 "Snapshots, retention and replications run on the server by the ZFS Toolbox "
 "agent, even when no interface is open. Press a on a line for its actions; on "
@@ -4413,65 +4878,65 @@ msgstr ""
 "auf einer Zeile für ihre Aktionen; auf der ersten Zeile, um einen Zeitplan "
 "oder eine Replikation hinzuzufügen."
 
-#: crates/zfs-toolbox-tui/src/views.rs:855 crates/zfs-toolbox/src/pages.rs:844
+#: crates/zfs-toolbox-tui/src/views.rs:863 crates/zfs-toolbox/src/pages.rs:846
 msgid "Scheduled snapshots"
 msgstr "Geplante Snapshots"
 
-#: crates/zfs-toolbox-tui/src/views.rs:859
-#: crates/zfs-toolbox-tui/src/views.rs:882
+#: crates/zfs-toolbox-tui/src/views.rs:867
+#: crates/zfs-toolbox-tui/src/views.rs:890
 msgid "None. Press a on the agent line, or on a dataset, to add one."
 msgstr ""
 "Keine. Drücken Sie a auf der Agentenzeile oder auf einem Dataset, um eine "
 "hinzuzufügen."
 
-#: crates/zfs-toolbox-tui/src/views.rs:868
+#: crates/zfs-toolbox-tui/src/views.rs:876
 msgid "Retention"
 msgstr "Aufbewahrung"
 
-#: crates/zfs-toolbox-tui/src/views.rs:873
-#: crates/zfs-toolbox-tui/src/views.rs:894
-#: crates/zfs-toolbox-tui/src/views.rs:914
+#: crates/zfs-toolbox-tui/src/views.rs:881
+#: crates/zfs-toolbox-tui/src/views.rs:902
+#: crates/zfs-toolbox-tui/src/views.rs:922
 msgid "Last run"
 msgstr "Letzter Lauf"
 
-#: crates/zfs-toolbox-tui/src/views.rs:879 crates/zfs-toolbox/src/pages.rs:863
+#: crates/zfs-toolbox-tui/src/views.rs:887 crates/zfs-toolbox/src/pages.rs:865
 msgid "Replications"
 msgstr "Replikationen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:890
+#: crates/zfs-toolbox-tui/src/views.rs:898
 msgid "Source"
 msgstr "Quelle"
 
-#: crates/zfs-toolbox-tui/src/views.rs:891
+#: crates/zfs-toolbox-tui/src/views.rs:899
 msgid "Target"
 msgstr "Ziel"
 
-#: crates/zfs-toolbox-tui/src/views.rs:893
+#: crates/zfs-toolbox-tui/src/views.rs:901
 msgid "Retention on the target"
 msgstr "Aufbewahrung auf dem Ziel"
 
-#: crates/zfs-toolbox-tui/src/views.rs:902 crates/zfs-toolbox/src/pages.rs:884
+#: crates/zfs-toolbox-tui/src/views.rs:910 crates/zfs-toolbox/src/pages.rs:886
 msgid ""
 "Checked by the agent at every run, even without any job, and sent as below."
 msgstr ""
 "Vom Agenten bei jedem Lauf geprüft, auch ohne Aufgaben, und wie unten "
 "gesendet."
 
-#: crates/zfs-toolbox-tui/src/views.rs:904
-#: crates/zfs-toolbox-tui/src/views.rs:906 crates/zfs-toolbox/src/pages.rs:892
+#: crates/zfs-toolbox-tui/src/views.rs:912
+#: crates/zfs-toolbox-tui/src/views.rs:914 crates/zfs-toolbox/src/pages.rs:894
 msgid "Checks"
 msgstr "Prüfungen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:915 crates/zfs-toolbox/src/pages.rs:898
+#: crates/zfs-toolbox-tui/src/views.rs:923 crates/zfs-toolbox/src/pages.rs:900
 msgid "No problem found at the last run."
 msgstr "Beim letzten Lauf wurde kein Problem gefunden."
 
-#: crates/zfs-toolbox-tui/src/views.rs:929
-#: crates/zfs-toolbox-tui/src/views.rs:942 crates/zfs-toolbox/src/pages.rs:931
+#: crates/zfs-toolbox-tui/src/views.rs:937
+#: crates/zfs-toolbox-tui/src/views.rs:950 crates/zfs-toolbox/src/pages.rs:933
 msgid "This desktop"
 msgstr "Dieser Desktop"
 
-#: crates/zfs-toolbox-tui/src/views.rs:932 crates/zfs-toolbox/src/pages.rs:916
+#: crates/zfs-toolbox-tui/src/views.rs:940 crates/zfs-toolbox/src/pages.rs:918
 msgid ""
 "On this computer, for the user of this session: failed jobs and health "
 "alerts of this server, even when ZFS Toolbox is closed."
@@ -4480,29 +4945,29 @@ msgstr ""
 "Aufgaben und Zustandswarnungen dieses Servers, auch wenn ZFS Toolbox "
 "geschlossen ist."
 
-#: crates/zfs-toolbox-tui/src/views.rs:937 crates/zfs-toolbox/src/pages.rs:936
+#: crates/zfs-toolbox-tui/src/views.rs:945 crates/zfs-toolbox/src/pages.rs:938
 msgid "Notification area"
 msgstr "Benachrichtigungsbereich"
 
-#: crates/zfs-toolbox-tui/src/views.rs:951 crates/zfs-toolbox/src/pages.rs:943
+#: crates/zfs-toolbox-tui/src/views.rs:959 crates/zfs-toolbox/src/pages.rs:945
 msgid "Notifications"
 msgstr "Benachrichtigungen"
 
-#: crates/zfs-toolbox-tui/src/views.rs:964
-#: crates/zfs-toolbox-tui/src/views.rs:977 crates/zfs-toolbox/src/pages.rs:959
-#: crates/zfs-toolbox/src/pages.rs:966
+#: crates/zfs-toolbox-tui/src/views.rs:972
+#: crates/zfs-toolbox-tui/src/views.rs:985 crates/zfs-toolbox/src/pages.rs:961
+#: crates/zfs-toolbox/src/pages.rs:968
 msgid "None"
 msgstr "Keine"
 
-#: crates/zfs-toolbox-tui/src/views.rs:973 crates/zfs-toolbox/src/pages.rs:962
+#: crates/zfs-toolbox-tui/src/views.rs:981 crates/zfs-toolbox/src/pages.rs:964
 msgid "Webhook"
 msgstr "Webhook"
 
-#: crates/zfs-toolbox-tui/src/views.rs:975 crates/zfs-toolbox/src/pages.rs:964
+#: crates/zfs-toolbox-tui/src/views.rs:983 crates/zfs-toolbox/src/pages.rs:966
 msgid "Set (readable by root only)"
 msgstr "Festgelegt (nur für root lesbar)"
 
-#: crates/zfs-toolbox-tui/src/views.rs:991 crates/zfs-toolbox/src/pages.rs:974
+#: crates/zfs-toolbox-tui/src/views.rs:999 crates/zfs-toolbox/src/pages.rs:976
 msgid ""
 "The state of this server for Prometheus, Grafana or any tool that reads its "
 "format: pools, disks, scrubs, datasets, snapshots, ARC and the jobs above."
@@ -4511,16 +4976,16 @@ msgstr ""
 "dieses Format liest: Pools, Datenträger, Scrubs, Datasets, Snapshots, ARC "
 "und die Aufgaben oben."
 
-#: crates/zfs-toolbox-tui/src/views.rs:994
-#: crates/zfs-toolbox-tui/src/views.rs:999
+#: crates/zfs-toolbox-tui/src/views.rs:1002
+#: crates/zfs-toolbox-tui/src/views.rs:1007
 msgid "Exporter"
 msgstr "Exporter"
 
-#: crates/zfs-toolbox-tui/src/views.rs:1006 crates/zfs-toolbox/src/pages.rs:995
+#: crates/zfs-toolbox-tui/src/views.rs:1014 crates/zfs-toolbox/src/pages.rs:997
 msgid "Could not read the state of the exporter"
 msgstr "Der Zustand des Exporters konnte nicht gelesen werden"
 
-#: crates/zfs-toolbox-tui/src/views.rs:1020
+#: crates/zfs-toolbox-tui/src/views.rs:1028
 #: crates/zfs-toolbox/src/declarative.rs:36
 msgid ""
 "Describes the pools, the datasets with their local properties, and the "
@@ -4532,7 +4997,7 @@ msgstr ""
 "auf, vergleichen Sie es später oder wenden Sie es auf einen anderen Server "
 "an."
 
-#: crates/zfs-toolbox-tui/src/views.rs:1035
+#: crates/zfs-toolbox-tui/src/views.rs:1043
 #: crates/zfs-toolbox/src/declarative.rs:43
 msgid ""
 "To compare and apply with ZFS Toolbox (application, terminal or command "
@@ -4541,19 +5006,19 @@ msgstr ""
 "Zum Vergleichen und Anwenden mit ZFS Toolbox (Anwendung, Terminal oder "
 "Befehlszeile)."
 
-#: crates/zfs-toolbox-tui/src/views.rs:1040
+#: crates/zfs-toolbox-tui/src/views.rs:1048
 #: crates/zfs-toolbox/src/declarative.rs:50
 msgid "Uses the community.general.zfs module; the automation is copied as is."
 msgstr ""
 "Verwendet das Modul community.general.zfs; die Automatisierung wird "
 "unverändert kopiert."
 
-#: crates/zfs-toolbox-tui/src/views.rs:1046
+#: crates/zfs-toolbox-tui/src/views.rs:1054
 #: crates/zfs-toolbox/src/declarative.rs:77
 msgid "Desired state"
 msgstr "Gewünschter Zustand"
 
-#: crates/zfs-toolbox-tui/src/views.rs:1048
+#: crates/zfs-toolbox-tui/src/views.rs:1056
 #: crates/zfs-toolbox/src/declarative.rs:73
 msgid ""
 "Shows what differs between a file and this server, then applies the changes "
@@ -4566,7 +5031,7 @@ msgstr ""
 "Datei stehen, werden nie angetastet, und nichts wird gelöscht; was nur beim "
 "Erstellen festgelegt werden kann, wird als Schritt von Hand aufgeführt."
 
-#: crates/zfs-toolbox-tui/src/views.rs:1053
+#: crates/zfs-toolbox-tui/src/views.rs:1061
 msgid ""
 "Press Enter on a line. Also from the command line: export, plan and apply "
 "(see --help)."
@@ -4574,24 +5039,24 @@ msgstr ""
 "Drücken Sie die Eingabetaste auf einer Zeile. Auch über die Befehlszeile: "
 "export, plan und apply (siehe --help)."
 
-#: crates/zfs-toolbox/src/actions.rs:540
+#: crates/zfs-toolbox/src/actions.rs:575
 msgid "Required by the site policy for this operation."
 msgstr "Von der Richtlinie des Standorts für diesen Vorgang verlangt."
 
-#: crates/zfs-toolbox/src/actions.rs:556
+#: crates/zfs-toolbox/src/actions.rs:591
 msgid "Typed confirmation"
 msgstr "Eingetippte Bestätigung"
 
-#: crates/zfs-toolbox/src/actions.rs:558
+#: crates/zfs-toolbox/src/actions.rs:593
 msgid "Asked only for changes that put the data or its availability at risk."
 msgstr ""
 "Nur bei Änderungen verlangt, die die Daten oder ihre Verfügbarkeit gefährden."
 
-#: crates/zfs-toolbox/src/actions.rs:590
+#: crates/zfs-toolbox/src/actions.rs:625
 msgid "No particular risk"
 msgstr "Kein besonderes Risiko"
 
-#: crates/zfs-toolbox/src/actions.rs:596
+#: crates/zfs-toolbox/src/actions.rs:631
 msgid ""
 "With this value, the change has no known side effect. ⓘ next to the property "
 "explains it."
@@ -4599,26 +5064,27 @@ msgstr ""
 "Mit diesem Wert hat die Änderung keine bekannte Nebenwirkung. ⓘ neben der "
 "Eigenschaft erklärt sie."
 
-#: crates/zfs-toolbox/src/actions.rs:686
+#: crates/zfs-toolbox/src/actions.rs:735
 msgid "No known risk with this value."
 msgstr "Kein bekanntes Risiko mit diesem Wert."
 
-#: crates/zfs-toolbox/src/actions.rs:716
+#: crates/zfs-toolbox/src/actions.rs:765
 msgid "The action crashed."
 msgstr "Die Aktion ist abgestürzt."
 
-#: crates/zfs-toolbox/src/actions.rs:758
+#: crates/zfs-toolbox/src/actions.rs:807
 #: crates/zfs-toolbox/src/declarative.rs:353
 #: crates/zfs-toolbox/src/overview.rs:189
 msgid "The administration helper crashed."
 msgstr "Das Verwaltungshilfsprogramm ist abgestürzt."
 
-#: crates/zfs-toolbox/src/actions.rs:797 crates/zfs-toolbox/src/actions.rs:859
+#: crates/zfs-toolbox/src/actions.rs:846 crates/zfs-toolbox/src/actions.rs:908
 #: crates/zfs-toolbox/src/declarative.rs:282
+#: crates/zfs-toolbox/src/transfer.rs:90
 msgid "Close"
 msgstr "Schließen"
 
-#: crates/zfs-toolbox/src/actions.rs:853
+#: crates/zfs-toolbox/src/actions.rs:902
 msgid "Copy"
 msgstr "Kopieren"
 
@@ -4662,7 +5128,7 @@ msgstr "Der Vergleich ist abgestürzt."
 msgid "Apply {} change(s)"
 msgstr "{} Änderung(en) anwenden"
 
-#: crates/zfs-toolbox/src/main.rs:23
+#: crates/zfs-toolbox/src/main.rs:24
 msgid "Manage OpenZFS pools, datasets, snapshots and replication"
 msgstr "OpenZFS-Pools, Datasets, Snapshots und Replikation verwalten"
 
@@ -4715,25 +5181,25 @@ msgid_plural "{} devices"
 msgstr[0] "{} Gerät"
 msgstr[1] "{} Geräte"
 
-#: crates/zfs-toolbox/src/pages.rs:411
+#: crates/zfs-toolbox/src/pages.rs:414
 msgid "Mounted"
 msgstr "Eingehängt"
 
-#: crates/zfs-toolbox/src/pages.rs:499
+#: crates/zfs-toolbox/src/pages.rs:502
 msgid "{} snapshot"
 msgid_plural "{} snapshots"
 msgstr[0] "{} Snapshot"
 msgstr[1] "{} Snapshots"
 
-#: crates/zfs-toolbox/src/pages.rs:543
+#: crates/zfs-toolbox/src/pages.rs:551
 msgid "Held: cannot be destroyed"
 msgstr "Gehalten: kann nicht gelöscht werden"
 
-#: crates/zfs-toolbox/src/pages.rs:700
+#: crates/zfs-toolbox/src/pages.rs:702
 msgid "Filter the parameters"
 msgstr "Parameter filtern"
 
-#: crates/zfs-toolbox/src/pages.rs:805
+#: crates/zfs-toolbox/src/pages.rs:807
 msgid ""
 "Snapshots, retention and replications run on the server by the ZFS Toolbox "
 "agent, even when the application is closed."
@@ -4741,17 +5207,41 @@ msgstr ""
 "Snapshots, Aufbewahrung und Replikationen laufen auf dem Server durch den "
 "ZFS-Toolbox-Agenten, auch wenn die Anwendung geschlossen ist."
 
-#: crates/zfs-toolbox/src/pages.rs:834
+#: crates/zfs-toolbox/src/pages.rs:836
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
-#: crates/zfs-toolbox/src/pages.rs:848 crates/zfs-toolbox/src/pages.rs:867
+#: crates/zfs-toolbox/src/pages.rs:850 crates/zfs-toolbox/src/pages.rs:869
 msgid "None. Add one from the menu above, or from a dataset."
 msgstr "Keine. Fügen Sie über das Menü oben oder bei einem Dataset eine hinzu."
 
-#: crates/zfs-toolbox/src/pages.rs:945
+#: crates/zfs-toolbox/src/pages.rs:947
 msgid "Reports of the jobs and health alerts, sent by the server."
 msgstr "Berichte der Aufgaben und Zustandswarnungen, vom Server gesendet."
+
+#: crates/zfs-toolbox/src/transfer.rs:24
+msgid "interrupted transfer"
+msgstr "unterbrochene Übertragung"
+
+#: crates/zfs-toolbox/src/transfer.rs:71
+msgid "Starting… (an administrator password may be asked)"
+msgstr "Start… (eventuell wird ein Administratorpasswort abgefragt)"
+
+#: crates/zfs-toolbox/src/transfer.rs:129
+msgid "Stopping…"
+msgstr "Wird angehalten…"
+
+#: crates/zfs-toolbox/src/transfer.rs:193
+msgid "The transfer crashed."
+msgstr "Die Übertragung ist abgestürzt."
+
+#: crates/zfs-toolbox/src/transfer.rs:214
+msgid "Stopped."
+msgstr "Angehalten."
+
+#: crates/zfs-toolbox/src/transfer.rs:219
+msgid "The transfer failed."
+msgstr "Die Übertragung ist fehlgeschlagen."
 
 #: crates/zfs-toolbox/src/tray.rs:72 crates/zfs-toolbox/src/tray.rs:96
 msgid "Monitoring: no problem."
@@ -4765,7 +5255,7 @@ msgstr "Überwachung: {} Problem(e)."
 msgid "Open ZFS Toolbox"
 msgstr "ZFS Toolbox öffnen"
 
-#: crates/zfs-toolbox/src/tray.rs:118 crates/zfs-toolbox/src/window.rs:246
+#: crates/zfs-toolbox/src/tray.rs:118 crates/zfs-toolbox/src/window.rs:247
 msgid "Quit and stop the monitoring"
 msgstr "Beenden und Überwachung stoppen"
 
@@ -4789,19 +5279,19 @@ msgstr "Wird geladen …"
 msgid "The status check crashed."
 msgstr "Die Statusprüfung ist abgestürzt."
 
-#: crates/zfs-toolbox/src/window.rs:241
+#: crates/zfs-toolbox/src/window.rs:242
 msgid "Refresh"
 msgstr "Aktualisieren"
 
-#: crates/zfs-toolbox/src/window.rs:244
+#: crates/zfs-toolbox/src/window.rs:245
 msgid "About ZFS Toolbox"
 msgstr "Über ZFS Toolbox"
 
-#: crates/zfs-toolbox/src/window.rs:248
+#: crates/zfs-toolbox/src/window.rs:249
 msgid "Quit"
 msgstr "Beenden"
 
-#: crates/zfs-toolbox/src/window.rs:254
+#: crates/zfs-toolbox/src/window.rs:255
 msgid "Main menu"
 msgstr "Hauptmenü"
 
@@ -4849,18 +5339,6 @@ msgid "Authentication is required to manage ZFS pools and datasets"
 msgstr ""
 "Zur Verwaltung von ZFS-Pools und -Datasets ist eine Authentifizierung "
 "erforderlich"
-
-#~ msgid "Passphrase, typed now"
-#~ msgstr "Passphrase, jetzt eingegeben"
-
-#~ msgid "Hexadecimal key, in a file on the server"
-#~ msgstr "Hexadezimaler Schlüssel, in einer Datei auf dem Server"
-
-#~ msgid "Raw key (32 bytes), in a file on the server"
-#~ msgstr "Rohschlüssel (32 Bytes), in einer Datei auf dem Server"
-
-#~ msgid "Volume (zvol, block device)"
-#~ msgstr "Volume (zvol, Blockgerät)"
 
 #~ msgid "Creates a filesystem or a volume inside this dataset."
 #~ msgstr "Erstellt ein Dateisystem oder ein Volume in diesem Dataset."

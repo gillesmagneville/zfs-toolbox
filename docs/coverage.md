@@ -50,13 +50,13 @@ yet, ranked by usefulness. It was last reviewed against OpenZFS 2.2/2.3.
 | `mount`, `unmount` | Yes. |
 | `load-key`, `unload-key`, `change-key` | Yes. |
 | `hold`, `release`, `holds` | Yes. |
-| `send` / `receive` | Through the replication jobs of the agent (incremental, recursive or not, local or over SSH, raw for encrypted datasets). |
+| `send` / `receive` | By hand (after 0.1.0): full or incremental (`-i`/`-I`, snapshot or bookmark base), `-R`, `-w`, `-c`, `-L`, `-e`, `-p`, `-h`, estimate `-n -v -P`, resume `-t`; `receive -F -u -s -o -x -d -e -h`, abandon `-A`. To the same server, another server of the list (through this computer), a host over the server's SSH, or a file on the server or this computer, with progress and stop. Also the replication jobs of the agent. |
 | `bookmark`, `destroy` of a bookmark, list of bookmarks | Yes (since 0.1.0). |
 | `diff` | Yes (since 0.1.0). Classed sensitive: it shows file names. |
 | `userspace`, `groupspace`, `projectspace` | Yes (since 0.1.0). |
 | `allow`, `unallow` | Yes (since 0.1.0), for users, groups and everyone, local or descendants. Permission sets (`-s @name`) and create-time permissions (`-c`) are not created by the tool, but can be granted once defined. |
 | `share`, `unshare` | Through the `sharenfs` and `sharesmb` properties. |
-| `send` / `receive` by hand (to a file, resumable tokens) | No. |
+| `send --saved` (`-S`), `send -b`, `send --redact`, `receive -c` (corrective) | No. |
 | `upgrade` (filesystem version) | No: every supported system already creates version 5. |
 | `project`, `projectquota` assignment of directories | Quotas are properties; assigning directories to projects is not done. |
 | `redact`, `program` (channel programs), `jail`/`zone` | No. |
@@ -70,7 +70,7 @@ From most to least useful:
    `--rewind-to-checkpoint`, to go back to a checkpoint from the interface.
 2. Trim rate and secure trim.
 3. Error scrub (`zpool scrub -e`, OpenZFS 2.3).
-4. Manual send/receive to a file, and resuming an interrupted receive.
-5. Permission sets and create-time permissions (`zfs allow -s`, `-c`).
-6. Assigning directories to projects (`zfs project`).
+4. Permission sets and create-time permissions (`zfs allow -s`, `-c`).
+5. Assigning directories to projects (`zfs project`).
+6. `zfs send -S`/`-b`/`--redact`, corrective receive (`-c`).
 7. `zfs upgrade`, `redact`, `program`, `wait`, `resilver`, `reopen`, `sync`.

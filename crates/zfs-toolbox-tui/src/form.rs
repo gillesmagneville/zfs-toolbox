@@ -42,6 +42,8 @@ pub enum Outcome {
     Submit(Box<Envelope>),
     /// An action that stays on this computer, with its values.
     Local(Values),
+    /// A transfer (`zfs send`, `zfs receive`), with its values and ticket.
+    Transfer(Values, Option<String>),
 }
 
 impl Form {
@@ -205,6 +207,13 @@ impl Form {
         }
         if self.action.id.is_local() {
             return Outcome::Local(values);
+        }
+        match self.action.request(&values) {
+            Ok(zfs_core::ops::Request::SendEstimate { .. }) | Err(_) => {}
+            Ok(_) if self.action.id.is_transfer() => {
+                return Outcome::Transfer(values, (!ticket.is_empty()).then_some(ticket));
+            }
+            Ok(_) => {}
         }
         match self.action.request(&values) {
             Ok(request) => {

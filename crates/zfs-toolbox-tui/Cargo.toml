@@ -18,3 +18,4 @@ zfs-core.workspace = true
 zfs-toolbox-common.workspace = true
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
 ratatui = "0.30"
+libc = "0.2"
