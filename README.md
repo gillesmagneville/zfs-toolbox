@@ -271,6 +271,20 @@ so it is classed as a sensitive operation and asked for explicitly. The applicat
 helper's standard input. The helper only knows a fixed list of operations,
 validates every name and runs `zfs`/`zpool` without a shell.
 
+Manual transfers (*Send…* on a snapshot, *Receive a stream…* on a dataset)
+cover `zfs send` (full, incremental `-i`/`-I` from a snapshot or a bookmark,
+`-R`, `-w`, `-c`, `-L`, `-e`, `-p`, `-h`, size estimate `-n -v -P`, resume
+`-t`) and `zfs receive` (`-F`, `-u`, `-s`, `-o`, `-x`, `-d`/`-e`, `-h`,
+abandon `-A`). The stream goes to another dataset of the same server, to a
+dataset of another server of the list (through this computer, each side
+with its own elevation), to a host reached by the server's own `ssh`, or to
+a file on the server or on this computer, with its progress, speed and time
+left; it can be stopped at any time and, with `-s`, resumed later (the
+resume token is read on the target). The helper never overwrites a file:
+it only creates new ones (mode 0600) and only reads regular files. Sending
+anything outside the server, and overwriting a target (`-F`), are
+sensitive operations; `-F` also asks to type the name of the target.
+
 Operations are classed as *read*, *standard* or *sensitive* (destroy,
 rollback, key changes...). The site policy
 (`/etc/zfs-toolbox/helper.toml`, see

@@ -39,6 +39,8 @@ pub struct Ui {
 pub struct ActionContext {
     pub server: Server,
     pub caps: Rc<Capabilities>,
+    /// Every server of the list (transfers to another server).
+    pub servers: Rc<Vec<Server>>,
     pub ui: Rc<Ui>,
 }
 
@@ -580,6 +582,20 @@ fn dialog(context: &ActionContext, action: Action) {
                 return;
             }
         };
+        // `zfs send` and `zfs receive` run with their progress.
+        match actions::transfer_job(&action, &values, &context.servers) {
+            Ok(Some(job)) => {
+                window_ref.close();
+                let ticket = (!ticket_text.is_empty()).then_some(ticket_text);
+                crate::transfer::run(&context, &action.label, job, ticket);
+                return;
+            }
+            Ok(None) => {}
+            Err(message) => {
+                show_error(&message);
+                return;
+            }
+        }
         let mut envelope = Envelope::new(request);
         if !ticket_text.is_empty() {
             envelope = envelope.with_ticket(ticket_text);

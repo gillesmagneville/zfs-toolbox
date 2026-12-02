@@ -799,6 +799,7 @@ mod tests {
             origin: None,
             quota: None,
             refquota: None,
+            resume_token: None,
         };
         let mut jobs = BTreeMap::new();
         jobs.insert(

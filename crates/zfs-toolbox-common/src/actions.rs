@@ -54,6 +54,13 @@ pub enum Subject {
         name: String,
         /// Tags of its holds.
         holds: Vec<String>,
+        /// Earlier snapshots of the same dataset (short names, most
+        /// recent first): bases of an incremental send.
+        earlier: Vec<String>,
+        /// Whether the dataset is encrypted.
+        encrypted: bool,
+        /// The other servers of the list, to send to.
+        peers: Vec<String>,
     },
     Property {
         /// Pool, dataset or snapshot name.
@@ -166,9 +173,18 @@ pub enum ActionId {
     AllowList,
     Allow,
     Unallow,
+    Send,
+    Receive,
+    ReceiveAbort,
 }
 
 impl ActionId {
+    /// Whether the action is a transfer (`zfs send`, `zfs receive`), run
+    /// with its progress by [`transfer_job`] and `zfs_core::transfer`.
+    pub fn is_transfer(self) -> bool {
+        matches!(self, ActionId::Send | ActionId::Receive)
+    }
+
     /// Whether the action runs on this computer, as the user, instead of
     /// going to the server's helper.
     pub fn is_local(self) -> bool {
@@ -211,9 +227,12 @@ pub struct Field {
 
 impl Field {
     /// Whether the field applies, given the current values.
+    /// `expected` may list several values separated by `|`.
     pub fn applies(&self, values: &Values) -> bool {
-        self.visible_when
-            .is_none_or(|(key, expected)| values.get(key).map(String::as_str) == Some(expected))
+        self.visible_when.is_none_or(|(key, expected)| {
+            let current = values.get(key).map(String::as_str).unwrap_or_default();
+            expected.split('|').any(|e| e == current)
+        })
     }
 }
 
@@ -356,6 +375,9 @@ impl Action {
 
     /// What changing a property with these values risks, if anything.
     pub fn assessment(&self, values: &Values) -> Option<Assessment> {
+        if self.id.is_transfer() {
+            return crate::sendrecv::assessment(&self.subject, self.id, values);
+        }
         let (change, _) = self.property_change(values)?;
         propinfo::assess(&change)
     }
@@ -363,6 +385,12 @@ impl Action {
     /// The class of the request these values give (a property change can
     /// be sensitive or not depending on the value).
     pub fn class_for(&self, values: &Values) -> OperationClass {
+        if self.id.is_transfer() {
+            return self
+                .request(values)
+                .map(|r| r.class())
+                .unwrap_or(self.class);
+        }
         match self.property_change(values) {
             Some(_) => self
                 .request(values)
@@ -382,6 +410,9 @@ impl Action {
         if self.confirm_name.is_some() {
             return self.confirm_name.clone();
         }
+        if self.id.is_transfer() {
+            return crate::sendrecv::confirm_name(&self.subject, self.id, values);
+        }
         let (change, target) = self.property_change(values)?;
         let level = propinfo::assess(&change)?.level;
         (level == Level::Danger).then(|| target.to_owned())
@@ -398,7 +429,7 @@ pub fn confirm_key(key: &'static str) -> &'static str {
 
 // ----- Field helpers -----------------------------------------------------
 
-fn text(key: &'static str, label: String, default: impl Into<String>) -> Field {
+pub(crate) fn text(key: &'static str, label: String, default: impl Into<String>) -> Field {
     Field {
         key,
         label,
@@ -409,7 +440,7 @@ fn text(key: &'static str, label: String, default: impl Into<String>) -> Field {
     }
 }
 
-fn toggle(key: &'static str, label: String, default: bool) -> Field {
+pub(crate) fn toggle(key: &'static str, label: String, default: bool) -> Field {
     Field {
         key,
         label,
@@ -420,7 +451,7 @@ fn toggle(key: &'static str, label: String, default: bool) -> Field {
     }
 }
 
-fn secret(key: &'static str, label: String, confirm: bool) -> Field {
+pub(crate) fn secret(key: &'static str, label: String, confirm: bool) -> Field {
     Field {
         key,
         label,
@@ -431,7 +462,12 @@ fn secret(key: &'static str, label: String, confirm: bool) -> Field {
     }
 }
 
-fn choice(key: &'static str, label: String, options: Vec<(&str, String)>, default: &str) -> Field {
+pub(crate) fn choice(
+    key: &'static str,
+    label: String,
+    options: Vec<(&str, String)>,
+    default: &str,
+) -> Field {
     Field {
         key,
         label,
@@ -447,29 +483,29 @@ fn choice(key: &'static str, label: String, options: Vec<(&str, String)>, defaul
     }
 }
 
-fn with_help(mut field: Field, help: String) -> Field {
+pub(crate) fn with_help(mut field: Field, help: String) -> Field {
     field.help = Some(help);
     field
 }
 
-fn when(mut field: Field, key: &'static str, expected: &'static str) -> Field {
+pub(crate) fn when(mut field: Field, key: &'static str, expected: &'static str) -> Field {
     field.visible_when = Some((key, expected));
     field
 }
 
-fn value<'a>(values: &'a Values, key: &str) -> &'a str {
+pub(crate) fn value<'a>(values: &'a Values, key: &str) -> &'a str {
     values.get(key).map(|v| v.trim()).unwrap_or("")
 }
 
-fn flag(values: &Values, key: &str) -> bool {
+pub(crate) fn flag(values: &Values, key: &str) -> bool {
     value(values, key) == "true"
 }
 
-fn optional(values: &Values, key: &str) -> Option<String> {
+pub(crate) fn optional(values: &Values, key: &str) -> Option<String> {
     Some(value(values, key).to_owned()).filter(|v| !v.is_empty())
 }
 
-fn required(values: &Values, key: &str, label: &str) -> Result<String, String> {
+pub(crate) fn required(values: &Values, key: &str, label: &str) -> Result<String, String> {
     optional(values, key).ok_or_else(|| gettext_f("“{}” is required.", &[label]))
 }
 
@@ -1002,6 +1038,7 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
                 remove: id == Unallow,
             }
         }
+        Send | Receive | ReceiveAbort => return crate::sendrecv::request(subject, id, values),
         GrafanaSave | DesktopFollow | DesktopUnfollow | DesktopTest => {
             return Err(gettext("This action runs on this computer."))
         }
@@ -1241,6 +1278,7 @@ fn sample(field: &Field) -> String {
         (_, "name" | "pool" | "tag" | "target" | "new_name" | "dataset") => "sample".into(),
         (_, "source") => "sample-source".into(),
         (_, "url") => "https://example.org/".into(),
+        (_, "server_path" | "local_path") => "/var/tmp/sample.zfs".into(),
         // Optional fields stay empty.
         _ => String::new(),
     }
@@ -1248,7 +1286,7 @@ fn sample(field: &Field) -> String {
 
 // ----- The catalog -------------------------------------------------------
 
-struct Draft {
+pub(crate) struct Draft {
     id: ActionId,
     label: String,
     description: String,
@@ -1256,7 +1294,7 @@ struct Draft {
     confirm_name: Option<String>,
 }
 
-fn draft(id: ActionId, label: String, description: String) -> Draft {
+pub(crate) fn draft(id: ActionId, label: String, description: String) -> Draft {
     Draft {
         id,
         label,
@@ -1267,12 +1305,12 @@ fn draft(id: ActionId, label: String, description: String) -> Draft {
 }
 
 impl Draft {
-    fn fields(mut self, fields: Vec<Field>) -> Self {
+    pub(crate) fn fields(mut self, fields: Vec<Field>) -> Self {
         self.fields = fields;
         self
     }
 
-    fn confirm(mut self, name: &str) -> Self {
+    pub(crate) fn confirm(mut self, name: &str) -> Self {
         self.confirm_name = Some(name.to_owned());
         self
     }
@@ -1497,7 +1535,13 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             list
         }
         Subject::Dataset(dataset) => dataset_drafts(dataset),
-        Subject::Snapshot { name, holds } => {
+        Subject::Snapshot {
+            name,
+            holds,
+            earlier,
+            encrypted,
+            peers,
+        } => {
             let short = name.split_once('@').map_or("", |(_, s)| s);
             let dataset = name.split('@').next().unwrap_or_default();
             let mut list = vec![
@@ -1520,6 +1564,7 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 draft(Bookmark, gettext("Bookmark…"), gettext("Creates a bookmark of this snapshot: it takes no space, survives the snapshot and can still serve as the base of an incremental send.")).fields(vec![
                     text("name", gettext("Name"), short),
                 ]),
+                crate::sendrecv::send_draft(name, earlier, *encrypted, peers),
             ];
             if !holds.is_empty() {
                 list.push(draft(Release, gettext("Release a hold…"), gettext("Removes a hold; the snapshot can be destroyed once it has none.")).fields(vec![
@@ -1893,7 +1938,22 @@ fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
             .confirm(&dataset.name),
         );
     }
+    list.extend(crate::sendrecv::dataset_drafts(dataset));
     list
+}
+
+/// The transfer that an action asks for, checked; `None` when the action
+/// is an ordinary request (a size estimate, abandoning a transfer...).
+/// `servers` are the servers of the list.
+pub fn transfer_job(
+    action: &Action,
+    values: &Values,
+    servers: &[zfs_core::server::Server],
+) -> Result<Option<zfs_core::transfer::Job>, String> {
+    if !action.id.is_transfer() || matches!(action.request(values)?, Request::SendEstimate { .. }) {
+        return Ok(None);
+    }
+    crate::sendrecv::job(&action.subject, action.id, values, Some(servers)).map(Some)
 }
 
 /// Longest output shown in a window; the rest is cut.
@@ -1914,6 +1974,9 @@ pub fn shows_output(request: &Request) -> bool {
 pub fn output_lines(request: &Request, output: &str) -> Vec<String> {
     if matches!(request, Request::ImportList {}) {
         return import_list_lines(output);
+    }
+    if matches!(request, Request::SendEstimate { .. }) {
+        return crate::sendrecv::estimate_lines(output);
     }
     let mut lines: Vec<String> = output
         .trim_end()
@@ -1987,6 +2050,7 @@ mod tests {
             origin: None,
             quota: None,
             refquota: None,
+            resume_token: None,
         }
     }
 
@@ -2075,6 +2139,16 @@ mod tests {
             Subject::Snapshot {
                 name: "tank/home@a".into(),
                 holds: vec!["keep".into()],
+                earlier: Vec::new(),
+                encrypted: false,
+                peers: Vec::new(),
+            },
+            Subject::Snapshot {
+                name: "tank/home@b".into(),
+                holds: Vec::new(),
+                earlier: vec!["a".into()],
+                encrypted: true,
+                peers: vec!["nas".into()],
             },
             Subject::Tunable(Tunable {
                 name: "zfs_arc_max".into(),
