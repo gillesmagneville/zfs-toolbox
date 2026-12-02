@@ -119,7 +119,45 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
     });
 }
 
+/// Size of a new window: 1180 × 900 (most of a 1080p screen at 100 %,
+/// leaving room for the panels), smaller on a smaller screen.
+fn default_size() -> (i32, i32) {
+    let (mut width, mut height) = (1180, 900);
+    let monitor = gtk::gdk::Display::default()
+        .and_then(|d| d.monitors().item(0))
+        .and_downcast::<gtk::gdk::Monitor>();
+    if let Some(monitor) = monitor {
+        let area = monitor.geometry();
+        // Panels, docks and the title bar of the desktop.
+        width = width.min(area.width() - 80).max(640);
+        height = height.min(area.height() - 140).max(480);
+    }
+    (width, height)
+}
+
+/// Room above and below the content of every page, so that the lists do
+/// not touch the header bar or the bottom of the window.
+const CSS: &str = "
+preferencespage > scrolledwindow > viewport > clamp > box {
+    margin-top: 30px;
+    margin-bottom: 36px;
+}
+";
+
+fn load_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
 pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
+    load_css();
     let (servers, problems) = server::load_servers(&server::config_files());
     let state = Rc::new(RefCell::new(State {
         servers,
@@ -225,11 +263,12 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
     content.append(&header);
     content.append(&body);
 
+    let (width, height) = default_size();
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("ZFS Toolbox")
-        .default_width(1100)
-        .default_height(720)
+        .default_width(width)
+        .default_height(height)
         .content(&content)
         .build();
 

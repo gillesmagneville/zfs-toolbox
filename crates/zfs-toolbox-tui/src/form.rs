@@ -8,9 +8,11 @@ use ratatui::text::{Line, Span};
 use zfs_core::access::Capabilities;
 use zfs_core::helper::{validate_ticket, Envelope};
 use zfs_core::ops::OperationClass;
+use zfs_core::propinfo::Level;
 use zfs_toolbox_common::actions::{confirm_key, Action, FieldKind, Values};
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
+use zfs_toolbox_common::propinfo;
 
 /// One line of the form.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,7 +30,7 @@ pub struct Form {
     values: Values,
     ticket: String,
     confirm: String,
-    ticket_required: bool,
+    caps: Capabilities,
     focus: usize,
     pub error: Option<String>,
 }
@@ -51,7 +53,7 @@ impl Form {
             }
         }
         Self {
-            ticket_required: action.ticket_required(caps),
+            caps: caps.clone(),
             action,
             values,
             ticket: String::new(),
@@ -75,7 +77,7 @@ impl Form {
         if self.action.class != OperationClass::Read {
             rows.push(Row::Ticket);
         }
-        if self.action.confirm_name.is_some() {
+        if self.action.confirm_for(&self.values).is_some() {
             rows.push(Row::Confirm);
         }
         rows.push(Row::Submit);
@@ -154,15 +156,19 @@ impl Form {
         Outcome::Continue
     }
 
+    fn ticket_required(&self) -> bool {
+        self.action.ticket_required_for(&self.caps, &self.values)
+    }
+
     fn submit(&mut self) -> Outcome {
-        if let Some(name) = &self.action.confirm_name {
-            if &self.confirm != name {
-                self.error = Some(gettext_f("Type “{}” exactly to confirm.", &[name]));
+        if let Some(name) = self.action.confirm_for(&self.values) {
+            if self.confirm != name {
+                self.error = Some(gettext_f("Type “{}” exactly to confirm.", &[&name]));
                 return Outcome::Continue;
             }
         }
         let ticket = self.ticket.trim().to_owned();
-        if ticket.is_empty() && self.ticket_required {
+        if ticket.is_empty() && self.ticket_required() {
             self.error = Some(gettext("A ticket number is required."));
             return Outcome::Continue;
         }
@@ -198,13 +204,36 @@ impl Form {
     }
 
     pub fn lines(&self) -> Vec<Line<'static>> {
-        let mut lines = vec![Line::from(self.action.description.clone())];
-        if self.action.class == OperationClass::Sensitive {
+        let mut lines: Vec<Line<'static>> = self
+            .action
+            .description
+            .lines()
+            .map(|l| Line::from(l.to_owned()))
+            .collect();
+        let class = self.action.class_for(&self.values);
+        if class == OperationClass::Sensitive {
             lines.push(
-                Line::from(labels::operation_class(self.action.class))
+                Line::from(labels::operation_class(class))
                     .fg(Color::Red)
                     .bold(),
             );
+        }
+        // What the chosen value risks.
+        if let Some(assessment) = self.action.assessment(&self.values) {
+            let color = match assessment.level {
+                Level::Danger => Color::Red,
+                Level::Caution => Color::Yellow,
+                Level::Info => Color::Reset,
+            };
+            lines.push(Line::from(""));
+            lines.push(
+                Line::from(propinfo::level_title(assessment.level))
+                    .fg(color)
+                    .bold(),
+            );
+            for line in assessment.lines {
+                lines.push(Line::from(format!("• {line}")).fg(color));
+            }
         }
         lines.push(Line::from(""));
         let focused = self.current();
@@ -238,7 +267,7 @@ impl Form {
                     )
                 }
                 Row::Ticket => (
-                    if self.ticket_required {
+                    if self.ticket_required() {
                         gettext("Ticket number")
                     } else {
                         gettext("Ticket number (optional)")
@@ -249,13 +278,13 @@ impl Form {
                 Row::Confirm => (
                     gettext_f(
                         "Type “{}” to confirm",
-                        &[self.action.confirm_name.as_deref().unwrap_or_default()],
+                        &[&self.action.confirm_for(&self.values).unwrap_or_default()],
                     ),
                     self.confirm.clone(),
                     None,
                 ),
                 Row::Submit => {
-                    let style = if self.action.class == OperationClass::Sensitive {
+                    let style = if class == OperationClass::Sensitive {
                         Style::new().fg(Color::Red).bold()
                     } else {
                         Style::new().bold()

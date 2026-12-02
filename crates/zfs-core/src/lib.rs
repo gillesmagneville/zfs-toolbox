@@ -23,6 +23,7 @@ pub mod names;
 pub mod ops;
 pub mod pool;
 pub mod properties;
+pub mod propinfo;
 pub mod runner;
 pub mod server;
 pub mod snapshot;

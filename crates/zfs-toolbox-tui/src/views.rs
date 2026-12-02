@@ -11,12 +11,14 @@ use zfs_core::access::Capabilities;
 use zfs_core::automation::JobKind;
 use zfs_core::inventory::Inventory;
 use zfs_core::properties::{Property, Source};
+use zfs_core::propinfo::Scope;
 use zfs_core::server::Server;
 use zfs_core::status::ScanKind;
 use zfs_core::version::ZfsVersion;
 use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
+use zfs_toolbox_common::propinfo;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -159,6 +161,11 @@ pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<I
         PropertyTarget::Dataset(name) => (name, false),
     };
     let width = properties.iter().map(|p| p.name.len()).max().unwrap_or(0);
+    let scope = if is_pool { Scope::Pool } else { Scope::Dataset };
+    let used = properties
+        .iter()
+        .find(|p| p.name == "used")
+        .and_then(|p| p.value.parse().ok());
     properties
         .iter()
         .map(|p| {
@@ -168,12 +175,18 @@ pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<I
                 Span::raw(p.value.clone()).bold(),
                 Span::raw(format!("  ({})", labels::property_source(&p.source))).dim(),
             ]);
+            // The help panel under the list shows these lines.
+            item.details = propinfo::help(scope, &p.name)
+                .into_iter()
+                .map(|line| (String::new(), line))
+                .collect();
             // Statistics and read-only values (source `-`) cannot change.
             if p.source != Source::None {
                 item.subject = Some(Subject::Property {
                     target: name.clone(),
                     is_pool,
                     property: p.clone(),
+                    used,
                 });
             }
             item

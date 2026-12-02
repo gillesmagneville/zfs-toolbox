@@ -24,11 +24,13 @@ use zfs_core::helper::validate_ticket;
 use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
 use zfs_core::ops::OperationClass;
+use zfs_core::propinfo::Level;
 use zfs_core::server::{self, Server};
 use zfs_toolbox_common::actions::{self, Action, Subject, Values};
 use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
+use zfs_toolbox_common::propinfo;
 
 use form::{Form, Outcome};
 use views::{Command, Item, PropertyTarget, Tab};
@@ -758,8 +760,11 @@ impl App {
         match &mut self.popup {
             Popup::None => {}
             Popup::Properties { title, rows, state } => {
-                let area = centered(frame.area(), 90, 85);
+                let area = centered(frame.area(), 90, 90);
                 frame.render_widget(Clear, area);
+                // The help of the selected property, under the list.
+                let [list_area, help_area] =
+                    Layout::vertical([Constraint::Min(5), Constraint::Length(9)]).areas(area);
                 let items: Vec<ListItem> =
                     rows.iter().map(|i| ListItem::new(i.line.clone())).collect();
                 frame.render_stateful_widget(
@@ -770,8 +775,38 @@ impl App {
                             gettext("All properties")
                         )))
                         .highlight_style(Style::new().reversed()),
-                    area,
+                    list_area,
                     state,
+                );
+                let help: Vec<Line> = state
+                    .selected()
+                    .and_then(|i| rows.get(i))
+                    .map(|item| {
+                        item.details
+                            .iter()
+                            .enumerate()
+                            .map(|(n, (_, line))| {
+                                let line = Line::from(line.clone());
+                                if n == 0 {
+                                    line
+                                } else if line
+                                    .to_string()
+                                    .starts_with(&propinfo::level_title(Level::Danger))
+                                {
+                                    line.red()
+                                } else {
+                                    line.dim()
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                frame.render_widget(
+                    Paragraph::new(help).wrap(Wrap { trim: false }).block(
+                        Block::bordered()
+                            .title(format!(" {} ", gettext("a: actions · Esc: close"))),
+                    ),
+                    help_area,
                 );
             }
             Popup::Servers(state) => {
