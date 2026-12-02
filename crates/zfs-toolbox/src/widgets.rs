@@ -11,9 +11,11 @@ use zfs_core::properties::{Property, Source};
 use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::labels;
 
+use zfs_core::alerts::Alerts;
 use zfs_core::propinfo::Scope;
 use zfs_toolbox_common::actions::{self as actions, ActionId};
 use zfs_toolbox_common::propinfo;
+use zfs_toolbox_common::tone::{self, Tone};
 
 use crate::actions::{menu_button, open, ActionContext};
 
@@ -74,6 +76,33 @@ pub fn property_row(title: &str, value: &str, scope: Scope, property: &str) -> a
     row
 }
 
+/// A large row stating the overall state of a server, in its colour.
+pub fn summary_row(tone: Tone, subtitle: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(escape(&labels::tone_summary(tone)))
+        .title_lines(0)
+        .subtitle_lines(0)
+        .css_classes(["summary"])
+        .build();
+    if !subtitle.is_empty() {
+        row.set_subtitle(&escape(subtitle));
+    }
+    row.add_css_class(match tone {
+        Tone::Danger => "summary-danger",
+        Tone::Warning => "summary-warning",
+        _ => "summary-good",
+    });
+    let icon = gtk::Image::builder()
+        .icon_name(tone.icon().unwrap_or("emblem-ok-symbolic"))
+        .pixel_size(32)
+        .build();
+    if let Some(class) = tone.css_class() {
+        icon.add_css_class(class);
+    }
+    row.add_prefix(&icon);
+    row
+}
+
 /// A row showing a value on the right, selectable so it can be copied.
 pub fn info_row(title: &str, value: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
@@ -101,11 +130,153 @@ pub fn value_label(value: &str) -> gtk::Label {
         .build()
 }
 
-/// A coloured status label (green when fine, red otherwise).
-pub fn status_label(text: &str, ok: bool) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
-    label.add_css_class(if ok { "success" } else { "error" });
-    label
+/// A coloured status badge: icon and text on a tinted background, green
+/// when fine, orange when close to a limit, red when in danger. The icon
+/// keeps the state readable without the colour.
+pub fn status_label(text: &str, tone: Tone) -> gtk::Box {
+    let badge = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(4)
+        .valign(gtk::Align::Center)
+        .css_classes(["status-pill"])
+        .build();
+    if let Some(class) = tone.css_class() {
+        badge.add_css_class(class);
+    }
+    if let Some(icon) = tone.icon() {
+        badge.append(&gtk::Image::from_icon_name(icon));
+    }
+    badge.append(&gtk::Label::new(Some(text)));
+    badge
+}
+
+/// A value in the colour of its state, with the icon of that state; the
+/// usual dimmed value when there is nothing to judge.
+pub fn toned_value(value: &str, tone: Tone) -> gtk::Widget {
+    let label = value_label(value);
+    let Some(class) = tone.css_class() else {
+        return label.upcast();
+    };
+    label.remove_css_class("dim-label");
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .css_classes([class, "toned-value"])
+        .build();
+    if let Some(icon) = tone.icon() {
+        body.append(&gtk::Image::from_icon_name(icon));
+    }
+    body.append(&label);
+    body.upcast()
+}
+
+/// Marks a row with the colour of its state (a stripe on its left edge),
+/// for orange and red only: green rows stay plain.
+pub fn tone_row(row: &impl IsA<gtk::Widget>, tone: Tone) {
+    match tone {
+        Tone::Warning => row.add_css_class("tone-warning"),
+        Tone::Danger => row.add_css_class("tone-danger"),
+        _ => {}
+    }
+}
+
+/// [`info_row`] with a value in the colour of its state.
+pub fn toned_row(title: &str, value: &str, tone: Tone) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(title))
+        .build();
+    row.add_suffix(&toned_value(value, tone));
+    tone_row(&row, tone);
+    row
+}
+
+/// [`property_row`] with a value in the colour of its state.
+pub fn toned_property_row(
+    title: &str,
+    value: &str,
+    tone: Tone,
+    scope: Scope,
+    property: &str,
+) -> adw::ActionRow {
+    let row = toned_row(title, value, tone);
+    if let Some(tooltip) = propinfo::tooltip(scope, property) {
+        row.set_tooltip_text(Some(&tooltip));
+    }
+    row.add_suffix(&help_button(scope, property));
+    row
+}
+
+/// A gauge of the space in use, green below the warning limit of the
+/// alerts, orange up to the critical one, red beyond.
+pub fn usage_bar(ratio: f64, limits: &Alerts) -> gtk::LevelBar {
+    let bar = gtk::LevelBar::builder()
+        .min_value(0.0)
+        .max_value(1.0)
+        .value(ratio.clamp(0.0, 1.0))
+        .width_request(110)
+        .valign(gtk::Align::Center)
+        .css_classes(["usage"])
+        .build();
+    // The theme's offsets (low, high, full) mean "fuller is better".
+    for name in ["low", "high", "full"] {
+        bar.remove_offset_value(Some(name));
+    }
+    let limit = |percent: u8| (percent > 0).then(|| f64::from(percent) / 100.0);
+    let warning = limit(limits.space_warning);
+    let critical = limit(limits.space_critical);
+    // A block takes the name of the first offset at or above its value.
+    let good_until = warning.or(critical).unwrap_or(1.0);
+    bar.add_offset_value("tone-good", good_until);
+    if let (Some(w), Some(c)) = (warning, critical) {
+        bar.add_offset_value("tone-warning", c.max(w));
+    } else if warning.is_some() {
+        bar.add_offset_value("tone-warning", 1.0);
+    }
+    if good_until < 1.0 && critical.is_some() {
+        bar.add_offset_value("tone-danger", 1.0);
+    }
+    bar.set_tooltip_text(Some(&labels::percent((ratio * 100.0) as f32)));
+    bar
+}
+
+/// The CSS of the colours of states (badges, coloured values, rows and
+/// gauges): the success and error colours of libadwaita, and a true
+/// orange (the theme's warning colour is yellow in dark mode), each
+/// following the light and dark themes (see [`tone_css`]).
+const TONE_CSS: &str = "
+.status-pill.warning, .toned-value.warning, image.warning { color: @zt_orange; }
+.status-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: bold;
+}
+.status-pill.success { background-color: alpha(@success_color, 0.16); }
+.status-pill.warning { background-color: alpha(@zt_orange, 0.20); }
+.status-pill.error { background-color: alpha(@error_color, 0.16); }
+.toned-value { font-weight: bold; }
+row.tone-warning { box-shadow: inset 4px 0 alpha(@zt_orange, 0.85); }
+row.tone-danger { box-shadow: inset 4px 0 alpha(@error_color, 0.85); }
+row.expander.tone-warning, row.expander.tone-danger { box-shadow: none; }
+row.expander.tone-warning > box > list > row.header { box-shadow: inset 4px 0 alpha(@zt_orange, 0.85); }
+row.expander.tone-danger > box > list > row.header { box-shadow: inset 4px 0 alpha(@error_color, 0.85); }
+levelbar.usage block.tone-good { background-color: @success_color; border-color: transparent; }
+levelbar.usage block.tone-warning { background-color: @zt_orange; border-color: transparent; }
+levelbar.usage block.tone-danger { background-color: @error_color; border-color: transparent; }
+levelbar.usage trough { min-height: 8px; }
+row.summary .title { font-size: 1.15em; font-weight: bold; }
+row.summary.summary-good { background-color: alpha(@success_color, 0.10); }
+row.summary.summary-warning { background-color: alpha(@zt_orange, 0.14); }
+row.summary.summary-danger { background-color: alpha(@error_color, 0.12); }
+stacksidebar row.needs-attention label { font-weight: bold; }
+";
+
+/// [`TONE_CSS`] with the orange of the light or dark theme (GNOME
+/// palette: orange 5 on light, orange 2 on dark, both readable on their
+/// background).
+pub fn tone_css(dark: bool) -> String {
+    let orange = if dark { "#ffa348" } else { "#c64600" };
+    format!("@define-color zt_orange {orange};\n{TONE_CSS}")
 }
 
 /// Indents a title to show its depth in a tree.
@@ -248,11 +419,14 @@ fn add_property_row(
     }
     // Readable value; the exact one in its tooltip.
     let shown = propinfo::display_value(scope, &property.name, &property.value);
-    let value = value_label(&shown);
+    // Risky values (sync=disabled...) in orange or red.
+    let tone = tone::property(scope, &property.name, &property.value, &Alerts::default());
+    let value = toned_value(&shown, tone);
     if shown != property.value {
         value.set_tooltip_text(Some(&property.value));
     }
     row.add_suffix(&value);
+    tone_row(&row, tone);
     row.add_suffix(&help_button(scope, &property.name));
     if property.source.is_set_here() {
         row.add_css_class("property-set-here");
