@@ -19,6 +19,7 @@ use zfs_core::status::{DeviceClass, Scan, ScanKind};
 use zfs_core::units::format_bytes_with;
 
 use crate::i18n::{decimal_separator, gettext_f};
+use crate::tone::Tone;
 
 /// A size with the units and decimal separator of the user's language
 /// (`2,73 Tio` in French, `2.73 TiB` in English).
@@ -603,6 +604,16 @@ pub fn active_alerts(state: &zfs_core::automation::AgentState) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// The overall state of the pools of a server, in one sentence.
+pub fn tone_summary(tone: Tone) -> String {
+    match tone {
+        Tone::Neutral => gettext("No pool to check."),
+        Tone::Good => gettext("Everything is fine: the pools are healthy and have room."),
+        Tone::Warning => gettext("Some points need attention (in orange below)."),
+        Tone::Danger => gettext("Danger: a pool or its data needs action now (in red below)."),
+    }
 }
 
 #[cfg(test)]

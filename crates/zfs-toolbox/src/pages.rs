@@ -23,9 +23,10 @@ use zfs_toolbox_common::actions::Subject;
 use crate::actions::{button_row, menu_button, ActionContext};
 use crate::widgets::{
     escape, indented, info_row, properties_expander, property_row, spinner, status_label,
-    status_page, PropertyTarget,
+    status_page, summary_row, tone_row, toned_property_row, toned_row, usage_bar, PropertyTarget,
 };
 use zfs_core::propinfo::Scope;
+use zfs_toolbox_common::tone::{self, Tone};
 
 /// What every page is built from.
 pub struct Context {
@@ -114,7 +115,7 @@ fn changes_note(context: &Context) -> adw::PreferencesGroup {
 }
 
 /// A header suffix with a status and the actions menu.
-fn suffix(status: Option<gtk::Label>, menu: gtk::MenuButton) -> gtk::Box {
+fn suffix(status: Option<gtk::Box>, menu: gtk::MenuButton) -> gtk::Box {
     let suffix = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(6)
@@ -176,9 +177,9 @@ fn device_rows(context: &Context, group: &adw::ExpanderRow, status: &PoolStatus)
             row.set_subtitle(&escape(&details.join(" · ")));
         }
         if let Some(state) = &device.state {
-            let healthy =
-                matches!(state.as_str(), "ONLINE" | "AVAIL" | "INUSE") && device.error_count() == 0;
-            row.add_suffix(&status_label(&labels::device_state(state), healthy));
+            let tone = tone::device(device);
+            row.add_suffix(&status_label(&labels::device_state(state), tone));
+            tone_row(&row, tone);
         }
         if device.depth > 0 {
             row.add_suffix(&menu_button(
@@ -214,6 +215,8 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 .build(),
         );
     }
+    let limits = tone::limits(inventory);
+    let now = tone::now();
     for pool in pools {
         let space = inventory
             .datasets
@@ -232,7 +235,7 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         group.set_header_suffix(Some(&suffix(
             Some(status_label(
                 &labels::health(&pool.health),
-                !pool.health.is_problem(),
+                tone::pool_health(&pool.health),
             )),
             menu_button(
                 &context.actions,
@@ -245,12 +248,24 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
 
         match &space {
             Some(space) => {
-                group.add(&property_row(
+                let available = toned_property_row(
                     &gettext("Available to the datasets"),
                     &labels::pool_available(space),
+                    tone::pool_space(space, &limits),
                     Scope::Dataset,
                     "available",
-                ));
+                );
+                // The gauge before the ⓘ button.
+                let ratio = {
+                    let total = space.used.saturating_add(space.available);
+                    if total == 0 {
+                        0.0
+                    } else {
+                        space.used as f64 / total as f64
+                    }
+                };
+                available.add_prefix(&usage_bar(ratio, &limits));
+                group.add(&available);
                 let raw = property_row(
                     &gettext("Free in the pool (raw)"),
                     &labels::pool_raw_free(space),
@@ -278,29 +293,34 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             Scope::Pool,
             "allocated",
         ));
-        group.add(&property_row(
+        group.add(&toned_property_row(
             &gettext("Raw fill (zpool CAP)"),
             &labels::percent(f32::from(pool.capacity)),
+            tone::capacity(pool.capacity, &limits),
             Scope::Pool,
             "capacity",
         ));
-        group.add(&property_row(
+        group.add(&toned_property_row(
             &gettext("Fragmentation"),
             &pool
                 .fragmentation
                 .map(|f| labels::percent(f32::from(f)))
                 .unwrap_or_else(|| "-".into()),
+            tone::fragmentation(pool.fragmentation),
             Scope::Pool,
             "fragmentation",
         ));
 
         if let Some(status) = inventory.status_of(&pool.name) {
-            group.add(&info_row(
+            group.add(&toned_row(
                 &gettext("Scrub"),
                 &labels::scan(status.scan.as_ref()),
+                tone::scan(status.scan.as_ref(), &limits, now),
             ));
             if let Some(text) = &status.status {
-                group.add(&info_row(&gettext("Problem"), text));
+                let problem = info_row(&gettext("Problem"), text);
+                tone_row(&problem, tone::pool_status(status).max(Tone::Warning));
+                group.add(&problem);
             }
             if let Some(text) = &status.action {
                 group.add(&info_row(&gettext("Recommended action"), text));
@@ -309,9 +329,10 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 group.add(&info_row(&gettext("Documentation"), text));
             }
             if status.errors.is_some() {
-                group.add(&info_row(
+                group.add(&toned_row(
                     &gettext("Data errors"),
                     &labels::data_errors(status.errors.as_deref()),
+                    tone::data_errors(status),
                 ));
             }
             let layout = adw::ExpanderRow::builder()
@@ -339,6 +360,15 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 ))
                 .build();
             device_rows(context, &layout, status);
+            tone_row(
+                &layout,
+                status
+                    .devices
+                    .iter()
+                    .filter(|d| !d.is_heading && d.depth > 0)
+                    .map(tone::device)
+                    .fold(Tone::Neutral, Tone::worst),
+            );
             group.add(&layout);
         }
         group.add(&properties_expander(
@@ -386,6 +416,20 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             .title(escape(&indented(short, dataset.depth())))
             .subtitle(escape(&summary.join(" · ")))
             .build();
+        // Orange or red when its own quota is nearly reached, or its key
+        // is not loaded.
+        let space_tone = tone::dataset_space(&dataset.name, inventory);
+        let key_tone = tone::key_status(dataset.key_status);
+        if space_tone > Tone::Good {
+            row.add_action(&status_label(&gettext("Quota nearly reached"), space_tone));
+        }
+        if key_tone == Tone::Warning {
+            row.add_action(&status_label(
+                &labels::key_status(dataset.key_status),
+                key_tone,
+            ));
+        }
+        tone_row(&row, space_tone.worst(key_tone));
         row.add_row(&info_row(&gettext("Full name"), &dataset.name));
         let ds = Scope::Dataset;
         row.add_row(&property_row(
@@ -574,9 +618,15 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
         .upcast();
     }
     let page = adw::PreferencesPage::new();
+    let limits = tone::limits(inventory);
+    let now = tone::now();
+    let overall = adw::PreferencesGroup::new();
+    overall.add(&summary_row(tone::server(inventory, now), ""));
+    page.add(&overall);
     for status in statuses {
         let device_errors = status.device_errors();
         let healthy = !status.state.is_problem() && !status.has_data_errors() && device_errors == 0;
+        let scan_tone = tone::scan(status.scan.as_ref(), &limits, now);
         let group = adw::PreferencesGroup::builder()
             .title(escape(&status.name))
             .description(escape(&if healthy {
@@ -588,23 +638,29 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
                     .unwrap_or_else(|| gettext("This pool needs attention."))
             }))
             .build();
-        group.set_header_suffix(Some(&status_label(&labels::health(&status.state), healthy)));
-        group.add(&info_row(
+        group.set_header_suffix(Some(&status_label(
+            &labels::health(&status.state),
+            tone::pool_status(status),
+        )));
+        group.add(&toned_row(
             &gettext("Scrub"),
             &labels::scan(status.scan.as_ref()),
+            scan_tone,
         ));
         if let Some(scan) = &status.scan {
             if scan.kind != zfs_core::status::ScanKind::Never {
                 group.add(&info_row(&gettext("Details"), &scan.text));
             }
         }
-        group.add(&info_row(
+        group.add(&toned_row(
             &gettext("Device errors"),
             &device_errors.to_string(),
+            tone::device_errors(device_errors),
         ));
-        group.add(&info_row(
+        group.add(&toned_row(
             &gettext("Data errors"),
             &labels::data_errors(status.errors.as_deref()),
+            tone::data_errors(status),
         ));
         // Devices needing attention.
         for device in &status.devices {
@@ -629,9 +685,11 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
                     ],
                 )))
                 .build();
+            let tone = tone::device(device);
             if let Some(state) = &device.state {
-                row.add_suffix(&status_label(&labels::device_state(state), false));
+                row.add_suffix(&status_label(&labels::device_state(state), tone));
             }
+            tone_row(&row, tone);
             group.add(&row);
         }
         page.add(&group);
@@ -810,13 +868,9 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         .title(escape(&labels::agent_status(overview)))
         .title_lines(0)
         .build();
-    status.add_prefix(&gtk::Image::from_icon_name(
-        if overview.installed && overview.timer_active {
-            "emblem-ok-symbolic"
-        } else {
-            "dialog-warning-symbolic"
-        },
-    ));
+    status.add_prefix(&tone_icon(Tone::good_or_warning(
+        overview.installed && overview.timer_active,
+    )));
     agent.add(&status);
     page.add(&agent);
 
@@ -833,7 +887,7 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 } else {
                     gettext("Failed")
                 },
-                s.ok,
+                Tone::of(s.ok),
             )
         });
         row.add_suffix(&suffix(status, menu_button(&context.actions, subject)));
@@ -897,7 +951,7 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         let row = adw::ActionRow::builder()
             .title(escape(&gettext("No problem found at the last run.")))
             .build();
-        row.add_prefix(&gtk::Image::from_icon_name("emblem-ok-symbolic"));
+        row.add_prefix(&tone_icon(Tone::Good));
         alerts.add(&row);
     }
     for problem in problems {
@@ -905,7 +959,8 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             .title(escape(&problem))
             .title_lines(0)
             .build();
-        row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        row.add_prefix(&tone_icon(Tone::Warning));
+        tone_row(&row, Tone::Warning);
         alerts.add(&row);
     }
     page.add(&alerts);
@@ -984,11 +1039,11 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 .title(escape(&labels::exporter_status(status)))
                 .title_lines(0)
                 .build();
-            row.add_prefix(&gtk::Image::from_icon_name(if status.active {
-                "emblem-ok-symbolic"
+            row.add_prefix(&if status.active {
+                tone_icon(Tone::Good)
             } else {
-                "media-playback-stop-symbolic"
-            }));
+                gtk::Image::from_icon_name("media-playback-stop-symbolic")
+            });
             metrics.add(&row);
         }
         Err(detail) => metrics.add(&info_row(
@@ -998,4 +1053,13 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
     }
     page.add(&metrics);
     page.upcast()
+}
+
+/// The icon of a state, in its colour.
+fn tone_icon(tone: Tone) -> gtk::Image {
+    let icon = gtk::Image::from_icon_name(tone.icon().unwrap_or("emblem-ok-symbolic"));
+    if let Some(class) = tone.css_class() {
+        icon.add_css_class(class);
+    }
+    icon
 }

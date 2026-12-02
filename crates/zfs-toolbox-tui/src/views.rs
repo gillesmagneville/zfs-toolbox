@@ -19,6 +19,7 @@ use zfs_toolbox_common::actions::Subject;
 use zfs_toolbox_common::i18n::{fill, gettext_f};
 use zfs_toolbox_common::labels;
 use zfs_toolbox_common::propinfo;
+use zfs_toolbox_common::tone::{self, Tone};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -118,13 +119,12 @@ impl Item {
     }
 
     fn row(name: String, value: String, ok: Option<bool>) -> Self {
-        let mut spans = vec![Span::raw(name), Span::raw("  ")];
-        let style = match ok {
-            Some(true) => Style::new().fg(Color::Green),
-            Some(false) => Style::new().fg(Color::Red),
-            None => Style::new().dim(),
-        };
-        spans.push(Span::styled(value, style));
+        Self::toned(name, value, ok.map_or(Tone::Neutral, Tone::of))
+    }
+
+    /// A line with a value in the colour of its state, after its symbol.
+    fn toned(name: String, value: String, tone: Tone) -> Self {
+        let spans = vec![Span::raw(name), Span::raw("  "), tone_span(value, tone)];
         Self {
             line: Line::from(spans),
             details: Vec::new(),
@@ -133,6 +133,13 @@ impl Item {
             command: None,
             selectable: true,
         }
+    }
+
+    /// Adds a value after the main one, in the colour of its state.
+    fn with_extra(mut self, value: String, tone: Tone) -> Self {
+        self.line.spans.push(Span::raw("  "));
+        self.line.spans.push(tone_span(value, tone));
+        self
     }
 
     fn with_details(mut self, details: Vec<(String, String)>) -> Self {
@@ -149,6 +156,57 @@ impl Item {
         self.subject = Some(subject);
         self
     }
+}
+
+/// Orange where the terminal has 256 colours, yellow otherwise.
+fn orange() -> Color {
+    let term = std::env::var("TERM").unwrap_or_default();
+    if term.contains("256") || std::env::var_os("COLORTERM").is_some() {
+        Color::Indexed(208)
+    } else {
+        Color::Yellow
+    }
+}
+
+/// The style of a state: green, orange or red (bold), dim when there is
+/// nothing to judge.
+pub fn tone_style(tone: Tone) -> Style {
+    match tone {
+        Tone::Neutral => Style::new().dim(),
+        Tone::Good => Style::new().fg(Color::Green),
+        Tone::Warning => Style::new().fg(orange()).bold(),
+        Tone::Danger => Style::new().fg(Color::Red).bold(),
+    }
+}
+
+/// A value after the symbol of its state (✔ ▲ ✖), so that the state can
+/// be read without colours.
+pub fn toned_text(value: String, tone: Tone) -> String {
+    match tone {
+        Tone::Neutral => value,
+        _ => format!("{} {value}", tone.symbol()),
+    }
+}
+
+fn tone_span(value: String, tone: Tone) -> Span<'static> {
+    Span::styled(toned_text(value, tone), tone_style(tone))
+}
+
+/// The state of a value of the details panel, from its symbol.
+pub fn detail_tone(value: &str) -> Tone {
+    [Tone::Good, Tone::Warning, Tone::Danger]
+        .into_iter()
+        .find(|t| value.starts_with(t.symbol()))
+        .unwrap_or(Tone::Neutral)
+}
+
+/// The line stating the overall state of the pools.
+fn summary_item(inventory: &Inventory) -> Item {
+    let tone = tone::server(inventory, tone::now());
+    let mut item = Item::text("");
+    item.line = Line::from(tone_span(labels::tone_summary(tone), tone));
+    item.selectable = false;
+    item
 }
 
 fn indent(depth: usize) -> String {
@@ -180,9 +238,14 @@ pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<I
         for p in list {
             let mut item = Item::text("");
             let shown = propinfo::display_value(scope, &p.name, &p.value);
+            // Risky values (sync=disabled...) in orange or red.
+            let value = match tone::property(scope, &p.name, &p.value, &Default::default()) {
+                Tone::Neutral | Tone::Good => Span::raw(shown).bold(),
+                risky => tone_span(shown, risky),
+            };
             item.line = Line::from(vec![
                 Span::raw(format!("{:width$}  ", p.name)),
-                Span::raw(shown).bold(),
+                value,
                 Span::raw(format!("  ({})", labels::property_source(&p.source))).dim(),
             ]);
             // The help panel under the list shows these lines.
@@ -290,6 +353,9 @@ fn overview_items(server: &Server, inventory: &Inventory, caps: &Capabilities) -
     ));
     items.push(Item::blank());
     items.push(Item::heading(gettext("Pools")));
+    if inventory.pools.as_ref().is_ok_and(|p| !p.is_empty()) {
+        items.push(summary_item(inventory));
+    }
     match &inventory.pools {
         Err(detail) => items.push(Item::row(
             gettext("Could not list the pools"),
@@ -304,20 +370,30 @@ fn overview_items(server: &Server, inventory: &Inventory, caps: &Capabilities) -
                         .status_of(&pool.name)
                         .and_then(|s| s.scan.as_ref()),
                 );
-                items.push(
-                    Item::row(
-                        pool.name.clone(),
-                        labels::health(&pool.health),
-                        Some(!pool.health.is_problem()),
-                    )
-                    .with_details(vec![
-                        (
-                            gettext("Space"),
-                            labels::pool_summary(pool, inventory.datasets.as_deref().ok()),
-                        ),
-                        (gettext("Scrub"), scan),
-                    ]),
+                let limits = tone::limits(inventory);
+                let mut row = Item::toned(
+                    pool.name.clone(),
+                    labels::health(&pool.health),
+                    tone::pool_health(&pool.health),
                 );
+                if let Some(space) = inventory
+                    .datasets
+                    .as_ref()
+                    .ok()
+                    .and_then(|d| zfs_core::space::pool_space(pool, d))
+                {
+                    row = row.with_extra(
+                        gettext_f("{} used", &[&labels::percent(f32::from(space.percent()))]),
+                        tone::pool_space(&space, &limits),
+                    );
+                }
+                items.push(row.with_details(vec![
+                    (
+                        gettext("Space"),
+                        labels::pool_summary(pool, inventory.datasets.as_deref().ok()),
+                    ),
+                    (gettext("Scrub"), scan),
+                ]));
             }
         }
     }
@@ -342,6 +418,8 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
         items.push(Item::text(gettext("No imported pool")));
         return items;
     }
+    let limits = tone::limits(inventory);
+    let now = tone::now();
     for pool in pools {
         let status = inventory.status_of(&pool.name);
         let space = inventory
@@ -354,7 +432,10 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
             Some(space) => {
                 details.push((
                     gettext("Available to the datasets"),
-                    labels::pool_available(space),
+                    toned_text(
+                        labels::pool_available(space),
+                        tone::pool_space(space, &limits),
+                    ),
                 ));
                 details.push((
                     gettext("Free in the pool (raw)"),
@@ -376,17 +457,29 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
             ),
             (
                 gettext("Raw fill (zpool CAP)"),
-                labels::percent(f32::from(pool.capacity)),
+                toned_text(
+                    labels::percent(f32::from(pool.capacity)),
+                    tone::capacity(pool.capacity, &limits),
+                ),
             ),
             (
                 gettext("Fragmentation"),
-                pool.fragmentation
-                    .map(|f| labels::percent(f32::from(f)))
-                    .unwrap_or_else(|| "-".into()),
+                toned_text(
+                    pool.fragmentation
+                        .map(|f| labels::percent(f32::from(f)))
+                        .unwrap_or_else(|| "-".into()),
+                    tone::fragmentation(pool.fragmentation),
+                ),
             ),
         ]);
         if let Some(status) = status {
-            details.push((gettext("Scrub"), labels::scan(status.scan.as_ref())));
+            details.push((
+                gettext("Scrub"),
+                toned_text(
+                    labels::scan(status.scan.as_ref()),
+                    tone::scan(status.scan.as_ref(), &limits, now),
+                ),
+            ));
             for (label, value) in [
                 (gettext("Problem"), &status.status),
                 (gettext("Recommended action"), &status.action),
@@ -399,22 +492,31 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
             if status.errors.is_some() {
                 details.push((
                     gettext("Data errors"),
-                    labels::data_errors(status.errors.as_deref()),
+                    toned_text(
+                        labels::data_errors(status.errors.as_deref()),
+                        tone::data_errors(status),
+                    ),
                 ));
             }
         }
+        let mut row = Item::toned(
+            pool.name.clone(),
+            labels::health(&pool.health),
+            tone::pool_health(&pool.health),
+        );
+        if let Some(space) = &space {
+            row = row.with_extra(
+                gettext_f("{} used", &[&labels::percent(f32::from(space.percent()))]),
+                tone::pool_space(space, &limits),
+            );
+        }
         items.push(
-            Item::row(
-                pool.name.clone(),
-                labels::health(&pool.health),
-                Some(!pool.health.is_problem()),
-            )
-            .with_details(details)
-            .with_properties(PropertyTarget::Pool(pool.name.clone()))
-            .with_subject(Subject::Pool {
-                name: pool.name.clone(),
-                scan: status.and_then(|s| s.scan.as_ref()).map(|s| s.kind),
-            }),
+            row.with_details(details)
+                .with_properties(PropertyTarget::Pool(pool.name.clone()))
+                .with_subject(Subject::Pool {
+                    name: pool.name.clone(),
+                    scan: status.and_then(|s| s.scan.as_ref()).map(|s| s.kind),
+                }),
         );
         // Layout and devices.
         if let Some(status) = status {
@@ -442,11 +544,7 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
                     .as_deref()
                     .map(labels::device_state)
                     .unwrap_or_default();
-                let ok = device
-                    .state
-                    .as_deref()
-                    .is_none_or(|s| matches!(s, "ONLINE" | "AVAIL" | "INUSE"))
-                    && device.error_count() == 0;
+                let device_tone = tone::device(device);
                 let mut details = vec![(gettext("Role"), labels::device_class(device.class))];
                 if device.read_errors.is_some() {
                     details.push((
@@ -465,10 +563,10 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
                     details.push((gettext("Details"), note.clone()));
                 }
                 items.push(
-                    Item::row(
+                    Item::toned(
                         format!("{}{}", indent(device.depth + 1), device.name),
                         state,
-                        Some(ok),
+                        device_tone,
                     )
                     .with_details(details)
                     .with_subject(Subject::Device {
@@ -532,8 +630,16 @@ fn datasets_items(inventory: &Inventory) -> Vec<Item> {
                     details.push((gettext("Key location"), labels::key_location(location)));
                 }
             }
-            Item::row(format!("{}{short}", indent(dataset.depth())), summary, None)
-                .with_details(details)
+            let space_tone = tone::dataset_space(&dataset.name, inventory);
+            let key_tone = tone::key_status(dataset.key_status);
+            let mut row = Item::row(format!("{}{short}", indent(dataset.depth())), summary, None);
+            if space_tone > Tone::Good {
+                row = row.with_extra(gettext("Quota nearly reached"), space_tone);
+            }
+            if key_tone == Tone::Warning {
+                row = row.with_extra(labels::key_status(dataset.key_status), key_tone);
+            }
+            row.with_details(details)
                 .with_properties(PropertyTarget::Dataset(dataset.name.clone()))
                 .with_subject(Subject::Dataset(Box::new(dataset.clone())))
         })
@@ -624,7 +730,9 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
     if statuses.is_empty() {
         return vec![Item::text(gettext("No imported pool"))];
     }
-    let mut items = Vec::new();
+    let limits = tone::limits(inventory);
+    let now = tone::now();
+    let mut items = vec![summary_item(inventory), Item::blank()];
     for status in statuses {
         let device_errors = status.device_errors();
         let healthy = !status.state.is_problem() && !status.has_data_errors() && device_errors == 0;
@@ -644,24 +752,33 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
                 details.push((gettext("Details"), scan.text.clone()));
             }
         }
-        details.push((gettext("Device errors"), device_errors.to_string()));
+        details.push((
+            gettext("Device errors"),
+            toned_text(
+                device_errors.to_string(),
+                tone::device_errors(device_errors),
+            ),
+        ));
         details.push((
             gettext("Data errors"),
-            labels::data_errors(status.errors.as_deref()),
+            toned_text(
+                labels::data_errors(status.errors.as_deref()),
+                tone::data_errors(status),
+            ),
         ));
         items.push(
-            Item::row(
+            Item::toned(
                 status.name.clone(),
                 labels::health(&status.state),
-                Some(healthy),
+                tone::pool_status(status),
             )
             .with_details(details)
             .with_properties(PropertyTarget::Pool(status.name.clone())),
         );
-        items.push(Item::row(
+        items.push(Item::toned(
             format!("{}{}", indent(1), gettext("Scrub")),
             labels::scan(status.scan.as_ref()),
-            None,
+            tone::scan(status.scan.as_ref(), &limits, now),
         ));
         for device in &status.devices {
             if device.is_heading || device.depth == 0 {
@@ -680,18 +797,22 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
                 .map(labels::device_state)
                 .unwrap_or_default();
             items.push(
-                Item::row(format!("{}{}", indent(1), device.name), state, Some(false))
-                    .with_details(vec![(
-                        gettext("Device errors"),
-                        gettext_f(
-                            "Errors: {} read, {} write, {} checksum",
-                            &[
-                                &device.read_errors.unwrap_or(0).to_string(),
-                                &device.write_errors.unwrap_or(0).to_string(),
-                                &device.checksum_errors.unwrap_or(0).to_string(),
-                            ],
-                        ),
-                    )]),
+                Item::toned(
+                    format!("{}{}", indent(1), device.name),
+                    state,
+                    tone::device(device),
+                )
+                .with_details(vec![(
+                    gettext("Device errors"),
+                    gettext_f(
+                        "Errors: {} read, {} write, {} checksum",
+                        &[
+                            &device.read_errors.unwrap_or(0).to_string(),
+                            &device.write_errors.unwrap_or(0).to_string(),
+                            &device.checksum_errors.unwrap_or(0).to_string(),
+                        ],
+                    ),
+                )]),
             );
         }
         items.push(Item::blank());
@@ -835,10 +956,10 @@ fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
         let ok = state.map(|s| s.ok);
         (labels::job_state(state), ok)
     };
-    let mut status = Item::row(
+    let mut status = Item::toned(
         gettext("Agent"),
         labels::agent_status(overview),
-        Some(overview.installed && overview.timer_active),
+        Tone::good_or_warning(overview.installed && overview.timer_active),
     );
     status.subject = Some(Subject::Automation {
         notify: config.notify.clone(),
@@ -917,7 +1038,7 @@ fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
         ));
     }
     for problem in problems {
-        items.push(Item::row(gettext("Problem"), problem, Some(false)));
+        items.push(Item::toned(gettext("Problem"), problem, Tone::Warning));
     }
     items.push(Item::blank());
     items.push(Item::heading(gettext("Desktop notifications")));
@@ -990,10 +1111,15 @@ fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
             let description = gettext(
                 "The state of this server for Prometheus, Grafana or any tool that reads its format: pools, disks, scrubs, datasets, snapshots, ARC and the jobs above.",
             );
-            let mut exporter = Item::row(
+            // Off by default: stopped is not a problem.
+            let mut exporter = Item::toned(
                 gettext("Exporter"),
                 labels::exporter_status(status),
-                Some(status.active),
+                if status.active {
+                    Tone::Good
+                } else {
+                    Tone::Neutral
+                },
             )
             .with_details(vec![
                 (gettext("Exporter"), labels::exporter_status(status)),

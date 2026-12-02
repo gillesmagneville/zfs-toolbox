@@ -13,7 +13,10 @@ use zfs_toolbox_common::labels;
 
 use crate::actions::ActionContext;
 use crate::pages::Context;
-use crate::widgets::{escape, info_row, spinner, status_label, status_page};
+use crate::widgets::{
+    escape, info_row, spinner, status_label, status_page, summary_row, tone_row, usage_bar,
+};
+use zfs_toolbox_common::tone;
 
 pub struct Overview {
     bin: adw::Bin,
@@ -99,6 +102,9 @@ impl Overview {
                 pools_group.add(&info_row(&gettext("No imported pool"), ""));
             }
             Ok(pools) => {
+                let now = tone::now();
+                let limits = tone::limits(inventory);
+                pools_group.add(&summary_row(tone::server(inventory, now), ""));
                 let count = pools.len().to_string();
                 pools_group.set_description(Some(&escape(
                     &ngettext("{} imported pool", "{} imported pools", pools.len() as u32)
@@ -116,10 +122,22 @@ impl Overview {
                         .title(escape(&pool.name))
                         .subtitle(escape(&subtitle.join(" · ")))
                         .build();
+                    if let Some(space) = inventory
+                        .datasets
+                        .as_ref()
+                        .ok()
+                        .and_then(|d| zfs_core::space::pool_space(pool, d))
+                    {
+                        let total = space.used.saturating_add(space.available);
+                        if total > 0 {
+                            row.add_suffix(&usage_bar(space.used as f64 / total as f64, &limits));
+                        }
+                    }
                     row.add_suffix(&status_label(
                         &labels::health(&pool.health),
-                        !pool.health.is_problem(),
+                        tone::pool_health(&pool.health),
                     ));
+                    tone_row(&row, tone::pool(pool, inventory, now));
                     pools_group.add(&row);
                 }
             }
