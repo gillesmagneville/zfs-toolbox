@@ -147,7 +147,8 @@ pub fn data_errors(text: Option<&str>) -> String {
 
 pub fn property_source(source: &Source) -> String {
     match source {
-        Source::None => "-".to_owned(),
+        // Statistics, state, and values fixed at creation.
+        Source::None => gettext("read-only"),
         Source::Default => gettext("default"),
         Source::Local => gettext("local"),
         Source::Inherited(from) => gettext_f("inherited from {}", &[from]),

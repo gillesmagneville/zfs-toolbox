@@ -33,6 +33,9 @@ uses [semantic versioning](https://semver.org/).
   be undone, boot...). Changes at risk ask to type the name of the
   dataset or pool to confirm. Properties fixed at creation or import are
   greyed out with the reason.
+- The property list shows the changeable properties first, then the
+  read-only ones, each under a heading; sizes and dates are readable
+  (exact value in the tooltip); “read-only” replaces the “-” origin.
 
 ### Changed
 
