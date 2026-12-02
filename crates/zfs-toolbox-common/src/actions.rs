@@ -204,16 +204,52 @@ pub struct Field {
     pub default: String,
     /// Shown under the field.
     pub help: Option<String>,
-    /// Only relevant when another field has this value (`("kind",
-    /// "volume")`); hidden or disabled otherwise.
-    pub visible_when: Option<(&'static str, &'static str)>,
+    /// Only relevant when other fields have one of these values (`("kind",
+    /// ["volume"])`), all of them; disabled or hidden otherwise.
+    pub visible_when: Vec<(&'static str, Vec<&'static str>)>,
+    /// Starts a new group of fields with this title.
+    pub section: Option<String>,
+    /// The field gives its value to the dataset property named by its key
+    /// (empty: inherited): what that value risks is shown next to it.
+    pub property: bool,
+    /// Longer explanation, shown on demand (tooltip, help line).
+    pub info: Option<String>,
 }
 
 impl Field {
+    fn new(key: &'static str, label: String, kind: FieldKind, default: String) -> Self {
+        Field {
+            key,
+            label,
+            kind,
+            default,
+            help: None,
+            visible_when: Vec::new(),
+            section: None,
+            property: false,
+            info: None,
+        }
+    }
+
     /// Whether the field applies, given the current values.
     pub fn applies(&self, values: &Values) -> bool {
-        self.visible_when
-            .is_none_or(|(key, expected)| values.get(key).map(String::as_str) == Some(expected))
+        self.visible_when.iter().all(|(key, expected)| {
+            values
+                .get(key)
+                .is_some_and(|value| expected.contains(&value.as_str()))
+        })
+    }
+
+    /// What the chosen value of a property field risks for a new dataset.
+    pub fn assessment(&self, values: &Values) -> Option<Assessment> {
+        if !self.property || !self.applies(values) {
+            return None;
+        }
+        let value = values.get(self.key).map(|v| v.trim()).unwrap_or("");
+        if value.is_empty() {
+            return None;
+        }
+        propinfo::assess_creation(self.key, value)
     }
 }
 
@@ -265,7 +301,7 @@ impl Action {
                 }
             }
         }
-        let request = build(self.id, &self.subject, values)?;
+        let request = build(self.id, &self.subject, &self.fields, values)?;
         request
             .validate()
             .map_err(|e| gettext_f("Invalid value: {}", &[&e.to_string()]))?;
@@ -354,22 +390,54 @@ impl Action {
         )
     }
 
-    /// What changing a property with these values risks, if anything.
+    /// What changing a property with these values risks, if anything;
+    /// for a new dataset, what its chosen properties risk.
     pub fn assessment(&self, values: &Values) -> Option<Assessment> {
+        if self.id == ActionId::DatasetCreate {
+            return self.creation_assessment(values);
+        }
         let (change, _) = self.property_change(values)?;
         propinfo::assess(&change)
+    }
+
+    /// Every risk of the properties chosen for a new dataset, each line
+    /// starting with `property=value`.
+    fn creation_assessment(&self, values: &Values) -> Option<Assessment> {
+        let mut level = None;
+        let mut lines = Vec::new();
+        for field in &self.fields {
+            if let Some(assessment) = field.assessment(values) {
+                level = level.max(Some(assessment.level));
+                let chosen = value(values, field.key);
+                lines.extend(
+                    assessment
+                        .lines
+                        .into_iter()
+                        .map(|l| format!("{}={chosen} · {l}", field.key)),
+                );
+            }
+        }
+        if value(values, "kind") == "volume" && flag(values, "sparse") {
+            let risk = zfs_core::propinfo::Risk::Overcommit;
+            level = level.max(Some(risk.level()));
+            lines.push(propinfo::risk_text(risk));
+        }
+        Some(Assessment {
+            level: level?,
+            lines,
+        })
     }
 
     /// The class of the request these values give (a property change can
     /// be sensitive or not depending on the value).
     pub fn class_for(&self, values: &Values) -> OperationClass {
-        match self.property_change(values) {
-            Some(_) => self
+        if self.property_change(values).is_some() || self.id == ActionId::DatasetCreate {
+            return self
                 .request(values)
                 .map(|r| r.class())
-                .unwrap_or(self.class),
-            None => self.class,
+                .unwrap_or(self.class);
         }
+        self.class
     }
 
     pub fn ticket_required_for(&self, caps: &Capabilities, values: &Values) -> bool {
@@ -381,6 +449,11 @@ impl Action {
     pub fn confirm_for(&self, values: &Values) -> Option<String> {
         if self.confirm_name.is_some() {
             return self.confirm_name.clone();
+        }
+        if let (ActionId::DatasetCreate, Subject::Dataset(parent)) = (self.id, &self.subject) {
+            let level = self.creation_assessment(values)?.level;
+            return (level == Level::Danger)
+                .then(|| format!("{}/{}", parent.name, value(values, "name")));
         }
         let (change, target) = self.property_change(values)?;
         let level = propinfo::assess(&change)?.level;
@@ -399,52 +472,29 @@ pub fn confirm_key(key: &'static str) -> &'static str {
 // ----- Field helpers -----------------------------------------------------
 
 fn text(key: &'static str, label: String, default: impl Into<String>) -> Field {
-    Field {
-        key,
-        label,
-        kind: FieldKind::Text,
-        default: default.into(),
-        help: None,
-        visible_when: None,
-    }
+    Field::new(key, label, FieldKind::Text, default.into())
 }
 
 fn toggle(key: &'static str, label: String, default: bool) -> Field {
-    Field {
-        key,
-        label,
-        kind: FieldKind::Toggle,
-        default: default.to_string(),
-        help: None,
-        visible_when: None,
-    }
+    Field::new(key, label, FieldKind::Toggle, default.to_string())
 }
 
 fn secret(key: &'static str, label: String, confirm: bool) -> Field {
-    Field {
-        key,
-        label,
-        kind: FieldKind::Secret { confirm },
-        default: String::new(),
-        help: None,
-        visible_when: None,
-    }
+    Field::new(key, label, FieldKind::Secret { confirm }, String::new())
 }
 
 fn choice(key: &'static str, label: String, options: Vec<(&str, String)>, default: &str) -> Field {
-    Field {
+    Field::new(
         key,
         label,
-        kind: FieldKind::Choice(
+        FieldKind::Choice(
             options
                 .into_iter()
                 .map(|(v, l)| (v.to_owned(), l))
                 .collect(),
         ),
-        default: default.to_owned(),
-        help: None,
-        visible_when: None,
-    }
+        default.to_owned(),
+    )
 }
 
 fn with_help(mut field: Field, help: String) -> Field {
@@ -452,8 +502,14 @@ fn with_help(mut field: Field, help: String) -> Field {
     field
 }
 
-fn when(mut field: Field, key: &'static str, expected: &'static str) -> Field {
-    field.visible_when = Some((key, expected));
+fn when(field: Field, key: &'static str, expected: &'static str) -> Field {
+    when_any(field, key, &[expected])
+}
+
+/// Only relevant when the field `key` has one of these values (on top of
+/// the conditions already set).
+fn when_any(mut field: Field, key: &'static str, expected: &[&'static str]) -> Field {
+    field.visible_when.push((key, expected.to_vec()));
     field
 }
 
@@ -515,7 +571,12 @@ fn compression_choices() -> Vec<(&'static str, String)> {
 
 // ----- Building requests -------------------------------------------------
 
-fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, String> {
+fn build(
+    id: ActionId,
+    subject: &Subject,
+    fields: &[Field],
+    values: &Values,
+) -> Result<Request, String> {
     use ActionId::*;
     let pool_name = || match subject {
         Subject::Pool { name, .. } => name.clone(),
@@ -628,21 +689,41 @@ fn build(id: ActionId, subject: &Subject, values: &Values) -> Result<Request, St
         DatasetCreate => {
             let child = required(values, "name", &gettext("Name"))?;
             let mut properties = parse_assignments(value(values, "properties"))?;
-            if let Some(compression) = optional(values, "compression") {
-                properties.insert("compression".into(), compression);
+            // Every property chosen in a list or typed in its own field.
+            for field in fields.iter().filter(|f| f.property && f.applies(values)) {
+                if let Some(chosen) = optional(values, field.key) {
+                    properties.insert(field.key.to_owned(), chosen);
+                }
             }
             let volume = value(values, "kind") == "volume";
             let volume_size = if volume {
                 let text = required(values, "size", &gettext("Size"))?;
                 Some(parse_size(&text).ok_or_else(|| gettext_f("“{}” is not a size.", &[&text]))?)
             } else {
-                if let Some(mountpoint) = optional(values, "mountpoint") {
-                    properties.insert("mountpoint".into(), mountpoint);
-                }
                 None
             };
-            let passphrase =
-                flag(values, "encrypt").then(|| Secret::new(value(values, "passphrase")));
+            let encrypt = flag(values, "encrypt");
+            let key_format = optional(values, "keyformat").unwrap_or_else(|| "passphrase".into());
+            let passphrase = (encrypt && key_format == "passphrase")
+                .then(|| Secret::new(value(values, "passphrase")));
+            if encrypt && key_format != "passphrase" {
+                let location = required(values, "keylocation", &gettext("Key file"))?;
+                // A plain path is a file on the server.
+                let location = if location.starts_with('/') {
+                    format!("file://{location}")
+                } else {
+                    location
+                };
+                if !location.starts_with("file:///") && !location.starts_with("https://") {
+                    return Err(gettext(
+                        "The key file is a path on the server (/root/key) or an address https://….",
+                    ));
+                }
+                properties.insert("keylocation".into(), location);
+                properties
+                    .entry("encryption".into())
+                    .or_insert_with(|| "on".into());
+            }
             Request::DatasetCreate {
                 name: format!("{}/{child}", dataset()),
                 volume_size,
@@ -1082,14 +1163,12 @@ fn interval_field(current: u32) -> Field {
     if !options.iter().any(|(v, _)| *v == current.to_string()) {
         options.push((current.to_string(), labels::interval(current)));
     }
-    Field {
-        key: "interval",
-        label: gettext("Frequency"),
-        kind: FieldKind::Choice(options),
-        default: current.to_string(),
-        help: None,
-        visible_when: None,
-    }
+    Field::new(
+        "interval",
+        gettext("Frequency"),
+        FieldKind::Choice(options),
+        current.to_string(),
+    )
 }
 
 fn keep_fields(keep: &Keep) -> Vec<Field> {
@@ -1330,7 +1409,7 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
                     pairs
                 })
                 .collect();
-            let request = build(d.id, subject, &samples);
+            let request = build(d.id, subject, &d.fields, &samples);
             let class = request
                 .as_ref()
                 .map(Request::class)
@@ -1634,6 +1713,182 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
     }
 }
 
+/// A field for a dataset property of a new dataset: a list when its
+/// values can be listed, text otherwise. Empty means inherited.
+fn property_field(name: &'static str, label: String) -> Field {
+    let create_only = zfs_core::propinfo::info(Scope::Dataset, name)
+        .is_some_and(|i| i.editable == zfs_core::propinfo::Editable::CreateOnly);
+    let mut field = match propinfo::creation_choices(name) {
+        Some(list) => {
+            let mut options = vec![(String::new(), gettext("Inherited"))];
+            options.extend(list.into_iter().map(|v| (v.clone(), v)));
+            let mut field = Field::new(name, label, FieldKind::Choice(options), String::new());
+            field.help = Some(name.to_owned());
+            field
+        }
+        None => {
+            let values = zfs_core::propinfo::info(Scope::Dataset, name)
+                .map(|i| propinfo::values_text(i.values))
+                .unwrap_or_default();
+            with_help(
+                text(name, label, ""),
+                gettext_f("{} · {} Empty: inherited.", &[name, &values]),
+            )
+        }
+    };
+    field.property = true;
+    let mut info = propinfo::tooltip(Scope::Dataset, name).unwrap_or_default();
+    if create_only {
+        info = format!(
+            "{info}\n{}",
+            gettext("Chosen at creation, cannot be changed afterwards.")
+        );
+    }
+    field.info = Some(info);
+    field
+}
+
+fn in_section(mut field: Field, title: String) -> Field {
+    field.section = Some(title);
+    field
+}
+
+fn for_filesystems(field: Field) -> Field {
+    when(field, "kind", "filesystem")
+}
+
+fn for_volumes(field: Field) -> Field {
+    when(field, "kind", "volume")
+}
+
+/// The fields of “Create a dataset”: the type and name, then every
+/// property that can be given at creation, by theme.
+fn create_fields() -> Vec<Field> {
+    let p = property_field;
+    let fs = for_filesystems;
+    let vol = for_volumes;
+    vec![
+        with_help(
+            text("name", gettext("Name"), ""),
+            gettext("Below this dataset; a/b also creates the missing a."),
+        ),
+        choice(
+            "kind",
+            gettext("Type"),
+            vec![
+                ("filesystem", gettext("Filesystem")),
+                ("volume", gettext("Volume (zvol, block device)")),
+            ],
+            "filesystem",
+        ),
+        vol(with_help(text("size", gettext("Size"), ""), gettext("e.g. 20G"))),
+        vol(with_help(
+            toggle("sparse", gettext("Thin provisioning"), false),
+            gettext("Takes space only as data is written (zfs create -s); otherwise the whole size is reserved."),
+        )),
+        fs(with_help(
+            p("mountpoint", gettext("Mount point")),
+            gettext("mountpoint · A path, none or legacy. Empty: inherited (below the mount point of the parent)."),
+        )),
+        fs(p("canmount", gettext("Can be mounted"))),
+        // ----- Data.
+        in_section(p("compression", gettext("Compression")), gettext("Data")),
+        fs(p("recordsize", gettext("Record size"))),
+        vol(p("volblocksize", gettext("Volume block size"))),
+        p("checksum", gettext("Checksum")),
+        p("dedup", gettext("Deduplication")),
+        p("copies", gettext("Copies")),
+        p("sync", gettext("Synchronous writes")),
+        p("logbias", gettext("Log bias")),
+        p("redundant_metadata", gettext("Redundant metadata")),
+        fs(p("special_small_blocks", gettext("Small blocks on the special device"))),
+        p("primarycache", gettext("Memory cache (ARC)")),
+        p("secondarycache", gettext("Cache device (L2ARC)")),
+        p("readonly", gettext("Read-only")),
+        // ----- Files.
+        fs(in_section(p("atime", gettext("Access time")), gettext("Files"))),
+        fs(p("relatime", gettext("Relative access time"))),
+        fs(p("xattr", gettext("Extended attributes"))),
+        fs(p("acltype", gettext("Access control lists"))),
+        fs(p("aclinherit", gettext("ACL inheritance"))),
+        fs(p("aclmode", gettext("ACL mode"))),
+        fs(p("dnodesize", gettext("Dnode size"))),
+        fs(p("exec", gettext("Programs can run"))),
+        fs(p("setuid", gettext("Setuid"))),
+        fs(p("devices", gettext("Device files"))),
+        fs(p("snapdir", gettext("Snapshot directory (.zfs)"))),
+        fs(p("casesensitivity", gettext("Case sensitivity"))),
+        fs(p("normalization", gettext("Unicode normalization"))),
+        fs(p("utf8only", gettext("UTF-8 names only"))),
+        fs(p("sharenfs", gettext("NFS sharing"))),
+        fs(p("sharesmb", gettext("SMB sharing"))),
+        // ----- Volume.
+        vol(in_section(p("volmode", gettext("Volume mode")), gettext("Volume"))),
+        vol(p("snapdev", gettext("Snapshot devices"))),
+        // ----- Space.
+        fs(in_section(p("quota", gettext("Quota")), gettext("Space"))),
+        fs(p("refquota", gettext("Quota of the dataset itself"))),
+        in_section(p("reservation", gettext("Reservation")), gettext("Space")),
+        p("refreservation", gettext("Reservation of the dataset itself")),
+        fs(p("filesystem_limit", gettext("Maximum number of datasets"))),
+        p("snapshot_limit", gettext("Maximum number of snapshots")),
+        // ----- Encryption.
+        in_section(
+            with_help(
+                toggle("encrypt", gettext("Encrypt"), false),
+                gettext("Off: the dataset inherits the encryption of the parent, if any."),
+            ),
+            gettext("Encryption"),
+        ),
+        when(p("encryption", gettext("Algorithm")), "encrypt", "true"),
+        when(
+            {
+                let mut field = choice(
+                    "keyformat",
+                    gettext("Key"),
+                    vec![
+                        ("passphrase", gettext("Passphrase, typed now")),
+                        ("hex", gettext("Hexadecimal key, in a file on the server")),
+                        ("raw", gettext("Raw key (32 bytes), in a file on the server")),
+                    ],
+                    "passphrase",
+                );
+                field.property = true;
+                field.help = Some("keyformat".into());
+                field.info = propinfo::tooltip(Scope::Dataset, "keyformat");
+                field
+            },
+            "encrypt",
+            "true",
+        ),
+        when_any(
+            when(secret("passphrase", gettext("Passphrase"), true), "encrypt", "true"),
+            "keyformat",
+            &["passphrase"],
+        ),
+        when_any(
+            when(
+                with_help(
+                    text("keylocation", gettext("Key file"), ""),
+                    gettext("keylocation · Path on the server (/root/keys/data.key) or https://…. The key must already be there."),
+                ),
+                "encrypt",
+                "true",
+            ),
+            "keyformat",
+            &["hex", "raw"],
+        ),
+        // ----- Others.
+        in_section(
+            with_help(
+                text("properties", gettext("Other properties"), ""),
+                gettext("name=value pairs separated by spaces, e.g. com.example:backup=daily."),
+            ),
+            gettext("Others"),
+        ),
+    ]
+}
+
 fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
     use ActionId::*;
     let filesystem = dataset.kind == DatasetKind::Filesystem;
@@ -1643,54 +1898,9 @@ fn dataset_drafts(dataset: &Dataset) -> Vec<Draft> {
             draft(
                 DatasetCreate,
                 gettext("Create a dataset…"),
-                gettext("Creates a filesystem or a volume inside this dataset."),
+                gettext("Creates a filesystem or a volume (zvol) inside this dataset, with its properties. Properties left on “Inherited” take the value of the parent, or the default."),
             )
-            .fields(vec![
-                text("name", gettext("Name"), ""),
-                choice(
-                    "kind",
-                    gettext("Type"),
-                    vec![
-                        ("filesystem", gettext("Filesystem")),
-                        ("volume", gettext("Volume")),
-                    ],
-                    "filesystem",
-                ),
-                when(
-                    with_help(text("size", gettext("Size"), ""), gettext("e.g. 20G")),
-                    "kind",
-                    "volume",
-                ),
-                when(
-                    toggle("sparse", gettext("Thin provisioning"), false),
-                    "kind",
-                    "volume",
-                ),
-                when(
-                    with_help(
-                        text("mountpoint", gettext("Mount point"), ""),
-                        gettext("Empty to inherit."),
-                    ),
-                    "kind",
-                    "filesystem",
-                ),
-                choice(
-                    "compression",
-                    gettext("Compression"),
-                    compression_choices(),
-                    "",
-                ),
-                toggle("encrypt", gettext("Encrypt with a passphrase"), false),
-                when(
-                    secret("passphrase", gettext("Passphrase"), true),
-                    "encrypt",
-                    "true",
-                ),
-                with_help(
-                    text("properties", gettext("Other properties"), ""),
-                    gettext("name=value pairs separated by spaces, e.g. recordsize=1M atime=off."),
-                ),
-            ]),
+            .fields(create_fields()),
         );
     }
     list.push(
@@ -2175,6 +2385,116 @@ mod tests {
         assert!(run_local(save, &values).is_ok());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), GRAFANA_DASHBOARD);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn creates_datasets_with_listed_properties() {
+        let caps = helper_caps();
+        let list = actions(&Subject::Dataset(Box::new(dataset())), &caps);
+        let create = list
+            .iter()
+            .find(|a| a.id == ActionId::DatasetCreate)
+            .unwrap();
+        // Every property field is a known property that can be given at
+        // creation, and the closed lists have no free text.
+        for field in create.fields.iter().filter(|f| f.property) {
+            let info = zfs_core::propinfo::info(Scope::Dataset, field.key)
+                .unwrap_or_else(|| panic!("{} unknown", field.key));
+            assert!(
+                matches!(
+                    info.editable,
+                    zfs_core::propinfo::Editable::Yes
+                        | zfs_core::propinfo::Editable::CreateOnly
+                        | zfs_core::propinfo::Editable::ChangeKey
+                ),
+                "{}",
+                field.key
+            );
+            assert!(field.info.is_some());
+        }
+        let kind_of = |key| {
+            create
+                .fields
+                .iter()
+                .find(|f| f.key == key)
+                .map(|f| f.kind.clone())
+                .unwrap()
+        };
+        assert!(matches!(kind_of("compression"), FieldKind::Choice(_)));
+        assert!(matches!(kind_of("volblocksize"), FieldKind::Choice(_)));
+        assert!(matches!(kind_of("quota"), FieldKind::Text));
+
+        let mut values = create.defaults();
+        values.insert("name", "db".into());
+        values.insert("compression", "zstd-3".into());
+        values.insert("recordsize", "16K".into());
+        values.insert("atime", "off".into());
+        // Fields of volumes are left out for a filesystem.
+        values.insert("volblocksize", "64K".into());
+        values.insert("casesensitivity", "insensitive".into());
+        let Request::DatasetCreate { properties, .. } = create.request(&values).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            properties.get("compression").map(String::as_str),
+            Some("zstd-3")
+        );
+        assert_eq!(
+            properties.get("recordsize").map(String::as_str),
+            Some("16K")
+        );
+        assert_eq!(
+            properties.get("casesensitivity").map(String::as_str),
+            Some("insensitive")
+        );
+        assert!(!properties.contains_key("volblocksize"));
+        assert!(!properties.contains_key("sync"));
+        assert!(create.assessment(&values).is_none());
+        assert_eq!(create.class_for(&values), OperationClass::Standard);
+        assert!(create.confirm_for(&values).is_none());
+
+        // A dangerous value: sensitive, typed confirmation, risk shown.
+        values.insert("sync", "disabled".into());
+        let assessment = create.assessment(&values).unwrap();
+        assert_eq!(assessment.level, Level::Danger);
+        assert!(assessment.lines[0].starts_with("sync=disabled"));
+        assert_eq!(create.class_for(&values), OperationClass::Sensitive);
+        assert_eq!(create.confirm_for(&values).as_deref(), Some("tank/home/db"));
+
+        // A thin volume, encrypted with a key file.
+        let mut values = create.defaults();
+        values.insert("name", "vm".into());
+        values.insert("kind", "volume".into());
+        values.insert("size", "20G".into());
+        values.insert("sparse", "true".into());
+        values.insert("volblocksize", "64K".into());
+        values.insert("recordsize", "1M".into());
+        values.insert("encrypt", "true".into());
+        values.insert("encryption", "aes-256-gcm".into());
+        values.insert("keyformat", "hex".into());
+        assert!(create.request(&values).is_err());
+        values.insert("keylocation", "/root/vm.key".into());
+        let Request::DatasetCreate {
+            properties,
+            sparse,
+            passphrase,
+            ..
+        } = create.request(&values).unwrap()
+        else {
+            panic!()
+        };
+        assert!(sparse && passphrase.is_none());
+        assert_eq!(
+            properties.get("volblocksize").map(String::as_str),
+            Some("64K")
+        );
+        assert!(!properties.contains_key("recordsize"));
+        assert_eq!(properties.get("keyformat").map(String::as_str), Some("hex"));
+        assert_eq!(
+            properties.get("keylocation").map(String::as_str),
+            Some("file:///root/vm.key")
+        );
+        assert_eq!(create.assessment(&values).unwrap().level, Level::Caution);
     }
 
     #[test]

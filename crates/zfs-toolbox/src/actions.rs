@@ -211,8 +211,9 @@ impl Input {
     }
 }
 
-/// A field key, its input and the rows that show it.
-type InputRow = (&'static str, Input, Vec<gtk::Widget>);
+/// A field key, its input, the rows that show it and, for a property of
+/// a new dataset, the mark telling what its value risks.
+type InputRow = (&'static str, Input, Vec<gtk::Widget>, Option<gtk::Image>);
 
 fn entry_row(
     title: &str,
@@ -237,11 +238,29 @@ fn dialog(context: &ActionContext, action: Action) {
         window.set_transient_for(Some(&parent));
     }
 
-    let group = adw::PreferencesGroup::builder()
+    let first_group = adw::PreferencesGroup::builder()
         .description(escape(&action.description))
         .build();
+    // Long forms (creating a dataset) are split into titled groups, and
+    // the fields that do not apply are hidden rather than disabled.
+    let sectioned = action.fields.iter().any(|f| f.section.is_some());
+    let groups: Rc<RefCell<Vec<adw::PreferencesGroup>>> =
+        Rc::new(RefCell::new(vec![first_group.clone()]));
+    let mut section: Option<String> = None;
     let inputs: Rc<RefCell<Vec<InputRow>>> = Rc::default();
     for field in &action.fields {
+        if field.section.is_some() && field.section != section {
+            section = field.section.clone();
+            let group = adw::PreferencesGroup::builder()
+                .title(escape(section.as_deref().unwrap_or_default()))
+                .build();
+            groups.borrow_mut().push(group);
+        }
+        let group = groups
+            .borrow()
+            .last()
+            .cloned()
+            .unwrap_or_else(|| first_group.clone());
         let mut rows: Vec<gtk::Widget> = Vec::new();
         let input = match &field.kind {
             FieldKind::Text => {
@@ -309,8 +328,36 @@ fn dialog(context: &ActionContext, action: Action) {
                 Input::Choice(row, options.iter().map(|(v, _)| v.clone()).collect())
             }
         };
-        inputs.borrow_mut().push((field.key, input, rows));
+        // A property of a new dataset: its help, and a mark telling
+        // whether the chosen value is safe (green), to watch (orange) or
+        // dangerous (red).
+        let mark = field.property.then(|| {
+            let mark = gtk::Image::builder()
+                .valign(gtk::Align::Center)
+                .visible(false)
+                .build();
+            if let Some(row) = rows
+                .first()
+                .and_then(|r| r.downcast_ref::<adw::ActionRow>())
+            {
+                row.add_suffix(&mark);
+                row.add_suffix(&crate::widgets::help_button(
+                    zfs_core::propinfo::Scope::Dataset,
+                    field.key,
+                ));
+                if let Some(info) = &field.info {
+                    row.set_tooltip_text(Some(info));
+                }
+            }
+            mark
+        });
+        inputs.borrow_mut().push((field.key, input, rows, mark));
     }
+    let group = groups
+        .borrow()
+        .last()
+        .cloned()
+        .unwrap_or_else(|| first_group.clone());
 
     // What changing a property risks, updated with the value.
     let risk_title = gtk::Label::builder()
@@ -402,7 +449,9 @@ fn dialog(context: &ActionContext, action: Action) {
         .visible(false)
         .build();
     body.append(&sensitive);
-    body.append(&group);
+    for group in groups.borrow().iter() {
+        body.append(group);
+    }
     body.append(&risk_frame);
     body.append(&error);
     body.append(&buttons);
@@ -422,7 +471,7 @@ fn dialog(context: &ActionContext, action: Action) {
         let inputs = Rc::clone(&inputs);
         move || {
             let mut values = BTreeMap::new();
-            for (key, input, _) in inputs.borrow().iter() {
+            for (key, input, _, _) in inputs.borrow().iter() {
                 input.read(key, &mut values);
             }
             values
@@ -438,11 +487,30 @@ fn dialog(context: &ActionContext, action: Action) {
         let confirm = confirm.clone();
         move || {
             let values = read_values();
-            for (field, (_, _, rows)) in action.fields.iter().zip(inputs.borrow().iter()) {
+            for (field, (_, _, rows, mark)) in action.fields.iter().zip(inputs.borrow().iter()) {
                 // Rows are disabled rather than hidden, so that the dialog
-                // keeps its size.
+                // keeps its size (long forms hide them).
                 for row in rows {
-                    row.set_sensitive(field.applies(&values));
+                    if sectioned {
+                        row.set_visible(field.applies(&values));
+                    } else {
+                        row.set_sensitive(field.applies(&values));
+                    }
+                }
+                if let Some(mark) = mark {
+                    show_mark(mark, field, &values);
+                }
+            }
+            if sectioned {
+                // A group whose fields are all hidden is hidden too.
+                for group in groups.borrow().iter().skip(1) {
+                    let mut child = group.first_child();
+                    let mut any = false;
+                    while let Some(widget) = child {
+                        any |= has_visible_row(&widget);
+                        child = widget.next_sibling();
+                    }
+                    group.set_visible(any);
                 }
             }
             // The class, the ticket, the typed confirmation and the
@@ -524,7 +592,7 @@ fn dialog(context: &ActionContext, action: Action) {
         }
     };
     update_visibility();
-    for (_, input, _) in inputs.borrow().iter() {
+    for (_, input, _, _) in inputs.borrow().iter() {
         let update = update_visibility.clone();
         match input {
             Input::Switch(switch) => {
@@ -588,6 +656,64 @@ fn dialog(context: &ActionContext, action: Action) {
         run(&context, &action.label, envelope);
     });
     window.present();
+}
+
+/// The mark next to a property of a new dataset: nothing when inherited,
+/// green when the chosen value has no known risk, orange or red with the
+/// risks in its tooltip otherwise.
+fn show_mark(mark: &gtk::Image, field: &actions::Field, values: &Values) {
+    for class in ["success", "warning", "error", "dim-label"] {
+        mark.remove_css_class(class);
+    }
+    let chosen = values.get(field.key).map(|v| v.trim()).unwrap_or("");
+    if chosen.is_empty() || !field.applies(values) {
+        mark.set_visible(false);
+        return;
+    }
+    match field.assessment(values) {
+        None => {
+            mark.set_icon_name(Some("emblem-ok-symbolic"));
+            mark.add_css_class("success");
+            mark.set_tooltip_text(Some(&gettext("No known risk with this value.")));
+        }
+        Some(assessment) => {
+            mark.set_icon_name(Some(match assessment.level {
+                Level::Danger => "dialog-error-symbolic",
+                _ => "dialog-warning-symbolic",
+            }));
+            mark.add_css_class(match assessment.level {
+                Level::Danger => "error",
+                Level::Caution => "warning",
+                Level::Info => "dim-label",
+            });
+            let mut text = propinfo::level_title(assessment.level);
+            for line in &assessment.lines {
+                text.push_str("\n• ");
+                text.push_str(line);
+            }
+            mark.set_tooltip_text(Some(&text));
+        }
+    }
+    mark.set_visible(true);
+}
+
+/// Whether a widget of a preferences group shows at least one row (the
+/// rows sit inside a list box, inside boxes).
+fn has_visible_row(widget: &gtk::Widget) -> bool {
+    if !widget.is_visible() {
+        return false;
+    }
+    if widget.is::<adw::PreferencesRow>() {
+        return true;
+    }
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if has_visible_row(&c) {
+            return true;
+        }
+        child = c.next_sibling();
+    }
+    false
 }
 
 /// Runs an action that stays on this computer, then reloads the pages.

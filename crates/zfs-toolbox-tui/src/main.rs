@@ -893,8 +893,14 @@ impl App {
             Popup::Form(form) => {
                 let area = centered(frame.area(), 80, 80);
                 frame.render_widget(Clear, area);
+                let (lines, focus) = form.lines();
+                // Long forms scroll to keep the focused field and its help
+                // in view (lines are counted unwrapped: close enough).
+                let height = area.height.saturating_sub(2) as usize;
+                let scroll = (focus + 6).saturating_sub(height).min(focus);
                 frame.render_widget(
-                    Paragraph::new(form.lines())
+                    Paragraph::new(lines)
+                        .scroll((scroll as u16, 0))
                         .wrap(Wrap { trim: false })
                         .block(Block::bordered().title(format!(" {} ", form.action.label))),
                     area,
