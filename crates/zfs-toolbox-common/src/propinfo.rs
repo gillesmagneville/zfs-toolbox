@@ -263,6 +263,7 @@ pub fn risk_text(risk: Risk) -> String {
         Risk::Delegation => gettext("Permissions given with zfs allow stop working (ZFS Toolbox may rely on them on this server)."),
         Risk::Inherited => gettext("The value becomes that of the parent dataset, or the default: check it first."),
         Risk::Labels => gettext("Access then depends on the SELinux labels: a wrong label blocks programs."),
+        Risk::Overcommit => gettext("Thin provisioning: the volume can promise more space than the pool has. Once the pool is full, writes to the volume fail and the filesystem inside can be damaged."),
     }
 }
 
@@ -433,6 +434,81 @@ pub fn assess(change: &Change) -> Option<Assessment> {
     })
 }
 
+/// What giving this value to a property of a new dataset risks.
+pub fn assess_creation(name: &str, value: &str) -> Option<Assessment> {
+    let risks = propinfo::creation_risks(name, value);
+    let level = propinfo::level(&risks)?;
+    Some(Assessment {
+        level,
+        lines: risks.into_iter().map(risk_text).collect(),
+    })
+}
+
+/// Sizes offered in the lists, from 512 bytes to 16M.
+const BLOCK_SIZES: &[&str] = &[
+    "512", "1K", "2K", "4K", "8K", "16K", "32K", "64K", "128K", "256K", "512K", "1M", "2M", "4M",
+    "8M", "16M",
+];
+
+/// The values offered in a list when a dataset is created, when they can
+/// be listed (`None`: typed). Long lists such as the compression levels
+/// are spelt out; sizes are the powers of two that ZFS accepts.
+pub fn creation_choices(name: &str) -> Option<Vec<String>> {
+    let owned = |list: &[&str]| list.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>();
+    let sizes = |from: &str, to: &str| {
+        let start = BLOCK_SIZES.iter().position(|s| *s == from).unwrap_or(0);
+        let end = BLOCK_SIZES
+            .iter()
+            .position(|s| *s == to)
+            .unwrap_or(BLOCK_SIZES.len() - 1);
+        owned(&BLOCK_SIZES[start..=end])
+    };
+    let list = match name {
+        "compression" => {
+            let mut list = owned(&["lz4", "zstd", "on", "off", "zle", "lzjb", "gzip"]);
+            list.extend((1..=9).map(|l| format!("gzip-{l}")));
+            list.extend((1..=19).map(|l| format!("zstd-{l}")));
+            list.push("zstd-fast".to_owned());
+            list.extend(
+                [
+                    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 500, 1000,
+                ]
+                .iter()
+                .map(|l| format!("zstd-fast-{l}")),
+            );
+            list
+        }
+        "recordsize" => sizes("512", "16M"),
+        "volblocksize" => sizes("512", "128K"),
+        "special_small_blocks" => {
+            let mut list = vec!["0".to_owned()];
+            list.extend(sizes("512", "1M"));
+            list
+        }
+        "encryption" => owned(&[
+            "aes-256-gcm",
+            "aes-256-ccm",
+            "aes-192-gcm",
+            "aes-192-ccm",
+            "aes-128-gcm",
+            "aes-128-ccm",
+            "on",
+        ]),
+        other => {
+            let info = propinfo::info(Scope::Dataset, other)?;
+            match info.values {
+                Values::Choice(list) => owned(list),
+                // Typed lists without patterns (checksum, dedup).
+                Values::Typed(list) if !list.iter().any(|v| v.contains('…') || *v == "options") => {
+                    owned(list)
+                }
+                _ => return None,
+            }
+        }
+    };
+    Some(list)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,6 +538,31 @@ mod tests {
         let readonly = assess(&Change::blind(Scope::Dataset, "readonly", Some("on"))).unwrap();
         assert_eq!(readonly.level, Level::Danger);
         assert!(assess(&Change::blind(Scope::Dataset, "atime", Some("off"))).is_none());
+    }
+
+    #[test]
+    fn creation_lists() {
+        let compression = creation_choices("compression").unwrap();
+        assert!(compression.contains(&"zstd-19".to_owned()));
+        assert!(compression.contains(&"gzip-9".to_owned()));
+        assert!(!compression.iter().any(|v| v.contains('…')));
+        assert_eq!(
+            creation_choices("volblocksize").unwrap().last().unwrap(),
+            "128K"
+        );
+        assert!(creation_choices("recordsize")
+            .unwrap()
+            .contains(&"1M".to_owned()));
+        assert!(creation_choices("checksum")
+            .unwrap()
+            .contains(&"blake3".to_owned()));
+        assert!(creation_choices("copies")
+            .unwrap()
+            .contains(&"3".to_owned()));
+        assert!(creation_choices("quota").is_none());
+        assert!(creation_choices("sharenfs").is_none());
+        assert!(assess_creation("sync", "disabled").is_some());
+        assert!(assess_creation("compression", "zstd").is_none());
     }
 
     #[test]
