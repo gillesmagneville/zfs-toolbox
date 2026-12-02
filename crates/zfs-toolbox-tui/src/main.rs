@@ -487,7 +487,7 @@ impl App {
             ],
         };
         let mut state = ListState::default();
-        state.select(Some(0));
+        state.select(Some(rows.iter().position(|i| i.selectable).unwrap_or(0)));
         self.popup = Popup::Properties { title, rows, state };
     }
 
@@ -564,18 +564,10 @@ impl App {
             Popup::Properties { rows, state, .. } => match code {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => self.popup = Popup::None,
                 KeyCode::Char('a') => self.open_actions(),
-                KeyCode::Down | KeyCode::Char('j') => state.select(Some(
-                    (state.selected().unwrap_or(0) + 1).min(rows.len().saturating_sub(1)),
-                )),
-                KeyCode::Up | KeyCode::Char('k') => {
-                    state.select(Some(state.selected().unwrap_or(0).saturating_sub(1)))
-                }
-                KeyCode::PageDown => state.select(Some(
-                    (state.selected().unwrap_or(0) + 10).min(rows.len().saturating_sub(1)),
-                )),
-                KeyCode::PageUp => {
-                    state.select(Some(state.selected().unwrap_or(0).saturating_sub(10)))
-                }
+                KeyCode::Down | KeyCode::Char('j') => step_selection(rows, state, true, 1),
+                KeyCode::Up | KeyCode::Char('k') => step_selection(rows, state, false, 1),
+                KeyCode::PageDown => step_selection(rows, state, true, 10),
+                KeyCode::PageUp => step_selection(rows, state, false, 10),
                 _ => {}
             },
             Popup::Servers(state) => match code {
@@ -1044,6 +1036,24 @@ fn plan_rows(plan: &Plan) -> Vec<Line<'static>> {
         }
     }
     rows
+}
+
+/// Moves the selection of a list by `steps` selectable lines, skipping
+/// headings.
+fn step_selection(rows: &[Item], state: &mut ListState, down: bool, steps: usize) {
+    let mut index = state.selected().unwrap_or(0);
+    for _ in 0..steps {
+        let next = if down {
+            (index + 1..rows.len()).find(|&i| rows[i].selectable)
+        } else {
+            (0..index).rev().find(|&i| rows[i].selectable)
+        };
+        match next {
+            Some(i) => index = i,
+            None => break,
+        }
+    }
+    state.select(Some(index));
 }
 
 /// Title of the actions popup.

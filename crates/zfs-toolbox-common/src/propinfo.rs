@@ -5,6 +5,7 @@
 //! it can be changed, risks) come from `zfs_core::propinfo`.
 
 use gettextrs::gettext;
+use zfs_core::properties::Property;
 use zfs_core::propinfo::{self, Change, Editable, Info, Level, Risk, Scope, Values};
 
 use crate::i18n::gettext_f;
@@ -332,6 +333,90 @@ pub fn tooltip(scope: Scope, name: &str) -> Option<String> {
     }
 }
 
+/// Whether the value of the property can be changed with `zfs set` or
+/// `zpool set` (user properties included).
+pub fn is_editable(scope: Scope, name: &str) -> bool {
+    propinfo::is_user_property(name)
+        || propinfo::info(scope, name).is_some_and(|i| i.editable == Editable::Yes)
+}
+
+/// The properties that can be changed, then the others (statistics,
+/// values fixed at creation), each in the order ZFS lists them.
+pub fn split_editable(scope: Scope, properties: &[Property]) -> (Vec<&Property>, Vec<&Property>) {
+    properties.iter().partition(|p| is_editable(scope, &p.name))
+}
+
+/// Properties whose exact value (`get -p`) is a number of bytes.
+const SIZES: &[&str] = &[
+    "used",
+    "available",
+    "referenced",
+    "usedbysnapshots",
+    "usedbydataset",
+    "usedbychildren",
+    "usedbyrefreservation",
+    "logicalused",
+    "logicalreferenced",
+    "written",
+    "quota",
+    "refquota",
+    "reservation",
+    "refreservation",
+    "volsize",
+    "volblocksize",
+    "recordsize",
+    "special_small_blocks",
+    "size",
+    "allocated",
+    "free",
+    "freeing",
+    "leaked",
+    "expandsize",
+    "checkpoint",
+    "bcloneused",
+    "bclonesaved",
+    "dedup_table_size",
+    "dedup_table_quota",
+    "dedupcached",
+    "maxblocksize",
+];
+
+/// Limits for which 0 means “none”.
+const NONE_WHEN_ZERO: &[&str] = &["quota", "refquota", "reservation", "refreservation"];
+
+/// The value of a property as people read it: sizes in KiB/GiB/TiB,
+/// dates in full. The exact value stays what is changed and exported.
+pub fn display_value(scope: Scope, name: &str, value: &str) -> String {
+    let _ = scope;
+    if value == "-" || value.is_empty() {
+        return value.to_owned();
+    }
+    let quota_for = [
+        "userquota@",
+        "groupquota@",
+        "projectquota@",
+        "userused@",
+        "groupused@",
+        "projectused@",
+    ]
+    .iter()
+    .any(|p| name.starts_with(p));
+    if SIZES.contains(&name) || quota_for {
+        if let Ok(bytes) = value.parse::<u64>() {
+            if bytes == 0 && (NONE_WHEN_ZERO.contains(&name) || name.contains("quota@")) {
+                return gettext("none");
+            }
+            return crate::labels::size(bytes);
+        }
+    }
+    if matches!(name, "creation" | "snapshots_changed") {
+        if let Ok(epoch) = value.parse::<i64>() {
+            return crate::labels::date_time(epoch);
+        }
+    }
+    value.to_owned()
+}
+
 /// The assessment of a change, for the confirmation: most serious level
 /// and one sentence per consequence.
 pub struct Assessment {
@@ -377,5 +462,23 @@ mod tests {
         let readonly = assess(&Change::blind(Scope::Dataset, "readonly", Some("on"))).unwrap();
         assert_eq!(readonly.level, Level::Danger);
         assert!(assess(&Change::blind(Scope::Dataset, "atime", Some("off"))).is_none());
+    }
+
+    #[test]
+    fn readable_values() {
+        assert_ne!(
+            display_value(Scope::Dataset, "used", "1830735872"),
+            "1830735872"
+        );
+        assert_ne!(
+            display_value(Scope::Dataset, "creation", "1590084404"),
+            "1590084404"
+        );
+        assert_eq!(display_value(Scope::Dataset, "compression", "zstd"), "zstd");
+        assert_eq!(display_value(Scope::Dataset, "used", "-"), "-");
+        assert!(is_editable(Scope::Dataset, "compression"));
+        assert!(is_editable(Scope::Dataset, "org.example:note"));
+        assert!(!is_editable(Scope::Dataset, "used"));
+        assert!(!is_editable(Scope::Dataset, "casesensitivity"));
     }
 }

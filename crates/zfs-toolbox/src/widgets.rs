@@ -209,45 +209,83 @@ fn add_property_rows(
         .iter()
         .find(|p| p.name == "used")
         .and_then(|p| p.value.parse().ok());
-    for property in properties {
-        let row = adw::ActionRow::builder()
-            .title(escape(&property.name))
-            .subtitle(escape(&labels::property_source(&property.source)))
+    // What can be changed first, so that it is not lost among the
+    // statistics.
+    let (editable, fixed) = propinfo::split_editable(scope, properties);
+    for (heading, list) in [
+        (gettext("Changeable"), editable),
+        (gettext("Read-only"), fixed),
+    ] {
+        if list.is_empty() {
+            continue;
+        }
+        let title = adw::ActionRow::builder()
+            .title(escape(&format!("{heading} ({})", list.len())))
+            .css_classes(["heading"])
             .build();
-        if let Some(tooltip) = propinfo::tooltip(scope, &property.name) {
-            row.set_tooltip_text(Some(&tooltip));
+        expander.add_row(&title);
+        for property in list {
+            add_property_row(context, scope, name, is_pool, used, expander, property);
         }
-        row.add_suffix(&value_label(&property.value));
-        row.add_suffix(&help_button(scope, &property.name));
-        if property.source.is_set_here() {
-            row.add_css_class("property-set-here");
-        }
-        // Statistics and read-only values (source `-`) cannot be changed.
-        if property.source != Source::None {
-            let subject = Subject::Property {
-                target: name.clone(),
-                is_pool,
-                property: property.clone(),
-                used,
-            };
-            // The change itself is one click away; the menu has the rest
-            // (inherit...).
-            if let Some(edit) = actions::actions(&subject, &context.caps)
-                .into_iter()
-                .find(|a| a.id == ActionId::PropertyEdit && a.is_available())
-            {
-                let button = gtk::Button::builder()
-                    .icon_name("document-edit-symbolic")
-                    .valign(gtk::Align::Center)
-                    .tooltip_text(gettext("Change the value…"))
-                    .css_classes(["flat"])
-                    .build();
-                let context = context.clone();
-                button.connect_clicked(move |_| open(&context, edit.clone()));
-                row.add_suffix(&button);
-            }
-            row.add_suffix(&menu_button(context, subject));
-        }
-        expander.add_row(&row);
     }
+}
+
+fn add_property_row(
+    context: &ActionContext,
+    scope: Scope,
+    name: &str,
+    is_pool: bool,
+    used: Option<u64>,
+    expander: &adw::ExpanderRow,
+    property: &Property,
+) {
+    let row = adw::ActionRow::builder()
+        .title(escape(&property.name))
+        .subtitle(escape(&labels::property_source(&property.source)))
+        .build();
+    if let Some(tooltip) = propinfo::tooltip(scope, &property.name) {
+        row.set_tooltip_text(Some(&tooltip));
+    }
+    // Readable value; the exact one in its tooltip.
+    let shown = propinfo::display_value(scope, &property.name, &property.value);
+    let value = value_label(&shown);
+    if shown != property.value {
+        value.set_tooltip_text(Some(&property.value));
+    }
+    row.add_suffix(&value);
+    row.add_suffix(&help_button(scope, &property.name));
+    if property.source.is_set_here() {
+        row.add_css_class("property-set-here");
+    }
+    // Statistics and read-only values (source `-`) cannot be changed.
+    if property.source != Source::None {
+        let subject = Subject::Property {
+            target: name.to_owned(),
+            is_pool,
+            property: property.clone(),
+            used,
+        };
+        // The change itself is one click away; the menu has the rest
+        // (inherit...).
+        // Greyed out when this server does not allow it (the ⋮ menu says
+        // why); absent for values fixed at creation.
+        if let Some(edit) = actions::actions(&subject, &context.caps)
+            .into_iter()
+            .find(|a| a.id == ActionId::PropertyEdit)
+            .filter(|_| propinfo::is_editable(scope, &property.name))
+        {
+            let button = gtk::Button::builder()
+                .icon_name("document-edit-symbolic")
+                .valign(gtk::Align::Center)
+                .tooltip_text(gettext("Change the value…"))
+                .css_classes(["flat"])
+                .sensitive(edit.is_available())
+                .build();
+            let context = context.clone();
+            button.connect_clicked(move |_| open(&context, edit.clone()));
+            row.add_suffix(&button);
+        }
+        row.add_suffix(&menu_button(context, subject));
+    }
+    expander.add_row(&row);
 }

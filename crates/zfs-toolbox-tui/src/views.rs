@@ -99,7 +99,7 @@ impl Item {
         }
     }
 
-    fn heading(text: impl Into<String>) -> Self {
+    pub fn heading(text: impl Into<String>) -> Self {
         Self {
             line: Line::from(text.into()).bold(),
             details: Vec::new(),
@@ -166,13 +166,23 @@ pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<I
         .iter()
         .find(|p| p.name == "used")
         .and_then(|p| p.value.parse().ok());
-    properties
-        .iter()
-        .map(|p| {
+    // What can be changed first, under a heading, then the rest.
+    let (editable, fixed) = propinfo::split_editable(scope, properties);
+    let mut items = Vec::new();
+    for (heading, list) in [
+        (gettext("Changeable"), editable),
+        (gettext("Read-only"), fixed),
+    ] {
+        if list.is_empty() {
+            continue;
+        }
+        items.push(Item::heading(format!("{heading} ({})", list.len())));
+        for p in list {
             let mut item = Item::text("");
+            let shown = propinfo::display_value(scope, &p.name, &p.value);
             item.line = Line::from(vec![
                 Span::raw(format!("{:width$}  ", p.name)),
-                Span::raw(p.value.clone()).bold(),
+                Span::raw(shown).bold(),
                 Span::raw(format!("  ({})", labels::property_source(&p.source))).dim(),
             ]);
             // The help panel under the list shows these lines.
@@ -189,9 +199,10 @@ pub fn property_items(target: &PropertyTarget, properties: &[Property]) -> Vec<I
                     used,
                 });
             }
-            item
-        })
-        .collect()
+            items.push(item);
+        }
+    }
+    items
 }
 
 pub fn items(
