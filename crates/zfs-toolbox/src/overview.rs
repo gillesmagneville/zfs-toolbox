@@ -135,7 +135,7 @@ impl Overview {
                     }
                     row.add_suffix(&status_label(
                         &labels::health(&pool.health),
-                        tone::pool_health(&pool.health),
+                        tone::pool_state(pool, inventory),
                     ));
                     tone_row(&row, tone::pool(pool, inventory, now));
                     pools_group.add(&row);

@@ -9,6 +9,7 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use zfs_core::access::Capabilities;
 use zfs_core::automation::JobKind;
+use zfs_core::dataset::KeyStatus;
 use zfs_core::inventory::Inventory;
 use zfs_core::properties::{Property, Source};
 use zfs_core::propinfo::Scope;
@@ -374,7 +375,7 @@ fn overview_items(server: &Server, inventory: &Inventory, caps: &Capabilities) -
                 let mut row = Item::toned(
                     pool.name.clone(),
                     labels::health(&pool.health),
-                    tone::pool_health(&pool.health),
+                    tone::pool_state(pool, inventory),
                 );
                 if let Some(space) = inventory
                     .datasets
@@ -502,7 +503,7 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
         let mut row = Item::toned(
             pool.name.clone(),
             labels::health(&pool.health),
-            tone::pool_health(&pool.health),
+            tone::pool_state(pool, inventory),
         );
         if let Some(space) = &space {
             row = row.with_extra(
@@ -604,7 +605,8 @@ fn datasets_items(inventory: &Inventory) -> Vec<Item> {
                     &labels::size(dataset.available),
                 ],
             );
-            if dataset.encryption.is_some() {
+            // A key not loaded is shown in orange after the summary.
+            if dataset.encryption.is_some() && dataset.key_status != KeyStatus::Unavailable {
                 summary = format!("{summary} · {}", labels::key_status(dataset.key_status));
             }
             let mut details = vec![

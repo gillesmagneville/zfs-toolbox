@@ -22,9 +22,11 @@ use zfs_toolbox_common::actions::Subject;
 
 use crate::actions::{button_row, menu_button, ActionContext};
 use crate::widgets::{
-    escape, indented, info_row, properties_expander, property_row, spinner, status_label,
-    status_page, summary_row, tone_row, toned_property_row, toned_row, usage_bar, PropertyTarget,
+    escape, help_button, indented, info_row, properties_expander, property_row, spinner,
+    status_label, status_page, summary_row, tone_row, toned_property_row, toned_row, toned_value,
+    usage_bar, PropertyTarget,
 };
+use zfs_core::dataset::KeyStatus;
 use zfs_core::propinfo::Scope;
 use zfs_toolbox_common::tone::{self, Tone};
 
@@ -235,7 +237,7 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         group.set_header_suffix(Some(&suffix(
             Some(status_label(
                 &labels::health(&pool.health),
-                tone::pool_health(&pool.health),
+                tone::pool_state(pool, inventory),
             )),
             menu_button(
                 &context.actions,
@@ -248,23 +250,23 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
 
         match &space {
             Some(space) => {
-                let available = toned_property_row(
-                    &gettext("Available to the datasets"),
-                    &labels::pool_available(space),
-                    tone::pool_space(space, &limits),
-                    Scope::Dataset,
-                    "available",
-                );
-                // The gauge before the ⓘ button.
-                let ratio = {
-                    let total = space.used.saturating_add(space.available);
-                    if total == 0 {
-                        0.0
-                    } else {
-                        space.used as f64 / total as f64
-                    }
-                };
-                available.add_prefix(&usage_bar(ratio, &limits));
+                // The gauge, then the value and its ⓘ button.
+                let tone = tone::pool_space(space, &limits);
+                let available = adw::ActionRow::builder()
+                    .title(escape(&gettext("Available to the datasets")))
+                    .build();
+                if let Some(tooltip) =
+                    zfs_toolbox_common::propinfo::tooltip(Scope::Dataset, "available")
+                {
+                    available.set_tooltip_text(Some(&tooltip));
+                }
+                let total = space.used.saturating_add(space.available);
+                if total > 0 {
+                    available.add_suffix(&usage_bar(space.used as f64 / total as f64, &limits));
+                }
+                available.add_suffix(&toned_value(&labels::pool_available(space), tone));
+                available.add_suffix(&help_button(Scope::Dataset, "available"));
+                tone_row(&available, tone);
                 group.add(&available);
                 let raw = property_row(
                     &gettext("Free in the pool (raw)"),
@@ -409,7 +411,8 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 &labels::size(dataset.available),
             ],
         )];
-        if dataset.encryption.is_some() {
+        // A key not loaded is shown as a badge instead.
+        if dataset.encryption.is_some() && dataset.key_status != KeyStatus::Unavailable {
             summary.push(labels::key_status(dataset.key_status));
         }
         let row = adw::ExpanderRow::builder()

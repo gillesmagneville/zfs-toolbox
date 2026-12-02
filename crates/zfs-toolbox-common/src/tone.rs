@@ -234,6 +234,16 @@ pub fn scan(scan: Option<&Scan>, limits: &Alerts, now: i64) -> Tone {
     }
 }
 
+/// The state of a pool with what `zpool status` adds (disk and data
+/// errors): the colour of its state badge.
+pub fn pool_state(pool: &Pool, inventory: &Inventory) -> Tone {
+    let tone = pool_health(&pool.health);
+    match inventory.status_of(&pool.name) {
+        Some(status) => tone.worst(pool_status(status)),
+        None => tone,
+    }
+}
+
 /// Everything known about a pool: its state, its disks, its data, its
 /// space and its last scrub. This is the colour of the pool in lists.
 pub fn pool(pool: &Pool, inventory: &Inventory, now: i64) -> Tone {

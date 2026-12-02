@@ -214,7 +214,7 @@ pub fn usage_bar(ratio: f64, limits: &Alerts) -> gtk::LevelBar {
         .min_value(0.0)
         .max_value(1.0)
         .value(ratio.clamp(0.0, 1.0))
-        .width_request(140)
+        .width_request(110)
         .valign(gtk::Align::Center)
         .css_classes(["usage"])
         .build();
@@ -241,30 +241,43 @@ pub fn usage_bar(ratio: f64, limits: &Alerts) -> gtk::LevelBar {
 }
 
 /// The CSS of the colours of states (badges, coloured values, rows and
-/// gauges), from the named colours of libadwaita so that they follow the
-/// light and dark themes.
-pub const TONE_CSS: &str = "
+/// gauges): the success and error colours of libadwaita, and a true
+/// orange (the theme's warning colour is yellow in dark mode), each
+/// following the light and dark themes (see [`tone_css`]).
+const TONE_CSS: &str = "
+.status-pill.warning, .toned-value.warning, image.warning { color: @zt_orange; }
 .status-pill {
     padding: 3px 10px;
     border-radius: 999px;
     font-weight: bold;
 }
 .status-pill.success { background-color: alpha(@success_color, 0.16); }
-.status-pill.warning { background-color: alpha(@warning_color, 0.20); }
+.status-pill.warning { background-color: alpha(@zt_orange, 0.20); }
 .status-pill.error { background-color: alpha(@error_color, 0.16); }
 .toned-value { font-weight: bold; }
-row.tone-warning { box-shadow: inset 4px 0 alpha(@warning_color, 0.85); }
+row.tone-warning { box-shadow: inset 4px 0 alpha(@zt_orange, 0.85); }
 row.tone-danger { box-shadow: inset 4px 0 alpha(@error_color, 0.85); }
+row.expander.tone-warning, row.expander.tone-danger { box-shadow: none; }
+row.expander.tone-warning > box > list > row.header { box-shadow: inset 4px 0 alpha(@zt_orange, 0.85); }
+row.expander.tone-danger > box > list > row.header { box-shadow: inset 4px 0 alpha(@error_color, 0.85); }
 levelbar.usage block.tone-good { background-color: @success_color; border-color: transparent; }
-levelbar.usage block.tone-warning { background-color: @warning_color; border-color: transparent; }
+levelbar.usage block.tone-warning { background-color: @zt_orange; border-color: transparent; }
 levelbar.usage block.tone-danger { background-color: @error_color; border-color: transparent; }
 levelbar.usage trough { min-height: 8px; }
 row.summary .title { font-size: 1.15em; font-weight: bold; }
 row.summary.summary-good { background-color: alpha(@success_color, 0.10); }
-row.summary.summary-warning { background-color: alpha(@warning_color, 0.14); }
+row.summary.summary-warning { background-color: alpha(@zt_orange, 0.14); }
 row.summary.summary-danger { background-color: alpha(@error_color, 0.12); }
 stacksidebar row.needs-attention label { font-weight: bold; }
 ";
+
+/// [`TONE_CSS`] with the orange of the light or dark theme (GNOME
+/// palette: orange 5 on light, orange 2 on dark, both readable on their
+/// background).
+pub fn tone_css(dark: bool) -> String {
+    let orange = if dark { "#ffa348" } else { "#c64600" };
+    format!("@define-color zt_orange {orange};\n{TONE_CSS}")
+}
 
 /// Indents a title to show its depth in a tree.
 pub fn indented(name: &str, depth: usize) -> String {

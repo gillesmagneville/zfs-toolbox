@@ -157,7 +157,6 @@ preferencespage > scrolledwindow > viewport > clamp > box {
 
 fn load_css() {
     let provider = gtk::CssProvider::new();
-    provider.load_from_data(&format!("{CSS}{}", crate::widgets::TONE_CSS));
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,
@@ -165,6 +164,13 @@ fn load_css() {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
+    // The orange of the states differs between the light and dark themes.
+    let load = |provider: &gtk::CssProvider, dark: bool| {
+        provider.load_from_data(&format!("{CSS}{}", crate::widgets::tone_css(dark)));
+    };
+    let styles = adw::StyleManager::default();
+    load(&provider, styles.is_dark());
+    styles.connect_dark_notify(move |styles| load(&provider, styles.is_dark()));
 }
 
 pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
