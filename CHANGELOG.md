@@ -6,6 +6,12 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The `.deb` package no longer has a Debian revision: its version is the
+  project's version (`zfs-toolbox_1.0.0_amd64.deb`, not `1.0.0-1`), as for
+  any native package.
+
 ## [1.0.0] - 2026-12-02
 
 First stable version. The 0.1.0 version was never published: everything
