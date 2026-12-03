@@ -70,14 +70,7 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
         popover.set_child(Some(&menu_content(&context, &subject, &popover)));
         drop(span);
         if let Some(label) = label {
-            // From the click to the menu on screen (layout included).
-            let clicked = std::time::Instant::now();
-            popover.connect_map(move |_| {
-                crate::timing::log(&format!(
-                    "{label}: shown {:.1} ms after the click",
-                    clicked.elapsed().as_secs_f64() * 1000.0
-                ));
-            });
+            crate::timing::watch_popover(&popover, label);
         }
         // Built again at the next opening, with fresh defaults (snapshot
         // names carry the time).

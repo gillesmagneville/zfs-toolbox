@@ -72,7 +72,9 @@ fn main() -> glib::ExitCode {
         {
             window.present();
         } else {
-            window::build(app).present();
+            let window = window::build(app);
+            window.connect_map(|window| timing::log_setup(window.upcast_ref()));
+            window.present();
         }
     });
 

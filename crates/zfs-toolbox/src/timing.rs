@@ -12,12 +12,15 @@
 //!
 //! The messages are for diagnosis and stay in English.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use gtk::glib;
+use gtk::prelude::*;
 
 /// Above this, the window counts as blocked.
 const STALL: Duration = Duration::from_millis(300);
@@ -170,4 +173,78 @@ pub fn start_watchdog() {
             }
         }
     });
+}
+
+/// Follows a popover from the click to its first frame on screen:
+/// mapped (GTK asked the display server for it), then the first frames
+/// painted on its own surface. A menu mapped quickly but painted late
+/// points at the display server, the graphics driver or the renderer,
+/// not at the application.
+pub fn watch_popover(popover: &gtk::Popover, label: String) {
+    let clicked = Instant::now();
+    let ms = move || clicked.elapsed().as_secs_f64() * 1000.0;
+    let label = Rc::new(label);
+    {
+        let label = Rc::clone(&label);
+        popover.connect_map(move |popover| {
+            let renderer = popover
+                .renderer()
+                .map_or_else(|| "none".to_owned(), |r| r.type_().name().to_owned());
+            log(&format!(
+                "{label}: mapped {:.1} ms after the click (renderer {renderer})",
+                ms()
+            ));
+            let Some(clock) = popover.surface().and_then(|s| s.frame_clock()) else {
+                log(&format!("{label}: no frame clock"));
+                return;
+            };
+            // The first frames only.
+            let frames = Rc::new(Cell::new(0u32));
+            let label = Rc::clone(&label);
+            let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+            let id = {
+                let handler = Rc::clone(&handler);
+                clock.connect_after_paint(move |clock| {
+                    let n = frames.get() + 1;
+                    frames.set(n);
+                    log(&format!(
+                        "{label}: frame {n} painted {:.1} ms after the click",
+                        ms()
+                    ));
+                    if n >= 3 {
+                        if let Some(id) = handler.take() {
+                            clock.disconnect(id);
+                        }
+                    }
+                })
+            };
+            handler.set(Some(id));
+        });
+    }
+    popover.connect_unmap(move |_| {
+        log(&format!("{label}: closed {:.1} ms after the click", ms()));
+    });
+}
+
+/// The display and rendering setup, at start-up.
+pub fn log_setup(native: &gtk::Native) {
+    if !enabled() {
+        return;
+    }
+    let display = native.display();
+    let renderer = native
+        .renderer()
+        .map_or_else(|| "none".to_owned(), |r| r.type_().name().to_owned());
+    let env = |name: &str| std::env::var(name).unwrap_or_else(|_| "-".to_owned());
+    log(&format!(
+        "GTK {}.{}.{}, display {}, renderer {renderer}; XDG_SESSION_TYPE={} GDK_BACKEND={} GSK_RENDERER={} NO_AT_BRIDGE={}",
+        gtk::major_version(),
+        gtk::minor_version(),
+        gtk::micro_version(),
+        display.type_().name(),
+        env("XDG_SESSION_TYPE"),
+        env("GDK_BACKEND"),
+        env("GSK_RENDERER"),
+        env("NO_AT_BRIDGE"),
+    ));
 }
