@@ -46,37 +46,79 @@ pub struct ActionContext {
 
 /// A "⋮" button opening the actions of a subject.
 ///
-/// The menu is built when the button is pressed, before the popover is
-/// shown (GTK's `create_popup_func`), from what is already known: the
-/// capabilities of the server were read in the background with the
-/// inventory, so opening a menu never waits for the server. (Filling the
-/// popover from its own `show` signal, as before, left it empty or
-/// unsized at times, until something else made GTK lay it out again.)
+/// The button keeps one popover for its whole life, made with it, so
+/// that GTK lays it out with the page. Its content is made again at each
+/// opening (GTK's `create_popup_func`, called just before the popover is
+/// shown), from what is already known: the capabilities of the server
+/// were read in the background with the inventory, so opening a menu
+/// never waits for the server; snapshot names offered get the time of the
+/// opening.
+///
+/// A new popover given to the button at each opening, dropped once
+/// closed, as before, was mapped at once but at times only appeared on
+/// screen much later (up to a minute), when something else made GTK lay
+/// the window out again.
 pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton {
+    let popover = gtk::Popover::builder().has_arrow(true).build();
     let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .valign(gtk::Align::Center)
         .tooltip_text(gettext("Actions"))
         .css_classes(["flat"])
+        .popover(&popover)
         .build();
+    let label = crate::timing::enabled().then(|| format!("actions menu of {}", describe(&subject)));
+    let clicked = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+    if let Some(label) = &label {
+        crate::timing::watch_popover(&popover, label.clone(), Rc::clone(&clicked));
+    }
     let context = context.clone();
     button.set_create_popup_func(move |button| {
-        let popover = gtk::Popover::builder().has_arrow(true).build();
-        popover.set_child(Some(&menu_content(&context, &subject, &popover)));
-        // Built again at the next opening, with fresh defaults (snapshot
-        // names carry the time).
-        let weak = button.downgrade();
-        popover.connect_closed(move |_| {
-            let weak = weak.clone();
-            glib::idle_add_local_once(move || {
-                if let Some(button) = weak.upgrade() {
-                    button.set_popover(None::<&gtk::Popover>);
-                }
-            });
-        });
-        button.set_popover(Some(&popover));
+        clicked.set(std::time::Instant::now());
+        let Some(popover) = button.popover() else {
+            return;
+        };
+        let _span = label
+            .as_ref()
+            .map(|l| crate::timing::span(format!("{l}: build")));
+        let menu = menu_content(&context, &subject, &popover);
+        // A menu taller than the room above and below its button cannot
+        // be placed: the display server held it back (at times for a
+        // minute) for datasets in the middle of the screen, whose menu
+        // is long. It scrolls instead, within the window's height.
+        let room = button
+            .root()
+            .map(|root| root.height())
+            .filter(|h| *h > 0)
+            .unwrap_or(600);
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .propagate_natural_width(true)
+            .max_content_height((room / 2 - 24).max(200))
+            .child(&menu)
+            .build();
+        popover.set_child(Some(&scrolled));
     });
     button
+}
+
+/// What a menu is about, for the timing log.
+fn describe(subject: &Subject) -> String {
+    match subject {
+        Subject::Server => "the server".to_owned(),
+        Subject::Pool { name, .. } => format!("pool {name}"),
+        Subject::Device { pool, device, .. } => format!("device {device} of {pool}"),
+        Subject::Dataset(d) => format!("dataset {} ({:?})", d.name, d.kind),
+        Subject::Snapshot { name, earlier, .. } => {
+            format!("snapshot {name} ({} earlier)", earlier.len())
+        }
+        Subject::Property {
+            target, property, ..
+        } => format!("property {} of {target}", property.name),
+        Subject::Tunable(t) => format!("module parameter {}", t.name),
+        _ => "automation".to_owned(),
+    }
 }
 
 /// A row of buttons, for the actions shown directly on a page (create a
@@ -163,6 +205,7 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
 /// Opens an action: at once when there is nothing to ask, otherwise in a
 /// dialog.
 pub fn open(context: &ActionContext, action: Action) {
+    let _span = crate::timing::span(format!("open action {:?}", action.id));
     if action.id.is_local() && action.fields.is_empty() {
         run_local(context, action, Values::new());
         return;

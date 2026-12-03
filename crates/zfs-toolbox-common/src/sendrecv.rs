@@ -6,6 +6,9 @@
 //! Rust strings are extracted for translation with xgettext's C parser:
 //! keep each translatable string on one line, as a plain literal.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use gettextrs::gettext;
 use zfs_core::dataset::Dataset;
 use zfs_core::inventory::Inventory;
@@ -17,40 +20,97 @@ use zfs_core::snapshot::Snapshot;
 use zfs_core::transfer::{Destination, Done, Job, Origin, Progress};
 
 use crate::actions::{
-    choice, flag, optional, required, text, toggle, value, when, with_help, ActionId, Draft, Field,
-    Subject, Values,
+    choice, flag, optional, required, text, toggle, value, when, with_help, ActionId, Draft,
+    Earlier, Field, Subject, Values,
 };
 use crate::i18n::gettext_f;
 use crate::labels;
 use crate::propinfo::Assessment;
 
-/// The subject of a snapshot, with what its send form offers: the
-/// earlier snapshots of its dataset (bases of an incremental send),
-/// whether the data is encrypted, and the other servers of the list.
-pub fn snapshot_subject(inventory: &Inventory, snapshot: &Snapshot, peers: Vec<String>) -> Subject {
-    let holds = inventory
-        .holds_of(&snapshot.name)
-        .map(|h| h.tag.clone())
-        .collect();
-    let mut earlier: Vec<&Snapshot> = inventory
-        .snapshots
-        .as_ref()
-        .map(|list| {
-            list.iter()
-                .filter(|s| s.dataset() == snapshot.dataset() && s.creation <= snapshot.creation)
-                .filter(|s| s.name != snapshot.name)
-                .collect()
-        })
-        .unwrap_or_default();
-    earlier.sort_by_key(|s| std::cmp::Reverse(s.creation));
-    Subject::Snapshot {
-        name: snapshot.name.clone(),
-        holds,
-        earlier: earlier.iter().map(|s| s.short_name().to_owned()).collect(),
-        encrypted: inventory
-            .dataset(snapshot.dataset())
-            .is_some_and(|d| d.encryption.is_some()),
-        peers,
+/// What the subjects of the snapshots need, read once from the inventory:
+/// the snapshots of each dataset in order, the tags of the holds, and
+/// whether each dataset is encrypted.
+///
+/// Looking these up again for every snapshot was quadratic: with tens of
+/// thousands of snapshots, building the Snapshots page took minutes, and
+/// the window (menus included) did not respond meanwhile.
+pub struct SnapshotIndex<'a> {
+    /// Per snapshot: the shared list of its dataset, and where its
+    /// earlier snapshots start in it.
+    earlier: HashMap<&'a str, (Arc<[String]>, usize)>,
+    holds: HashMap<&'a str, Vec<String>>,
+    encrypted: HashMap<&'a str, bool>,
+}
+
+impl<'a> SnapshotIndex<'a> {
+    pub fn new(inventory: &'a Inventory) -> Self {
+        let snapshots = inventory.snapshots.as_deref().unwrap_or_default();
+        let mut by_dataset: HashMap<&str, Vec<&Snapshot>> = HashMap::new();
+        for snapshot in snapshots {
+            by_dataset
+                .entry(snapshot.dataset())
+                .or_default()
+                .push(snapshot);
+        }
+        let mut earlier = HashMap::with_capacity(snapshots.len());
+        for list in by_dataset.values_mut() {
+            // Most recent first; snapshots of the same second by name, so
+            // that each one has a place.
+            list.sort_by(|a, b| {
+                b.creation
+                    .cmp(&a.creation)
+                    .then_with(|| b.name.cmp(&a.name))
+            });
+            let names: Arc<[String]> = list.iter().map(|s| s.short_name().to_owned()).collect();
+            for (position, snapshot) in list.iter().enumerate() {
+                earlier.insert(snapshot.name.as_str(), (Arc::clone(&names), position + 1));
+            }
+        }
+        let mut holds: HashMap<&str, Vec<String>> = HashMap::new();
+        for hold in inventory.holds.as_deref().unwrap_or_default() {
+            holds
+                .entry(hold.snapshot.as_str())
+                .or_default()
+                .push(hold.tag.clone());
+        }
+        let encrypted = inventory
+            .datasets
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|d| (d.name.as_str(), d.encryption.is_some()))
+            .collect();
+        Self {
+            earlier,
+            holds,
+            encrypted,
+        }
+    }
+
+    /// The tags of the holds of a snapshot.
+    pub fn holds(&self, snapshot: &str) -> &[String] {
+        self.holds.get(snapshot).map_or(&[], Vec::as_slice)
+    }
+
+    /// The subject of a snapshot, with what its send form offers: the
+    /// earlier snapshots of its dataset (bases of an incremental send),
+    /// whether the data is encrypted, and the other servers of the list.
+    pub fn subject(&self, snapshot: &Snapshot, peers: Vec<String>) -> Subject {
+        let earlier = match self.earlier.get(snapshot.name.as_str()) {
+            Some((names, start)) => Earlier::shared(Arc::clone(names), *start),
+            None => Earlier::default(),
+        };
+        Subject::Snapshot {
+            name: snapshot.name.clone(),
+            holds: self.holds(&snapshot.name).to_vec(),
+            earlier,
+            encrypted: self
+                .encrypted
+                .get(snapshot.dataset())
+                .copied()
+                .unwrap_or(false),
+            peers,
+        }
     }
 }
 
@@ -695,7 +755,7 @@ mod tests {
         let subject = Subject::Snapshot {
             name: "tank/home@b".into(),
             holds: Vec::new(),
-            earlier: vec!["a".into()],
+            earlier: vec!["a".to_owned()].into(),
             encrypted,
             peers: vec!["nas".into()],
         };
@@ -880,5 +940,100 @@ mod tests {
         assert_eq!(duration(std::time::Duration::from_secs(200)), "3 min 20 s");
         let lines = estimate_lines("full\ttank/home@b\t3584\nsize\t3584\n");
         assert_eq!(lines.len(), 2);
+    }
+
+    fn inventory(snapshots: Vec<Snapshot>, holds: Vec<zfs_core::snapshot::Hold>) -> Inventory {
+        fn missing<T>() -> Result<T, String> {
+            Err("-".to_owned())
+        }
+        Inventory {
+            location: "local".into(),
+            version: None,
+            pools: missing(),
+            statuses: missing(),
+            datasets: missing(),
+            snapshots: Ok(snapshots),
+            holds: Ok(holds),
+            tunables: missing(),
+            arc: missing(),
+            automation: missing(),
+            exporter: missing(),
+        }
+    }
+
+    fn snapshot(name: &str, creation: i64) -> Snapshot {
+        Snapshot {
+            name: name.into(),
+            used: 0,
+            referenced: 0,
+            creation,
+            holds: 0,
+        }
+    }
+
+    #[test]
+    fn snapshot_subjects_share_their_dataset_list() {
+        let inventory = inventory(
+            vec![
+                snapshot("tank/a@second", 20),
+                snapshot("tank/b@other", 15),
+                snapshot("tank/a@first", 10),
+                snapshot("tank/a@third", 30),
+            ],
+            vec![zfs_core::snapshot::Hold {
+                snapshot: "tank/a@second".into(),
+                tag: "keep".into(),
+                since: String::new(),
+            }],
+        );
+        let index = SnapshotIndex::new(&inventory);
+        let earlier_of = |name: &str| {
+            let snapshot = inventory
+                .snapshots
+                .as_ref()
+                .unwrap()
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap();
+            match index.subject(snapshot, Vec::new()) {
+                Subject::Snapshot { earlier, holds, .. } => (earlier.to_vec(), holds),
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(earlier_of("tank/a@third").0, ["second", "first"]);
+        assert_eq!(
+            earlier_of("tank/a@second"),
+            (vec!["first".to_owned()], vec!["keep".to_owned()])
+        );
+        assert!(earlier_of("tank/a@first").0.is_empty());
+        assert!(earlier_of("tank/b@other").0.is_empty());
+    }
+
+    /// Tens of thousands of snapshots in one dataset: every subject is
+    /// built at once (it took minutes when each had its own list).
+    #[test]
+    fn many_snapshots_stay_fast() {
+        let list: Vec<Snapshot> = (0..30_000)
+            .map(|i| snapshot(&format!("tank/seedbox@auto-{i:05}"), i))
+            .collect();
+        let inventory = inventory(list, Vec::new());
+        let started = std::time::Instant::now();
+        let index = SnapshotIndex::new(&inventory);
+        let subjects: Vec<Subject> = inventory
+            .snapshots
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|s| index.subject(s, Vec::new()))
+            .collect();
+        assert_eq!(subjects.len(), 30_000);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        match &subjects[29_999] {
+            Subject::Snapshot { earlier, .. } => {
+                assert_eq!(earlier.len(), 29_999);
+                assert_eq!(earlier[0], "auto-29998");
+            }
+            _ => unreachable!(),
+        }
     }
 }
