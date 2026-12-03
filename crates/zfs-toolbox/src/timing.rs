@@ -175,41 +175,49 @@ pub fn start_watchdog() {
     });
 }
 
-/// Follows a popover from the click to its first frame on screen:
-/// mapped (GTK asked the display server for it), then the first frames
-/// painted on its own surface. A menu mapped quickly but painted late
-/// points at the display server, the graphics driver or the renderer,
-/// not at the application.
-pub fn watch_popover(popover: &gtk::Popover, label: String) {
-    let clicked = Instant::now();
-    let ms = move || clicked.elapsed().as_secs_f64() * 1000.0;
+/// Follows a popover from the click to the frames that follow: mapped
+/// (GTK asked the display server for it), then the next frames painted
+/// (the frame clock is shared with the window). A menu mapped and painted
+/// quickly but not seen on screen points outside the application.
+pub fn watch_popover(popover: &gtk::Popover, label: String, clicked: Rc<Cell<Instant>>) {
+    fn ms(clicked: &Cell<Instant>) -> f64 {
+        clicked.get().elapsed().as_secs_f64() * 1000.0
+    }
     let label = Rc::new(label);
     {
         let label = Rc::clone(&label);
+        let clicked = Rc::clone(&clicked);
         popover.connect_map(move |popover| {
             let renderer = popover
                 .renderer()
                 .map_or_else(|| "none".to_owned(), |r| r.type_().name().to_owned());
+            let (width, height) = (popover.width(), popover.height());
             log(&format!(
-                "{label}: mapped {:.1} ms after the click (renderer {renderer})",
-                ms()
+                "{label}: mapped {:.1} ms after the click ({width}×{height}, renderer {renderer})",
+                ms(&clicked)
             ));
             let Some(clock) = popover.surface().map(|s| s.frame_clock()) else {
                 log(&format!("{label}: no frame clock"));
                 return;
             };
             // The first frames only.
-            let frames = Rc::new(Cell::new(0u32));
+            let frames = Cell::new(0u32);
             let label = Rc::clone(&label);
+            let clicked = Rc::clone(&clicked);
             let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
             let id = {
                 let handler = Rc::clone(&handler);
+                let popover = popover.downgrade();
                 clock.connect_after_paint(move |clock| {
                     let n = frames.get() + 1;
                     frames.set(n);
+                    let size = popover
+                        .upgrade()
+                        .map(|p| format!("{}×{}", p.width(), p.height()))
+                        .unwrap_or_default();
                     log(&format!(
-                        "{label}: frame {n} painted {:.1} ms after the click",
-                        ms()
+                        "{label}: frame {n} painted {:.1} ms after the click ({size})",
+                        ms(&clicked)
                     ));
                     if n >= 3 {
                         if let Some(id) = handler.take() {
@@ -222,7 +230,10 @@ pub fn watch_popover(popover: &gtk::Popover, label: String) {
         });
     }
     popover.connect_unmap(move |_| {
-        log(&format!("{label}: closed {:.1} ms after the click", ms()));
+        log(&format!(
+            "{label}: closed {:.1} ms after the click",
+            ms(&clicked)
+        ));
     });
 }
 

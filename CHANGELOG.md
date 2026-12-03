@@ -8,6 +8,11 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The “⋮” Actions menus open at once again: each button now keeps one
+  menu for its whole life, laid out with the page, and only its content
+  is made again at each opening. A new menu given to the button at each
+  opening was at times shown on screen only much later (up to a minute).
+
 - The window no longer freezes on servers with many snapshots (the
   “⋮” Actions menus took a minute or more to open): the earlier
   snapshots offered by each snapshot's send form were looked up again
