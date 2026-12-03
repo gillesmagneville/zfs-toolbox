@@ -194,7 +194,7 @@ pub fn watch_popover(popover: &gtk::Popover, label: String) {
                 "{label}: mapped {:.1} ms after the click (renderer {renderer})",
                 ms()
             ));
-            let Some(clock) = popover.surface().and_then(|s| s.frame_clock()) else {
+            let Some(clock) = popover.surface().map(|s| s.frame_clock()) else {
                 log(&format!("{label}: no frame clock"));
                 return;
             };
