@@ -81,7 +81,24 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
         let _span = label
             .as_ref()
             .map(|l| crate::timing::span(format!("{l}: build")));
-        popover.set_child(Some(&menu_content(&context, &subject, &popover)));
+        let menu = menu_content(&context, &subject, &popover);
+        // A menu taller than the room above and below its button cannot
+        // be placed: the display server held it back (at times for a
+        // minute) for datasets in the middle of the screen, whose menu
+        // is long. It scrolls instead, within the window's height.
+        let room = button
+            .root()
+            .map(|root| root.height())
+            .filter(|h| *h > 0)
+            .unwrap_or(600);
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .propagate_natural_width(true)
+            .max_content_height((room / 2 - 24).max(200))
+            .child(&menu)
+            .build();
+        popover.set_child(Some(&scrolled));
     });
     button
 }
