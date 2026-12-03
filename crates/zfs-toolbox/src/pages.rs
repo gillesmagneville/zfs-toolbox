@@ -350,7 +350,7 @@ fn pools_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         if let Some(status) = inventory.status_of(&pool.name) {
             group.add(&toned_row(
                 &gettext("Scrub"),
-                &labels::scan(status.scan.as_ref()),
+                &labels::scan_with_age(status.scan.as_ref(), &limits, now),
                 tone::scan(status.scan.as_ref(), &limits, now),
             ));
             if let Some(text) = &status.status {
@@ -769,17 +769,24 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
     page.add(&overall);
     for status in statuses {
         let device_errors = status.device_errors();
-        let healthy = !status.state.is_problem() && !status.has_data_errors() && device_errors == 0;
+        let pool = inventory
+            .pools
+            .as_ref()
+            .ok()
+            .and_then(|pools| pools.iter().find(|p| p.name == status.name));
+        // Everything that colours the pool, so that the summary above
+        // never points at something this page does not show.
+        let pool_tone = pool.map_or_else(
+            || tone::pool_status(status),
+            |p| tone::pool(p, inventory, now),
+        );
         let scan_tone = tone::scan(status.scan.as_ref(), &limits, now);
         let group = adw::PreferencesGroup::builder()
             .title(escape(&status.name))
-            .description(escape(&if healthy {
-                gettext("No problem detected.")
-            } else {
-                status
-                    .status
-                    .clone()
-                    .unwrap_or_else(|| gettext("This pool needs attention."))
+            .description(escape(&match &status.status {
+                Some(text) if status.state.is_problem() || pool_tone > Tone::Good => text.clone(),
+                _ if pool_tone > Tone::Good => gettext("This pool needs attention."),
+                _ => gettext("No problem detected."),
             }))
             .build();
         group.set_header_suffix(Some(&status_label(
@@ -788,7 +795,7 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
         )));
         group.add(&toned_row(
             &gettext("Scrub"),
-            &labels::scan(status.scan.as_ref()),
+            &labels::scan_with_age(status.scan.as_ref(), &limits, now),
             scan_tone,
         ));
         if let Some(scan) = &status.scan {
@@ -806,6 +813,27 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
             &labels::data_errors(status.errors.as_deref()),
             tone::data_errors(status),
         ));
+        // The space counts in the state of the pool: a pool that is
+        // filling up is a point of attention too.
+        if let Some(pool) = pool {
+            if let Some(space) = inventory
+                .datasets
+                .as_ref()
+                .ok()
+                .and_then(|d| zfs_core::space::pool_space(pool, d))
+            {
+                group.add(&toned_row(
+                    &gettext("Available to the datasets"),
+                    &labels::pool_available(&space),
+                    tone::pool_space(&space, &limits),
+                ));
+            }
+            group.add(&toned_row(
+                &gettext("Raw fill (zpool CAP)"),
+                &labels::percent(f32::from(pool.capacity)),
+                tone::capacity(pool.capacity, &limits),
+            ));
+        }
         // Devices needing attention.
         for device in &status.devices {
             if device.is_heading || device.depth == 0 {

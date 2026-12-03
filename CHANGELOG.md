@@ -8,6 +8,12 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The Health page no longer says that some points need attention (in
+  orange) without showing any: the space of each pool (available to the
+  datasets, raw fill), which counts in that summary and in the dot of
+  the sidebar, is now shown there with its colour, and a scrub older
+  than the scrub limit gives its age. Same fix in the terminal interface.
+
 - The “⋮” Actions menus open at once again: each button now keeps one
   menu for its whole life, laid out with the page, and only its content
   is made again at each opening. A new menu given to the button at each
