@@ -6,6 +6,26 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The window no longer freezes on servers with many snapshots (the
+  “⋮” Actions menus took a minute or more to open): the earlier
+  snapshots offered by each snapshot's send form were looked up again
+  for every snapshot (quadratic), and are now read once and shared. The
+  snapshots of a dataset are shown when it is unfolded. Same fix in the
+  terminal interface.
+- Nothing slow runs in the window's thread any more: the icon of the
+  notification area is started and stopped in the background, and the
+  state of desktop notifications (`systemctl`, `gdbus`) is read with the
+  server's status.
+
+### Added
+
+- `ZFS_TOOLBOX_TIMING=1 zfs-toolbox` writes a timing log to the standard
+  error: the duration of each step (reading the server, each page, each
+  actions menu) and every time the window stops answering, with what it
+  was doing.
+
 ### Changed
 
 - The `.deb` package no longer has a Debian revision: its version is the

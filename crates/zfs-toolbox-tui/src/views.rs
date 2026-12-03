@@ -677,6 +677,9 @@ fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
             .or_default()
             .push(snapshot);
     }
+    // Read once: looking up the earlier snapshots and holds again for each
+    // snapshot was quadratic (minutes with tens of thousands).
+    let index = sendrecv::SnapshotIndex::new(inventory);
     for (dataset, list) in by_dataset {
         let total: u64 = list.iter().map(|s| s.used).sum();
         items.push(Item::heading(format!(
@@ -691,10 +694,7 @@ fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
             )
         )));
         for snapshot in list {
-            let tags: Vec<String> = inventory
-                .holds_of(&snapshot.name)
-                .map(|h| h.tag.clone())
-                .collect();
+            let tags = index.holds(&snapshot.name);
             let mut details = vec![
                 (gettext("Full name"), snapshot.name.clone()),
                 (gettext("Created"), labels::date_time(snapshot.creation)),
@@ -721,11 +721,7 @@ fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
                 Item::row(format!("  {}", snapshot.short_name()), value, None)
                     .with_details(details)
                     .with_properties(PropertyTarget::Dataset(snapshot.name.clone()))
-                    .with_subject(sendrecv::snapshot_subject(
-                        inventory,
-                        snapshot,
-                        peers.clone(),
-                    )),
+                    .with_subject(index.subject(snapshot, peers.clone())),
             );
         }
     }

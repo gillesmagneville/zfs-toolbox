@@ -41,10 +41,37 @@ pub struct Context {
     pub inventory: Result<Inventory, String>,
     /// The server's capabilities and the window, for the actions.
     pub actions: ActionContext,
+    /// This desktop's notifications, read in the background with the
+    /// inventory (`systemctl` and `gdbus` must not run in the window's
+    /// thread: a slow answer froze the window).
+    pub desktop: DesktopState,
+}
+
+/// The state of this desktop's notifications.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DesktopState {
+    /// The user timer runs.
+    pub timer_active: bool,
+    /// A notification area can show the icon (`None` without a desktop
+    /// session).
+    pub tray_host: Option<bool>,
+}
+
+impl DesktopState {
+    /// Reads it; slow, to run in the background.
+    pub fn read() -> Self {
+        let session = zfs_toolbox_common::desktop::has_session_bus();
+        Self {
+            timer_active: zfs_toolbox_common::desktop::timer_active(),
+            tray_host: session.then(zfs_toolbox_common::desktop::tray_host_available),
+        }
+    }
 }
 
 /// A page of the main window.
 pub struct Page {
+    /// For the timing log.
+    name: &'static str,
     bin: adw::Bin,
     build: fn(&Context, &Inventory) -> gtk::Widget,
     /// Pages that work without an inventory (the server list).
@@ -52,12 +79,17 @@ pub struct Page {
 }
 
 impl Page {
-    fn new(build: fn(&Context, &Inventory) -> gtk::Widget) -> Self {
+    fn new(name: &'static str, build: fn(&Context, &Inventory) -> gtk::Widget) -> Self {
         Self {
+            name,
             bin: adw::Bin::new(),
             build,
             needs_inventory: true,
         }
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
     }
 
     pub fn widget(&self) -> &adw::Bin {
@@ -83,30 +115,30 @@ impl Page {
     }
 
     pub fn pools() -> Self {
-        Self::new(pools_page)
+        Self::new("pools", pools_page)
     }
     pub fn datasets() -> Self {
-        Self::new(datasets_page)
+        Self::new("datasets", datasets_page)
     }
     pub fn snapshots() -> Self {
-        Self::new(snapshots_page)
+        Self::new("snapshots", snapshots_page)
     }
     pub fn health() -> Self {
-        Self::new(health_page)
+        Self::new("health", health_page)
     }
     pub fn tuning() -> Self {
-        Self::new(tuning_page)
+        Self::new("tuning", tuning_page)
     }
     pub fn automation() -> Self {
-        Self::new(automation_page)
+        Self::new("automation", automation_page)
     }
     pub fn declarative() -> Self {
-        Self::new(crate::declarative::page)
+        Self::new("declarative", crate::declarative::page)
     }
     pub fn servers() -> Self {
         Self {
             needs_inventory: false,
-            ..Self::new(|context, _| servers_page(context))
+            ..Self::new("servers", |context, _| servers_page(context))
         }
     }
 }
@@ -400,6 +432,10 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
     let note = changes_note(context);
     note.add(&create_button(&context.actions, datasets, &current, None));
     page.add(&note);
+    let mut snapshot_counts: std::collections::HashMap<&str, usize> = Default::default();
+    for snapshot in inventory.snapshots.as_deref().unwrap_or_default() {
+        *snapshot_counts.entry(snapshot.dataset()).or_default() += 1;
+    }
     let mut groups: BTreeMap<&str, adw::PreferencesGroup> = BTreeMap::new();
     for dataset in datasets {
         let group = groups.entry(dataset.pool()).or_insert_with(|| {
@@ -517,10 +553,9 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 ));
             }
         }
-        let snapshots = inventory
-            .snapshots
-            .as_ref()
-            .map(|s| s.iter().filter(|s| s.dataset() == dataset.name).count())
+        let snapshots = snapshot_counts
+            .get(dataset.name.as_str())
+            .copied()
             .unwrap_or(0);
         row.add_row(&info_row(&gettext("Snapshots"), &snapshots.to_string()));
         row.add_row(&properties_expander(
@@ -623,6 +658,11 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             ),
         ))
         .build();
+    // Read once for every snapshot: looking up the earlier snapshots and
+    // the holds again for each one was quadratic, and froze the window
+    // for minutes on servers with tens of thousands of snapshots.
+    let index = zfs_toolbox_common::sendrecv::SnapshotIndex::new(inventory);
+    let peers = zfs_toolbox_common::sendrecv::peers(&context.servers, &context.server);
     for (dataset, list) in by_dataset {
         let total: u64 = list.iter().map(|s| s.used).sum();
         let expander = adw::ExpanderRow::builder()
@@ -636,45 +676,74 @@ fn snapshots_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
                 &[&list.len().to_string(), &labels::size(total)],
             )))
             .build();
-        for snapshot in list {
-            let mut details = vec![
-                labels::date_time(snapshot.creation),
-                gettext_f(
-                    "{} used, {} referenced",
-                    &[
-                        &labels::size(snapshot.used),
-                        &labels::size(snapshot.referenced),
-                    ],
-                ),
-            ];
-            let tags: Vec<String> = inventory
-                .holds_of(&snapshot.name)
-                .map(|h| h.tag.clone())
-                .collect();
-            if snapshot.holds > 0 {
-                details.push(gettext_f("Held by: {}", &[&tags.join(", ")]));
+        let rows: Vec<SnapshotRow> = list
+            .into_iter()
+            .map(|snapshot| SnapshotRow {
+                tags: index.holds(&snapshot.name).to_vec(),
+                subject: index.subject(snapshot, peers.clone()),
+                snapshot: snapshot.clone(),
+            })
+            .collect();
+        // The rows are made the first time the dataset is unfolded: a
+        // window holding a widget per snapshot of the server got slow.
+        let pending = RefCell::new(Some(rows));
+        let actions = context.actions.clone();
+        let name = dataset.to_owned();
+        expander.connect_expanded_notify(move |expander| {
+            if !expander.is_expanded() {
+                return;
             }
-            let subject = zfs_toolbox_common::sendrecv::snapshot_subject(
-                inventory,
-                snapshot,
-                zfs_toolbox_common::sendrecv::peers(&context.servers, &context.server),
-            );
-            let row = adw::ActionRow::builder()
-                .title(escape(snapshot.short_name()))
-                .subtitle(escape(&details.join(" · ")))
-                .build();
-            if snapshot.holds > 0 {
-                let icon = gtk::Image::from_icon_name("changes-prevent-symbolic");
-                icon.set_tooltip_text(Some(&gettext("Held: cannot be destroyed")));
-                row.add_suffix(&icon);
+            let Some(rows) = pending.borrow_mut().take() else {
+                return;
+            };
+            let _span = crate::timing::span(format!("snapshot rows of {name} ({})", rows.len()));
+            for row in rows {
+                expander.add_row(&snapshot_row(&actions, row));
             }
-            row.add_suffix(&menu_button(&context.actions, subject));
-            expander.add_row(&row);
-        }
+        });
         group.add(&expander);
     }
     page.add(&group);
     page.upcast()
+}
+
+/// What a snapshot row shows, kept until its dataset is unfolded.
+struct SnapshotRow {
+    snapshot: zfs_core::snapshot::Snapshot,
+    tags: Vec<String>,
+    subject: Subject,
+}
+
+fn snapshot_row(actions: &ActionContext, row: SnapshotRow) -> adw::ActionRow {
+    let SnapshotRow {
+        snapshot,
+        tags,
+        subject,
+    } = row;
+    let mut details = vec![
+        labels::date_time(snapshot.creation),
+        gettext_f(
+            "{} used, {} referenced",
+            &[
+                &labels::size(snapshot.used),
+                &labels::size(snapshot.referenced),
+            ],
+        ),
+    ];
+    if snapshot.holds > 0 {
+        details.push(gettext_f("Held by: {}", &[&tags.join(", ")]));
+    }
+    let row = adw::ActionRow::builder()
+        .title(escape(snapshot.short_name()))
+        .subtitle(escape(&details.join(" · ")))
+        .build();
+    if snapshot.holds > 0 {
+        let icon = gtk::Image::from_icon_name("changes-prevent-symbolic");
+        icon.set_tooltip_text(Some(&gettext("Held: cannot be destroyed")));
+        row.add_suffix(&icon);
+    }
+    row.add_suffix(&menu_button(actions, subject));
+    row
 }
 
 // ----- Health ------------------------------------------------------------
@@ -1048,7 +1117,7 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         .build();
     let desktop_config = zfs_toolbox_common::desktop::DesktopConfig::load();
     let followed = desktop_config.follows(&context.server.name);
-    let active = zfs_toolbox_common::desktop::timer_active();
+    let active = context.desktop.timer_active;
     desktop.set_header_suffix(Some(&menu_button(
         &context.actions,
         Subject::Desktop {
@@ -1061,10 +1130,10 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         &gettext("This desktop"),
         &labels::desktop_status(followed, active, desktop_config.paused),
     ));
-    if zfs_toolbox_common::desktop::has_session_bus() {
+    if let Some(host) = context.desktop.tray_host {
         desktop.add(&info_row(
             &gettext("Notification area"),
-            &labels::tray_status(zfs_toolbox_common::desktop::tray_host_available()),
+            &labels::tray_status(host),
         ));
     }
     page.add(&desktop);

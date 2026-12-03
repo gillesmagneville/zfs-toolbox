@@ -61,8 +61,24 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
         .build();
     let context = context.clone();
     button.set_create_popup_func(move |button| {
+        let label =
+            crate::timing::enabled().then(|| format!("actions menu of {}", describe(&subject)));
+        let span = label
+            .as_ref()
+            .map(|l| crate::timing::span(format!("{l}: build")));
         let popover = gtk::Popover::builder().has_arrow(true).build();
         popover.set_child(Some(&menu_content(&context, &subject, &popover)));
+        drop(span);
+        if let Some(label) = label {
+            // From the click to the menu on screen (layout included).
+            let clicked = std::time::Instant::now();
+            popover.connect_map(move |_| {
+                crate::timing::log(&format!(
+                    "{label}: shown {:.1} ms after the click",
+                    clicked.elapsed().as_secs_f64() * 1000.0
+                ));
+            });
+        }
         // Built again at the next opening, with fresh defaults (snapshot
         // names carry the time).
         let weak = button.downgrade();
@@ -77,6 +93,24 @@ pub fn menu_button(context: &ActionContext, subject: Subject) -> gtk::MenuButton
         button.set_popover(Some(&popover));
     });
     button
+}
+
+/// What a menu is about, for the timing log.
+fn describe(subject: &Subject) -> String {
+    match subject {
+        Subject::Server => "the server".to_owned(),
+        Subject::Pool { name, .. } => format!("pool {name}"),
+        Subject::Device { pool, device, .. } => format!("device {device} of {pool}"),
+        Subject::Dataset(d) => format!("dataset {} ({:?})", d.name, d.kind),
+        Subject::Snapshot { name, earlier, .. } => {
+            format!("snapshot {name} ({} earlier)", earlier.len())
+        }
+        Subject::Property {
+            target, property, ..
+        } => format!("property {} of {target}", property.name),
+        Subject::Tunable(t) => format!("module parameter {}", t.name),
+        _ => "automation".to_owned(),
+    }
 }
 
 /// A row of buttons, for the actions shown directly on a page (create a
@@ -163,6 +197,7 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
 /// Opens an action: at once when there is nothing to ask, otherwise in a
 /// dialog.
 pub fn open(context: &ActionContext, action: Action) {
+    let _span = crate::timing::span(format!("open action {:?}", action.id));
     if action.id.is_local() && action.fields.is_empty() {
         run_local(context, action, Values::new());
         return;

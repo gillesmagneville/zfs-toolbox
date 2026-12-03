@@ -16,7 +16,8 @@ use zfs_core::access::Capabilities;
 
 use crate::actions::{ActionContext, Ui};
 use crate::overview::Overview;
-use crate::pages::{Context, Page};
+use crate::pages::{Context, DesktopState, Page};
+use crate::timing;
 
 /// Pages of the window, refreshed together.
 struct Pages {
@@ -75,25 +76,39 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
         let target = server.clone();
         let result = gio::spawn_blocking(move || {
             let runner = target.runner();
-            let inventory = zfs_core::inventory::load(runner.as_ref());
-            // What can be changed, and how: checked once per refresh.
-            let caps = match &inventory {
-                Ok(inventory) => {
-                    Capabilities::probe(&target, runner.as_ref(), &inventory.dataset_names())
-                }
-                Err(_) => Capabilities::read_only(&target),
+            let inventory = {
+                let _span = timing::span(format!("reload {}: inventory (background)", target.name));
+                zfs_core::inventory::load(runner.as_ref())
             };
-            (inventory, caps)
+            // What can be changed, and how: checked once per refresh.
+            let caps = {
+                let _span =
+                    timing::span(format!("reload {}: capabilities (background)", target.name));
+                match &inventory {
+                    Ok(inventory) => {
+                        Capabilities::probe(&target, runner.as_ref(), &inventory.dataset_names())
+                    }
+                    Err(_) => Capabilities::read_only(&target),
+                }
+            };
+            let desktop = {
+                let _span = timing::span("reload: desktop notifications state (background)");
+                DesktopState::read()
+            };
+            (inventory, caps, desktop)
         })
         .await;
-        let (inventory, missing_zfs, caps) = match result {
-            Ok((Ok(inventory), caps)) => (Ok(inventory), false, caps),
-            Ok((Err(e @ Error::ToolNotFound(_)), caps)) => (Err(e.to_string()), true, caps),
-            Ok((Err(e), caps)) => (Err(e.to_string()), false, caps),
+        let (inventory, missing_zfs, caps, desktop) = match result {
+            Ok((Ok(inventory), caps, desktop)) => (Ok(inventory), false, caps, desktop),
+            Ok((Err(e @ Error::ToolNotFound(_)), caps, desktop)) => {
+                (Err(e.to_string()), true, caps, desktop)
+            }
+            Ok((Err(e), caps, desktop)) => (Err(e.to_string()), false, caps, desktop),
             Err(_) => (
                 Err(gettext("The status check crashed.")),
                 false,
                 Capabilities::read_only(&server),
+                DesktopState::default(),
             ),
         };
         let state = state.borrow();
@@ -114,9 +129,22 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
                 servers: Rc::new(state.servers.clone()),
                 ui,
             },
+            desktop,
         };
-        pages.overview.show(&context, missing_zfs);
+        if let Ok(inventory) = &context.inventory {
+            timing::log(&format!(
+                "reload {}: {} datasets, {} snapshots",
+                context.server.name,
+                inventory.datasets.as_ref().map_or(0, Vec::len),
+                inventory.snapshots.as_ref().map_or(0, Vec::len),
+            ));
+        }
+        {
+            let _span = timing::span("reload: overview page");
+            pages.overview.show(&context, missing_zfs);
+        }
         for page in pages.all() {
+            let _span = timing::span(format!("reload: page {}", page.name()));
             page.show(&context);
         }
         // A dot on the Health section when something is orange or red.

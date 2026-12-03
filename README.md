@@ -333,6 +333,19 @@ packaging/appimage/build.sh
 
 Pushing a `v*` tag publishes the three packages as a GitHub release.
 
+### When the window is slow
+
+Quit the application first (Ctrl+Q, or Quit in the notification area:
+otherwise the command only brings the running window forward), then:
+
+```sh
+ZFS_TOOLBOX_TIMING=1 zfs-toolbox 2>&1 | tee ~/zfs-toolbox-timing.log
+```
+
+The log gives the duration of each step (reading the server, building
+each page, building and showing each actions menu) and every time the
+window stopped answering for more than 0.3 s, with what it was doing.
+
 ## Translations
 
 Source strings are in English, in the code and in `data/*.in`.

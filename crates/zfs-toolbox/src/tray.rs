@@ -161,28 +161,49 @@ pub fn quit(app: &adw::Application) {
     app.quit();
 }
 
+/// Takes the icon away. The tray service is stopped in another thread:
+/// waiting for it here froze the window when the panel was slow.
 fn hide() {
     if let Some(running) = RUNNING.with(|r| r.borrow_mut().take()) {
-        running.handle.shutdown().wait();
+        let Running { handle, _hold } = running;
+        stop_in_background(handle);
     }
 }
 
-fn show(app: &adw::Application) -> bool {
-    if is_shown() {
-        return true;
-    }
+fn stop_in_background(handle: ksni::blocking::Handle<Icon>) {
+    std::thread::spawn(move || {
+        let _span = crate::timing::span("tray: stop the icon (background)");
+        handle.shutdown().wait();
+    });
+}
+
+/// Starts the tray service, in a background thread: it registers with
+/// the panel over D-Bus and waits for the answer.
+fn spawn_icon() -> Sync {
     let (sender, receiver) = async_channel::unbounded();
     let icon = Icon {
         sender,
         problems: desktop::current_problems(),
     };
-    let handle = match icon.spawn() {
-        Ok(handle) => handle,
+    match icon.spawn() {
+        Ok(handle) => Sync::Shown(handle, receiver),
         Err(e) => {
             eprintln!("notification area: {e}");
-            return false;
+            Sync::Nothing
         }
-    };
+    }
+}
+
+/// Keeps a started icon, on the window's thread.
+fn show(
+    app: &adw::Application,
+    handle: ksni::blocking::Handle<Icon>,
+    receiver: async_channel::Receiver<Command>,
+) {
+    if is_shown() {
+        stop_in_background(handle);
+        return;
+    }
     let weak = app.downgrade();
     glib::spawn_future_local(async move {
         while let Ok(command) = receiver.recv().await {
@@ -199,29 +220,55 @@ fn show(app: &adw::Application) -> bool {
             _hold: app.hold(),
         })
     });
-    true
 }
 
 /// What [`sync`] found, away from the window.
 enum Sync {
     Hide,
-    Show,
+    /// The icon was started.
+    Shown(
+        ksni::blocking::Handle<Icon>,
+        async_channel::Receiver<Command>,
+    ),
     Nothing,
+}
+
+thread_local! {
+    /// A [`sync`] is running; `true` inside when another one was asked
+    /// for meanwhile.
+    static SYNCING: RefCell<Option<bool>> = const { RefCell::new(None) };
 }
 
 /// Shows or hides the icon to match the monitoring of this desktop, and
 /// refreshes the problems it lists.
 ///
 /// Everything that can wait runs in the background: updating the icon
-/// waits for the tray service, which waits for the panel over D-Bus, and
-/// looking for a panel starts `gdbus`. Done in the window's thread every
-/// 30 seconds, a slow panel froze the window (menus did not open) for as
-/// long as it took.
+/// waits for the tray service, which waits for the panel over D-Bus,
+/// looking for a panel starts `gdbus`, and starting or stopping the
+/// service talks to the panel too. Done in the window's thread, a slow
+/// panel froze the window (menus did not open) for as long as it took.
 pub fn sync(app: &adw::Application) {
+    let busy = SYNCING.with(|s| {
+        let mut s = s.borrow_mut();
+        match s.as_mut() {
+            Some(again) => {
+                *again = true;
+                true
+            }
+            None => {
+                *s = Some(false);
+                false
+            }
+        }
+    });
+    if busy {
+        return;
+    }
     let handle = RUNNING.with(|r| r.borrow().as_ref().map(|r| r.handle.clone()));
     let app = app.downgrade();
     glib::spawn_future_local(async move {
         let found = gio::spawn_blocking(move || {
+            let _span = crate::timing::span("tray: sync (background)");
             if !DesktopConfig::load().monitoring() {
                 return Sync::Hide;
             }
@@ -231,19 +278,26 @@ pub fn sync(app: &adw::Application) {
                     handle.update(|icon: &mut Icon| icon.problems = problems);
                     Sync::Nothing
                 }
-                None if desktop::tray_host_available() => Sync::Show,
+                None if desktop::tray_host_available() => spawn_icon(),
                 None => Sync::Nothing,
             }
         })
         .await
         .unwrap_or(Sync::Nothing);
-        let Some(app) = app.upgrade() else { return };
+        let again = SYNCING.with(|s| s.borrow_mut().take()).unwrap_or(false);
+        let Some(app) = app.upgrade() else {
+            if let Sync::Shown(handle, _) = found {
+                stop_in_background(handle);
+            }
+            return;
+        };
         match found {
             Sync::Hide => hide(),
-            Sync::Show => {
-                show(&app);
-            }
+            Sync::Shown(handle, receiver) => show(&app, handle, receiver),
             Sync::Nothing => {}
+        }
+        if again {
+            sync(&app);
         }
     });
 }

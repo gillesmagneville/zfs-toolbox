@@ -6,6 +6,7 @@ mod config;
 mod declarative;
 mod overview;
 mod pages;
+mod timing;
 mod transfer;
 mod tray;
 mod widgets;
@@ -56,7 +57,10 @@ fn main() -> glib::ExitCode {
     let background = args.iter().any(|a| a == "--background");
     let args: Vec<String> = args.into_iter().filter(|a| a != "--background").collect();
 
-    app.connect_startup(move |app| tray::start(app, background));
+    app.connect_startup(move |app| {
+        timing::start_watchdog();
+        tray::start(app, background);
+    });
     let first = std::cell::Cell::new(background);
     app.connect_activate(move |app| {
         if first.replace(false) {

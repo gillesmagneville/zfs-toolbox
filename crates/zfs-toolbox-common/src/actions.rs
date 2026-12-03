@@ -32,6 +32,41 @@ use crate::labels;
 use crate::propinfo::{self, Assessment};
 
 /// What an action applies to.
+/// The earlier snapshots of a snapshot's dataset (short names, most
+/// recent first).
+///
+/// Every snapshot of a dataset shares one list, and each one keeps where
+/// its own earlier snapshots start: building the subjects of a dataset
+/// with thousands of snapshots stays linear, where one list per snapshot
+/// was quadratic (seconds to minutes of a frozen window).
+#[derive(Debug, Clone, Default)]
+pub struct Earlier {
+    names: std::sync::Arc<[String]>,
+    start: usize,
+}
+
+impl Earlier {
+    /// The names from `start` on, in a list shared with other snapshots.
+    pub fn shared(names: std::sync::Arc<[String]>, start: usize) -> Self {
+        let start = start.min(names.len());
+        Self { names, start }
+    }
+}
+
+impl From<Vec<String>> for Earlier {
+    fn from(names: Vec<String>) -> Self {
+        Self::shared(names.into(), 0)
+    }
+}
+
+impl std::ops::Deref for Earlier {
+    type Target = [String];
+
+    fn deref(&self) -> &[String] {
+        &self.names[self.start..]
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Subject {
     /// The server itself: create or import a pool.
@@ -56,7 +91,7 @@ pub enum Subject {
         holds: Vec<String>,
         /// Earlier snapshots of the same dataset (short names, most
         /// recent first): bases of an incremental send.
-        earlier: Vec<String>,
+        earlier: Earlier,
         /// Whether the dataset is encrypted.
         encrypted: bool,
         /// The other servers of the list, to send to.
@@ -2414,14 +2449,14 @@ mod tests {
             Subject::Snapshot {
                 name: "tank/home@a".into(),
                 holds: vec!["keep".into()],
-                earlier: Vec::new(),
+                earlier: Earlier::default(),
                 encrypted: false,
                 peers: Vec::new(),
             },
             Subject::Snapshot {
                 name: "tank/home@b".into(),
                 holds: Vec::new(),
-                earlier: vec!["a".into()],
+                earlier: vec!["a".to_owned()].into(),
                 encrypted: true,
                 peers: vec!["nas".into()],
             },
