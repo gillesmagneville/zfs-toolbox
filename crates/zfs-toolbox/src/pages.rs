@@ -474,11 +474,19 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         // is not loaded.
         let space_tone = tone::dataset_space(&dataset.name, inventory);
         let key_tone = tone::key_status(dataset.key_status);
+        // Badges go in one box with the ⋮ button, on its left: an expander
+        // row's actions are prepended, so adding them one by one would put
+        // the ⋮ before the badges and out of line with the other rows.
+        let badges = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .build();
         if space_tone > Tone::Good {
-            row.add_action(&status_label(&gettext("Quota nearly reached"), space_tone));
+            badges.append(&status_label(&gettext("Quota nearly reached"), space_tone));
         }
         if key_tone == Tone::Warning {
-            row.add_action(&status_label(
+            badges.append(&status_label(
                 &labels::key_status(dataset.key_status),
                 key_tone,
             ));
@@ -562,9 +570,13 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             &context.actions,
             PropertyTarget::Dataset(dataset.name.clone()),
         ));
-        row.add_action(&menu_button(
-            &context.actions,
-            Subject::Dataset(Box::new(dataset.clone())),
+        let badges = badges.first_child().is_some().then_some(badges);
+        row.add_action(&suffix(
+            badges,
+            menu_button(
+                &context.actions,
+                Subject::Dataset(Box::new(dataset.clone())),
+            ),
         ));
         group.add(&row);
     }
