@@ -470,6 +470,13 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             .title(escape(&indented(short, dataset.depth())))
             .subtitle(escape(&summary.join(" · ")))
             .build();
+        // The menu first: each action added later goes to the left of the
+        // previous ones, so the "⋮" of every dataset stays in one column,
+        // with the badges (key not loaded, quota) to its left.
+        row.add_action(&menu_button(
+            &context.actions,
+            Subject::Dataset(Box::new(dataset.clone())),
+        ));
         // Orange or red when its own quota is nearly reached, or its key
         // is not loaded.
         let space_tone = tone::dataset_space(&dataset.name, inventory);
@@ -561,10 +568,6 @@ fn datasets_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
         row.add_row(&properties_expander(
             &context.actions,
             PropertyTarget::Dataset(dataset.name.clone()),
-        ));
-        row.add_action(&menu_button(
-            &context.actions,
-            Subject::Dataset(Box::new(dataset.clone())),
         ));
         group.add(&row);
     }
