@@ -478,7 +478,7 @@ fn pools_items(inventory: &Inventory) -> Vec<Item> {
             details.push((
                 gettext("Scrub"),
                 toned_text(
-                    labels::scan(status.scan.as_ref()),
+                    labels::scan_with_age(status.scan.as_ref(), &limits, now),
                     tone::scan(status.scan.as_ref(), &limits, now),
                 ),
             ));
@@ -741,16 +741,23 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
     let mut items = vec![summary_item(inventory), Item::blank()];
     for status in statuses {
         let device_errors = status.device_errors();
-        let healthy = !status.state.is_problem() && !status.has_data_errors() && device_errors == 0;
+        let pool = inventory
+            .pools
+            .as_ref()
+            .ok()
+            .and_then(|pools| pools.iter().find(|p| p.name == status.name));
+        // Everything that colours the pool, so that the summary above
+        // never points at something this view does not show.
+        let pool_tone = pool.map_or_else(
+            || tone::pool_status(status),
+            |p| tone::pool(p, inventory, now),
+        );
         let mut details = vec![(
             gettext("State"),
-            if healthy {
-                gettext("No problem detected.")
-            } else {
-                status
-                    .status
-                    .clone()
-                    .unwrap_or_else(|| gettext("This pool needs attention."))
+            match &status.status {
+                Some(text) if status.state.is_problem() || pool_tone > Tone::Good => text.clone(),
+                _ if pool_tone > Tone::Good => gettext("This pool needs attention."),
+                _ => gettext("No problem detected."),
             },
         )];
         if let Some(scan) = &status.scan {
@@ -783,9 +790,29 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
         );
         items.push(Item::toned(
             format!("{}{}", indent(1), gettext("Scrub")),
-            labels::scan(status.scan.as_ref()),
+            labels::scan_with_age(status.scan.as_ref(), &limits, now),
             tone::scan(status.scan.as_ref(), &limits, now),
         ));
+        // The space counts in the state of the pool too.
+        if let Some(pool) = pool {
+            if let Some(space) = inventory
+                .datasets
+                .as_ref()
+                .ok()
+                .and_then(|d| zfs_core::space::pool_space(pool, d))
+            {
+                items.push(Item::toned(
+                    format!("{}{}", indent(1), gettext("Available to the datasets")),
+                    labels::pool_available(&space),
+                    tone::pool_space(&space, &limits),
+                ));
+            }
+            items.push(Item::toned(
+                format!("{}{}", indent(1), gettext("Raw fill (zpool CAP)")),
+                labels::percent(f32::from(pool.capacity)),
+                tone::capacity(pool.capacity, &limits),
+            ));
+        }
         for device in &status.devices {
             if device.is_heading || device.depth == 0 {
                 continue;

@@ -8,6 +8,12 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The Health page no longer says that some points need attention (in
+  orange) without showing any: the space of each pool (available to the
+  datasets, raw fill), which counts in that summary and in the dot of
+  the sidebar, is now shown there with its colour, and a scrub older
+  than the scrub limit gives its age. Same fix in the terminal interface.
+
 - Datasets page: the “⋮” buttons stay aligned in one column; the
   “Key not loaded” and “Quota nearly reached” badges are shown to their
   left.

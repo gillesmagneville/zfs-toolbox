@@ -136,6 +136,34 @@ pub fn scan(scan: Option<&Scan>) -> String {
     }
 }
 
+/// The last scrub or resilver as the health pages show it: like
+/// [`scan`], with its age and the limit when it is older than the scrub
+/// limit of the alerts (the reason it is orange).
+pub fn scan_with_age(scan_state: Option<&Scan>, limits: &Alerts, now: i64) -> String {
+    let label = scan(scan_state);
+    let Some(state) = scan_state else {
+        return label;
+    };
+    if !matches!(
+        state.kind,
+        ScanKind::ScrubFinished | ScanKind::ResilverFinished
+    ) || limits.scrub_days == 0
+    {
+        return label;
+    }
+    match zfs_core::metrics::scan_end(&state.text) {
+        Some(end) if now - end > i64::from(limits.scrub_days) * 86_400 => gettext_f(
+            "{}, {} days ago (more than {})",
+            &[
+                &label,
+                &((now - end) / 86_400).to_string(),
+                &limits.scrub_days.to_string(),
+            ],
+        ),
+        _ => label,
+    }
+}
+
 /// The `errors:` line of `zpool status`, translated when it is the usual
 /// "No known data errors".
 pub fn data_errors(text: Option<&str>) -> String {
@@ -620,6 +648,29 @@ pub fn tone_summary(tone: Tone) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrub_age_is_given_when_it_is_the_reason() {
+        let limits = Alerts::default();
+        let now = zfs_core::metrics::scan_end("x on Mon Dec  1 00:00:00 2026").unwrap();
+        let recent =
+            Scan::parse("scrub repaired 0B in 00:01:23 with 0 errors on Sun Nov 30 00:25:24 2026");
+        assert_eq!(
+            scan_with_age(Some(&recent), &limits, now),
+            "Last scrub finished"
+        );
+        let old =
+            Scan::parse("scrub repaired 0B in 00:01:23 with 0 errors on Sun Sep  7 00:25:24 2026");
+        assert_eq!(
+            scan_with_age(Some(&old), &limits, now),
+            "Last scrub finished, 84 days ago (more than 35)"
+        );
+        let off = Alerts {
+            scrub_days: 0,
+            ..limits
+        };
+        assert_eq!(scan_with_age(Some(&old), &off, now), "Last scrub finished");
+    }
 
     #[test]
     fn english_fallback_formats() {
