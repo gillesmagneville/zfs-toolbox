@@ -29,7 +29,7 @@ async-channel = "2"
 [package.metadata.deb]
 name = "zfs-toolbox"
 # Native package: no Debian revision, so the version is exactly the
-# project's (zfs-toolbox_1.0.0_amd64.deb, not 1.0.0-1). cargo-deb adds
+# project's (zfs-toolbox_1.0.1_amd64.deb, not 1.0.1-1). cargo-deb adds
 # "-1" by default.
 revision = ""
 maintainer = "Gilles Magneville"
