@@ -14,11 +14,14 @@ uses [semantic versioning](https://semver.org/).
   the sidebar, is now shown there with its colour, and a scrub older
   than the scrub limit gives its age. Same fix in the terminal interface.
 
+- Datasets page: the “⋮” buttons stay aligned in one column; the
+  “Key not loaded” and “Quota nearly reached” badges are shown to their
+  left.
 - The “⋮” Actions menus open at once again: each button now keeps one
   menu for its whole life, laid out with the page, and only its content
   is made again at each opening. A new menu given to the button at each
   opening was at times shown on screen only much later (up to a minute).
-
+  Long menus scroll beyond half the window's height.
 - The window no longer freezes on servers with many snapshots (the
   “⋮” Actions menus took a minute or more to open): the earlier
   snapshots offered by each snapshot's send form were looked up again
