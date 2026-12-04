@@ -48,9 +48,16 @@ pub const GRAFANA_DASHBOARD_FILE: &str =
 pub const GRAFANA_DROP_IN: &str = "/etc/systemd/system/grafana-server.service.d/zfs-toolbox.conf";
 pub const GRAFANA_KEY_URL: &str = "https://apt.grafana.com/gpg.key";
 pub const GRAFANA_KEY_FILE: &str = "/etc/apt/keyrings/grafana.asc";
-pub const GRAFANA_SOURCE_FILE: &str = "/etc/apt/sources.list.d/grafana.list";
-pub const GRAFANA_SOURCE: &str =
-    "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n";
+/// In the deb822 format (`.sources`), the current one of APT, not the
+/// one-line `.list` format.
+pub const GRAFANA_SOURCE_FILE: &str = "/etc/apt/sources.list.d/grafana.sources";
+pub const GRAFANA_SOURCE: &str = "\
+Types: deb
+URIs: https://apt.grafana.com
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/grafana.asc
+";
 pub const PROMETHEUS_SERVICE: &str = "prometheus.service";
 pub const GRAFANA_SERVICE: &str = "grafana-server.service";
 /// Name of the scrape job added to Prometheus.
@@ -155,12 +162,39 @@ impl Facts {
     }
 }
 
-/// Whether an APT source list uses Grafana Labs' repository.
+/// Whether an APT source file uses Grafana Labs' repository, in the
+/// deb822 format (`.sources`) or the one-line format (`.list`). A deb822
+/// stanza with `Enabled: no` does not count.
 fn mentions_grafana_repository(text: &str) -> bool {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with('#'))
-        .any(|l| l.contains("apt.grafana.com") || l.contains("packages.grafana.com"))
+    let grafana = |l: &str| l.contains("apt.grafana.com") || l.contains("packages.grafana.com");
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.starts_with('#'));
+    let mut stanza_grafana = false;
+    let mut stanza_disabled = false;
+    loop {
+        let line = lines.next();
+        match line {
+            None | Some("") => {
+                if stanza_grafana && !stanza_disabled {
+                    return true;
+                }
+                if line.is_none() {
+                    return false;
+                }
+                stanza_grafana = false;
+                stanza_disabled = false;
+            }
+            Some(l) => {
+                stanza_grafana |= grafana(l);
+                if let Some(value) = l
+                    .split_once(':')
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("enabled"))
+                    .map(|(_, value)| value.trim())
+                {
+                    stanza_disabled = value.eq_ignore_ascii_case("no");
+                }
+            }
+        }
+    }
 }
 
 /// A value of `/etc/os-release`, without its quotes.
@@ -470,8 +504,20 @@ scrape_configs:
     #[test]
     fn finds_the_grafana_repository() {
         assert!(mentions_grafana_repository(GRAFANA_SOURCE));
+        assert!(mentions_grafana_repository(
+            "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+        ));
         assert!(!mentions_grafana_repository(
             "# deb https://apt.grafana.com stable main\n"
+        ));
+        assert!(!mentions_grafana_repository(&format!(
+            "{GRAFANA_SOURCE}Enabled: no\n"
+        )));
+        assert!(mentions_grafana_repository(&format!(
+            "Types: deb\nURIs: http://deb.debian.org/debian\nEnabled: no\n\n{GRAFANA_SOURCE}"
+        )));
+        assert!(!mentions_grafana_repository(
+            "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble\n"
         ));
         let root = std::env::temp_dir().join(format!("zt-facts-{}", std::process::id()));
         std::fs::create_dir_all(root.join("etc/apt/sources.list.d")).unwrap();
@@ -481,7 +527,7 @@ scrape_configs:
         )
         .unwrap();
         std::fs::write(
-            root.join("etc/apt/sources.list.d/grafana.list"),
+            root.join("etc/apt/sources.list.d/grafana.sources"),
             GRAFANA_SOURCE,
         )
         .unwrap();

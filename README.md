@@ -246,8 +246,9 @@ as administrator through the helper:
   Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
   Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in AppStream,
   but Prometheus is only in EPEL. Without that repository, the package is
-  left out and the commands to add it yourself are shown; run the action
-  again afterwards.
+  left out and the commands to add it yourself are shown (for APT, a
+  `/etc/apt/sources.list.d/grafana.sources` file in the deb822 format,
+  not the old one-line `.list` format); run the action again afterwards.
 - Then: a `zfs-toolbox` scrape job and the alerting rules in
   `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
   the data source and dashboard provisioned in Grafana, Grafana listening

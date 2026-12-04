@@ -51,7 +51,9 @@ uses [semantic versioning](https://semver.org/).
   and Ubuntu Grafana is only in Grafana Labs' repository, and on RHEL
   Prometheus only in EPEL, so without them that package is left out and
   the result gives the commands to add its repository yourself (then run
-  the action again). The installation adds a `zfs-toolbox` scrape job and
+  the action again; on Debian and Ubuntu an APT source
+  `/etc/apt/sources.list.d/grafana.sources` in the deb822 format, not a
+  `.list` file). The installation adds a `zfs-toolbox` scrape job and
   the alerting rules to `/etc/prometheus/prometheus.yml` (a copy is saved
   first, the result is checked with `promtool` and put back when
   rejected), provisions a data source and the ZFS Toolbox dashboard in
