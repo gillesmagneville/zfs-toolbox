@@ -307,10 +307,27 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .tooltip_text(gettext("Main menu"))
         .build();
 
+    // Shown while the administrator rights are kept (one password per
+    // window): a click gives them back.
+    let admin = gtk::Button::builder()
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name("changes-allow-symbolic")
+                .label(gettext("Administrator"))
+                .build(),
+        )
+        .tooltip_text(gettext(
+            "Administrator rights are active: changes do not ask for the password again. Click to give them back (also done when the window is closed, when the screen is locked, or after 30 minutes without changes).",
+        ))
+        .visible(false)
+        .build();
+    admin.add_css_class("warning");
+
     let header = adw::HeaderBar::new();
     header.pack_start(&refresh);
     header.pack_start(&server_choice);
     header.pack_end(&menu_button);
+    header.pack_end(&admin);
 
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&header);
@@ -366,6 +383,27 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
             }
         });
         window.add_action(&language);
+    }
+    {
+        let toasts = toasts.clone();
+        admin.connect_clicked(move |button| {
+            zfs_core::session::end();
+            button.set_visible(false);
+            toasts.add_toast(adw::Toast::new(&gettext(
+                "Administrator rights given back: the next change will ask for the password.",
+            )));
+        });
+        let admin = admin.downgrade();
+        glib::timeout_add_seconds_local(1, move || match admin.upgrade() {
+            Some(admin) => {
+                admin.set_visible(zfs_core::session::is_active());
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+        // One password per window: closing it (or hiding it in the
+        // notification area) gives the rights back.
+        window.connect_hide(|_| zfs_core::session::end());
     }
     {
         // Without a followed server, closing quits: offer to stay in the

@@ -101,6 +101,10 @@ impl TicketPolicy {
 pub struct HelperPolicy {
     pub require_ticket: TicketPolicy,
     pub audit_log: String,
+    /// Allows administrator sessions: one authentication for every change
+    /// of a window, until it closes or after 30 minutes without changes
+    /// (see [`crate::session`]). `false` asks polkit for every change.
+    pub admin_session: bool,
 }
 
 /// Where the helper's policy is.
@@ -117,6 +121,7 @@ impl Default for HelperPolicy {
         Self {
             require_ticket: TicketPolicy::default(),
             audit_log: DEFAULT_AUDIT_LOG.to_owned(),
+            admin_session: true,
         }
     }
 }
@@ -147,7 +152,8 @@ pub struct AuditRecord {
     /// User id of the person who asked (from pkexec or sudo).
     pub operator_uid: Option<u32>,
     pub operator: Option<String>,
-    /// How the helper was started: `pkexec`, `sudo`, `ssh` or `direct`.
+    /// How the helper was started: `pkexec`, `pkexec-session` (by an
+    /// administrator session), `sudo`, `ssh` or `direct`.
     pub via: String,
     pub operation: String,
     pub class: Option<OperationClass>,

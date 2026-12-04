@@ -14,6 +14,20 @@ uses [semantic versioning](https://semver.org/).
   Español, kept per user in `~/.config/zfs-toolbox/language.toml` and
   applied at the next start (also to the desktop notifications), even
   when the system runs in the C locale.
+- The administrator password is asked once per window: the first change
+  on this computer starts an administrator session
+  (`zfs-toolbox-helper --session`, through `pkexec`), which then starts
+  the helper for every later change, transfers included, without asking
+  again. The rights are given back when the window is closed (or hidden
+  in the notification area), with the *Administrator* button of the
+  header bar, when the screen is locked, or after 30 minutes without any
+  change; in the terminal interface, when it quits or with Ctrl+L. The
+  password is never seen nor kept by the application; every request is
+  still checked and audited (channel `pkexec-session`), and sensitive
+  operations keep their typed confirmation and ticket number. A site can
+  turn sessions off with `admin_session = false` in
+  `/etc/zfs-toolbox/helper.toml`. Remote servers are unchanged (they
+  never ask for a password).
 - Closing the window while this desktop follows no server now offers to
   stay in the notification area: “Follow and stay there” follows the
   server shown (its problems are notified on this desktop) and keeps

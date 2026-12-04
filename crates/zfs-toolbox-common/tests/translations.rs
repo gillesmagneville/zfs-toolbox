@@ -238,6 +238,9 @@ fn recent_windows_are_in_the_catalogues() {
         "Add EPEL and install…",
         "Every step is written to the audit log of the helper.",
         "Open Grafana anyway",
+        // Administrator rights once per window.
+        "Administrator rights active (Ctrl+L gives them back)",
+        "Administrator rights given back: the next change will ask for the password.",
         // Choice of the language.
         "Language…",
     ] {

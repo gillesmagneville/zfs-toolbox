@@ -608,6 +608,18 @@ impl App {
             self.quit = true;
             return Ok(());
         }
+        if code == KeyCode::Char('l') && modifiers.contains(KeyModifiers::CONTROL) {
+            if zfs_core::session::is_active() {
+                zfs_core::session::end();
+                self.popup = Popup::Message {
+                    title: gettext("Administrator"),
+                    lines: vec![gettext(
+                        "Administrator rights given back: the next change will ask for the password.",
+                    )],
+                };
+            }
+            return Ok(());
+        }
         match &mut self.popup {
             Popup::Form(form) => match form.key(code) {
                 Outcome::Continue => {}
@@ -891,7 +903,18 @@ impl App {
         } else {
             gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · L language · ? help · q quit")
         };
-        frame.render_widget(Paragraph::new(keys).dim(), footer);
+        let mut footer_line = Vec::new();
+        if zfs_core::session::is_active() {
+            // One password per run: the rights are kept until Ctrl+L,
+            // the end of the program, a screen lock or 30 minutes idle.
+            footer_line.push(Span::styled(
+                gettext("Administrator rights active (Ctrl+L gives them back)"),
+                views::tone_style(Tone::Warning).add_modifier(Modifier::BOLD),
+            ));
+            footer_line.push(Span::raw(" · "));
+        }
+        footer_line.push(Span::raw(keys).dim());
+        frame.render_widget(Paragraph::new(Line::from(footer_line)), footer);
 
         match &mut self.popup {
             Popup::None => {}
@@ -979,6 +1002,7 @@ impl App {
                     gettext("s: choose the server"),
                     gettext("r: refresh"),
                     gettext("L: language of the interface"),
+                    gettext("Ctrl+L: give the administrator rights back (the password is asked once, then kept until you quit, lock the screen or make no change for 30 minutes)"),
                     gettext("q or Esc: quit"),
                     String::new(),
                     labels::changes_summary(&self.caps),
@@ -1378,12 +1402,19 @@ fn main() -> io::Result<()> {
         }
     }
 
+    // One password per run of the TUI (see zfs_core::session).
+    zfs_core::session::enable();
     let mut terminal = ratatui::init();
     let mut app = App::new(servers, problems, current);
     let result = (|| {
         app.load(&mut terminal)?;
         while !app.quit {
             terminal.draw(|frame| app.draw(frame))?;
+            // Redrawn every second without keys, so that the end of the
+            // administrator rights shows.
+            if !event::poll(std::time::Duration::from_secs(1))? {
+                continue;
+            }
             if let Event::Key(key) = event::read()? {
                 if key.kind == KeyEventKind::Press {
                     app.handle_key(key.code, key.modifiers, &mut terminal)?;
@@ -1393,5 +1424,6 @@ fn main() -> io::Result<()> {
         Ok(())
     })();
     ratatui::restore();
+    zfs_core::session::end();
     result
 }
