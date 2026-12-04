@@ -233,7 +233,7 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
             Step::TestNotify => test_notify(),
             Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
-            Step::InstallMonitoring => monitoring::install(),
+            Step::InstallMonitoring { add_repository } => monitoring::install(add_repository),
             Step::Transfer {
                 source,
                 sink,

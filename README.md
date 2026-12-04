@@ -242,21 +242,32 @@ install them by hand, and offers to install them for you
 (*Install Prometheus and Grafana…*), from the packages of the system and
 as administrator through the helper:
 
-- Only the repositories already configured are used; none is added.
-  Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
+- Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
   Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in AppStream,
-  but Prometheus is only in EPEL. Without that repository, the package is
-  left out and the commands to add it yourself are shown (for APT, a
+  but Prometheus is only in EPEL. *Install…* uses only the repositories
+  already configured: without that repository, the package is left out
+  and the commands to add it yourself are shown (for APT, a
   `/etc/apt/sources.list.d/grafana.sources` file in the deb822 format,
-  not the old one-line `.list` format); run the action again afterwards.
+  not the old one-line `.list` format).
+- When that repository is missing, *Add the repository of Grafana Labs
+  and install…* (or *Add EPEL and install…*) adds it first, after a
+  confirmation that gives its address, the files written and, for
+  Grafana Labs, the fingerprint of its key
+  (`B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`): the key is
+  downloaded over HTTPS and refused if its fingerprint differs, and the
+  deb822 source trusts only this key. It is a sensitive operation (a
+  site policy can require a ticket). Refusing the confirmation comes
+  back to the explanation and the commands to install by hand.
 - Then: a `zfs-toolbox` scrape job and the alerting rules in
   `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
   the data source and dashboard provisioned in Grafana, Grafana listening
   on 127.0.0.1 when installed now, the exporter started if needed, and
   the services enabled.
 
-The confirmation lists every package and file first. The
-start-up check can be turned off in *Grafana address…*. To use
+The confirmation lists every package and file first. Who does not want
+Prometheus and Grafana ticks *Don't ask again* in that dialog: ZFS
+Toolbox no longer checks or proposes them at start-up (turn it back on
+in *Grafana address…*). To use
 containers instead, *Install in containers instead…* runs the stack below
 as your user, with Podman or Docker Compose.
 
