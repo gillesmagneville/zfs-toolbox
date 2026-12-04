@@ -8,6 +8,13 @@ uses [semantic versioning](https://semver.org/).
 
 ### Added
 
+- Closing the window while this desktop follows no server now offers to
+  stay in the notification area: “Follow and stay there” follows the
+  server shown (its problems are notified on this desktop) and keeps
+  ZFS Toolbox in the top bar; “Quit” closes as before; “Don't ask
+  again” is remembered. Until now the icon only appeared once “Show on
+  this desktop” had been chosen on the Automation page, which was easy
+  to miss.
 - Health page: a *Grafana* row with an *Open Grafana* button opens the
   ZFS Toolbox dashboard of the server in the browser, filtered on its
   instance when one is set. Its “⋮” menu sets the address of Grafana
@@ -17,6 +24,11 @@ uses [semantic versioning](https://semver.org/).
   address, the button asks for it. In the terminal interface, the same
   row and actions are at the top of Health: the browser opens when there
   is a graphical session, otherwise the address is shown to copy.
+
+### Fixed
+
+- Full-page messages no longer show escaped characters in their title
+  (“OpenZFS n&apos;est pas installé” in French).
 
 ## [1.0.1] - 2026-12-03
 

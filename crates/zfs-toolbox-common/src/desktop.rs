@@ -49,6 +49,10 @@ pub struct DesktopConfig {
     /// The application was quit: the monitoring waits for it to be
     /// opened again.
     pub paused: bool,
+    /// The user answered “Don't ask again” when closing the window
+    /// without following any server.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_tray_offer: bool,
 }
 
 fn home() -> Option<PathBuf> {
@@ -97,6 +101,14 @@ impl DesktopConfig {
             "# Servers whose problems this desktop shows; see zfs-toolbox-tui notify.\n{body}"
         );
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Remembers “Don't ask again”: closing the window without following
+    /// a server no longer offers to stay in the notification area.
+    pub fn decline_tray_offer() -> Result<(), String> {
+        let mut config = Self::load();
+        config.no_tray_offer = true;
+        config.save()
     }
 
     pub fn follows(&self, server: &str) -> bool {
@@ -271,7 +283,7 @@ pub fn timer_active() -> bool {
 
 /// How a server is named in the notifications: its name in the list, or
 /// the host name for this computer (`local`).
-fn display(server: &str) -> String {
+pub fn display(server: &str) -> String {
     if server == "local" {
         if let Ok(host) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
             if !host.trim().is_empty() {
@@ -586,6 +598,12 @@ mod tests {
         };
         assert!(!paused.monitoring());
         assert!(!DesktopConfig::default().monitoring());
+        // The answer to the offer is written only when given.
+        assert!(!toml::to_string(&DesktopConfig::default())
+            .unwrap()
+            .contains("no_tray_offer"));
+        let declined: DesktopConfig = toml::from_str("servers = []\nno_tray_offer = true").unwrap();
+        assert!(declined.no_tray_offer && !declined.monitoring());
     }
 
     #[test]
