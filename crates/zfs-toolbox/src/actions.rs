@@ -309,13 +309,16 @@ fn dialog(context: &ActionContext, action: Action) {
     let sectioned = action.fields.iter().any(|f| f.section.is_some());
     let window = adw::Window::builder()
         .modal(true)
-        .default_width(if hide_fields {
-            760
-        } else if sectioned {
-            640
-        } else {
-            560
-        })
+        // The installation of Prometheus and Grafana lists every file.
+        .default_width(
+            if hide_fields || action.id == actions::ActionId::MonitoringPackages {
+                760
+            } else if sectioned {
+                640
+            } else {
+                560
+            },
+        )
         .title(action.label.trim_end_matches('…'))
         .build();
     if let Some(parent) = context.ui.window.upgrade() {
@@ -890,6 +893,9 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
                     )))
                 });
         progress.dismiss();
+        if let Ok(output) = &result {
+            actions::after_success(&request, output);
+        }
         match result {
             Ok(output) if actions::shows_output(&request) => show_output(
                 &context,

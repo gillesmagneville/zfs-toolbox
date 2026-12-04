@@ -461,6 +461,14 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         listen: Option<String>,
     },
+    /// Installs Prometheus and Grafana from the packages of the system and
+    /// sets them up for the exporter (see [`crate::monitoring`]). With
+    /// `add_repository`, the repository of a package missing from the
+    /// configured ones is added (Grafana Labs' or EPEL).
+    MonitoringInstall {
+        #[serde(default, skip_serializing_if = "is_false")]
+        add_repository: bool,
+    },
 }
 
 /// One step of a request.
@@ -486,6 +494,8 @@ pub enum Step {
     /// Writes the exporter's configuration then enables and restarts it,
     /// or disables and stops it.
     ConfigureExporter(Option<String>),
+    /// Installs and sets up Prometheus and Grafana.
+    InstallMonitoring { add_repository: bool },
     /// Copies a stream from a source to a sink, reporting its progress;
     /// `estimate` gives the expected size first.
     Transfer {
@@ -846,6 +856,7 @@ impl Request {
             Request::NotifyTest {} => "notify-test",
             Request::ExporterSet { listen: Some(_) } => "exporter-enable",
             Request::ExporterSet { listen: None } => "exporter-disable",
+            Request::MonitoringInstall { .. } => "monitoring-install",
         }
     }
 
@@ -944,6 +955,15 @@ impl Request {
                 Some(listen) if crate::metrics::is_loopback(listen) => Standard,
                 _ => Sensitive,
             },
+            // Packages from the configured repositories are a standard
+            // change; trusting a new repository (and its key) is not.
+            Request::MonitoringInstall { add_repository } => {
+                if *add_repository {
+                    Sensitive
+                } else {
+                    Standard
+                }
+            }
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) | Edit::SetNotify(_) => Standard,
                 // Turning a health check off hides problems.
@@ -1084,6 +1104,7 @@ impl Request {
                 Vec::new()
             }
             Request::ExporterSet { listen } => listen.iter().cloned().collect(),
+            Request::MonitoringInstall { .. } => vec!["prometheus".into(), "grafana".into()],
         }
     }
 
@@ -1384,6 +1405,7 @@ impl Request {
                 Some(listen) => crate::metrics::validate_listen(listen),
                 None => Ok(()),
             },
+            Request::MonitoringInstall { .. } => Ok(()),
         }
     }
 
@@ -1827,6 +1849,9 @@ impl Request {
                 url.as_ref().map(|u| u.expose().to_owned()),
             )],
             Request::AutomationRun {} => vec![Step::StartAgent],
+            Request::MonitoringInstall { add_repository } => vec![Step::InstallMonitoring {
+                add_repository: *add_repository,
+            }],
             Request::NotifyTest {} => vec![Step::TestNotify],
             Request::ExporterSet { listen } => vec![Step::ConfigureExporter(listen.clone())],
         }

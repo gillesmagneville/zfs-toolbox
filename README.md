@@ -238,9 +238,25 @@ nas = "nas.example.org:9811"
 When the window opens, and before opening Grafana, ZFS Toolbox checks
 that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
 If not, it says that the metrics cannot be viewed, gives the commands to
-install the stack below, and offers to install it for you, as your user,
-with Podman or Docker Compose (*Install Prometheus and Grafana…*). The
-start-up check can be turned off in *Grafana address…*.
+install them by hand, and offers to install them for you
+(*Install Prometheus and Grafana…*), from the packages of the system and
+as administrator through the helper:
+
+- Debian and Ubuntu: `prometheus` from the distribution; Grafana is not
+  in it, so Grafana Labs' repository (apt.grafana.com) is added, only if
+  you allow it in the form (otherwise Prometheus alone is installed).
+- RHEL 9 and derivatives: `grafana` from AppStream; Prometheus comes from
+  EPEL, added only if you allow it.
+- Then: a `zfs-toolbox` scrape job and the alerting rules in
+  `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
+  the data source and dashboard provisioned in Grafana, Grafana listening
+  on 127.0.0.1 when installed now, the exporter started if needed, and
+  the services enabled.
+
+The confirmation lists every package, repository and file first. The
+start-up check can be turned off in *Grafana address…*. To use
+containers instead, *Install in containers instead…* runs the stack below
+as your user, with Podman or Docker Compose.
 
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana

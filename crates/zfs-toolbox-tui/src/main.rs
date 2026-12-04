@@ -301,6 +301,9 @@ impl App {
         println!("{}", gettext_f("{}: in progress…", &[&label]));
         let shows_output = actions::shows_output(&envelope.request);
         let result = zfs_core::access::execute(self.server(), &self.caps, &envelope);
+        if let Ok(output) = &result {
+            actions::after_success(&envelope.request, output);
+        }
         *terminal = ratatui::init();
         self.popup = match &result {
             Ok(output) if shows_output => Popup::Output {

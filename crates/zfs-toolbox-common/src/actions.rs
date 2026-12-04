@@ -142,14 +142,27 @@ pub enum Subject {
         prometheus_url: String,
         /// Prometheus and Grafana are checked at start-up.
         check_at_start: bool,
+        /// The server is this computer: Prometheus and Grafana can be
+        /// installed from its packages.
+        local: bool,
+        /// What this computer has, for that installation.
+        facts: Box<zfs_core::monitoring::Facts>,
     },
 }
 
 impl Subject {
     /// The Grafana link of a server, as set on this computer.
-    pub fn grafana(server: &str) -> Self {
+    pub fn grafana(server: &zfs_core::server::Server) -> Self {
         let config = crate::grafana::GrafanaConfig::load();
+        let local = server.is_local();
+        let server = server.name.as_str();
         Subject::Grafana {
+            local,
+            facts: Box::new(if local {
+                zfs_core::monitoring::Facts::gather()
+            } else {
+                zfs_core::monitoring::Facts::default()
+            }),
             server: server.to_owned(),
             url: config.url.clone().unwrap_or_default(),
             instance: config.instance(server).unwrap_or_default().to_owned(),
@@ -221,6 +234,10 @@ pub enum ActionId {
     GrafanaOpen,
     GrafanaSet,
     MonitoringCheck,
+    /// Prometheus and Grafana from the packages of the system, by the
+    /// helper of this computer.
+    MonitoringPackages,
+    /// The example stack in containers, as the user.
     MonitoringInstall,
     DesktopStartHidden,
     DesktopFollow,
@@ -1074,6 +1091,19 @@ fn build(
             listen: Some(required(values, "listen", &gettext("Address and port"))?),
         },
         ExporterStop => Request::ExporterSet { listen: None },
+        MonitoringPackages => {
+            let (local, facts) = match subject {
+                Subject::Grafana { local, facts, .. } => (*local, facts.as_ref()),
+                _ => return Err(gettext("This action runs on this computer.")),
+            };
+            if let Some(reason) = crate::monitoring::native_unavailable(local, facts) {
+                return Err(reason);
+            }
+            Request::MonitoringInstall {
+                add_repository: zfs_core::monitoring::Plan::repository_needed(facts).is_some()
+                    && value(values, "add_repository") == "true",
+            }
+        }
         AlertsSet => {
             let capacity = parse_number(
                 values,
@@ -1283,9 +1313,7 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
                 text.push_str("\n\n");
                 text.push_str(&crate::grafana::setup_help());
                 text.push_str("\n\n");
-                text.push_str(&crate::monitoring::install_commands(
-                    crate::monitoring::compose_tool().as_deref(),
-                ));
+                text.push_str(&crate::monitoring::manual_commands());
             }
             Ok(text)
         }
@@ -1929,7 +1957,7 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 with_help(text("scrub_days", gettext("Days without a scrub before a pool is reported"), alerts.scrub_days.to_string()), gettext("0 turns the check off. A pool never scrubbed is reported once the agent has known it for that long.")),
             ]),
         ],
-        Subject::Grafana { url, instance, prometheus_url, check_at_start, .. } => vec![
+        Subject::Grafana { url, instance, prometheus_url, check_at_start, local, facts, .. } => vec![
             draft(GrafanaOpen, gettext("Open Grafana"), gettext("Opens the ZFS Toolbox dashboard of this server in the browser of this computer: the history of its pools, disks, scrubs, space, snapshots, ARC and jobs.")),
             draft(GrafanaSet, gettext("Grafana address…"), gettext("Where this computer opens Grafana, for every server, and which instance of the dashboard shows this one. Stored for the user of this session.")).fields(vec![
                 with_help(text("url", gettext("Address of Grafana"), if url.is_empty() { crate::grafana::EXAMPLE_URL.to_owned() } else { url.clone() }), gettext_f("For example {} (the example stack), or the address of the dashboard itself. Empty: removes the link.", &[crate::grafana::EXAMPLE_URL])),
@@ -1938,7 +1966,16 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 with_help(toggle("check_at_start", gettext("Check Prometheus and Grafana at start-up"), *check_at_start), gettext("When ZFS Toolbox opens its window, says if one of them does not answer, and offers to install them.")),
             ]),
             draft(MonitoringCheck, gettext("Check Prometheus and Grafana"), gettext("Says whether Prometheus and Grafana answer at their addresses, and how to install or start them otherwise.")),
-            draft(MonitoringInstall, gettext("Install Prometheus and Grafana…"), gettext("Installs the example stack on this computer, as your user: Prometheus and Grafana in two containers, with Podman or Docker Compose, in ~/zfs-monitoring. Their images (about 500 MB) are downloaded from Docker Hub; the containers start again at every boot.")).confirm("zfs-monitoring"),
+            {
+                let packages = draft(MonitoringPackages, gettext("Install Prometheus and Grafana…"), crate::monitoring::native_description(facts));
+                match zfs_core::monitoring::Plan::repository_needed(facts).filter(|_| *local) {
+                    Some(repository) => packages.fields(vec![
+                        with_help(toggle("add_repository", crate::monitoring::repository_label(repository), true), crate::monitoring::repository_help(repository)),
+                    ]),
+                    None => packages,
+                }
+            },
+            draft(MonitoringInstall, gettext("Install in containers instead…"), gettext("Installs the example stack on this computer, as your user, without administrator rights: Prometheus and Grafana in two containers, with Podman or Docker Compose, in ~/zfs-monitoring. Their images (about 500 MB) are downloaded from Docker Hub; the containers start again at every boot.")).confirm("zfs-monitoring"),
             draft(GrafanaSave, gettext("Save the Grafana dashboard…"), gettext("Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in Grafana (Dashboards, New, Import) and choose the Prometheus data source that collects this exporter.")).fields(vec![
                 text("path", gettext("File"), default_dashboard_path()),
             ]),
@@ -2407,8 +2444,17 @@ pub const MAX_OUTPUT_LINES: usize = 2000;
 pub fn shows_output(request: &Request) -> bool {
     match request {
         Request::Ping {} => false,
-        Request::NotifyTest {} | Request::Diff { .. } => true,
+        Request::NotifyTest {} | Request::Diff { .. } | Request::MonitoringInstall { .. } => true,
         other => other.class() == OperationClass::Read,
+    }
+}
+
+/// What follows a request that succeeded, on this computer: once
+/// Prometheus and Grafana are installed, Grafana's address is set when
+/// none is.
+pub fn after_success(request: &Request, output: &str) {
+    if matches!(request, Request::MonitoringInstall { .. }) {
+        crate::monitoring::after_native_install(output);
     }
 }
 
@@ -2419,6 +2465,9 @@ pub fn output_lines(request: &Request, output: &str) -> Vec<String> {
     }
     if matches!(request, Request::SendEstimate { .. }) {
         return crate::sendrecv::estimate_lines(output);
+    }
+    if matches!(request, Request::MonitoringInstall { .. }) {
+        return crate::monitoring::native_report_lines(output);
     }
     let mut lines: Vec<String> = output
         .trim_end()
@@ -2620,6 +2669,12 @@ mod tests {
                 link: None,
                 prometheus_url: crate::grafana::EXAMPLE_PROMETHEUS_URL.into(),
                 check_at_start: true,
+                local: true,
+                facts: Box::new(zfs_core::monitoring::Facts {
+                    family: Some(zfs_core::monitoring::Family::Debian),
+                    system: "Debian GNU/Linux 12 (bookworm)".into(),
+                    ..Default::default()
+                }),
             },
             Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
                 dataset: "tank/home".into(),
@@ -2658,6 +2713,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn installs_prometheus_and_grafana_on_this_computer_only() {
+        let caps = helper_caps();
+        let subject = |local: bool, debian: bool| Subject::Grafana {
+            server: "local".into(),
+            url: String::new(),
+            instance: String::new(),
+            link: None,
+            prometheus_url: String::new(),
+            check_at_start: true,
+            local,
+            facts: Box::new(zfs_core::monitoring::Facts {
+                family: debian.then_some(zfs_core::monitoring::Family::Debian),
+                ..Default::default()
+            }),
+        };
+        let find = |subject: &Subject| {
+            actions(subject, &caps)
+                .into_iter()
+                .find(|a| a.id == ActionId::MonitoringPackages)
+                .unwrap()
+        };
+        let action = find(&subject(true, true));
+        assert!(action.is_available());
+        // Adding Grafana Labs' repository is offered, and sensitive.
+        assert_eq!(action.fields[0].key, "add_repository");
+        assert_eq!(action.class, OperationClass::Sensitive);
+        let mut values = action.defaults();
+        assert_eq!(
+            action.request(&values).unwrap(),
+            Request::MonitoringInstall {
+                add_repository: true
+            }
+        );
+        values.insert("add_repository", "false".into());
+        let request = action.request(&values).unwrap();
+        assert_eq!(request.class(), OperationClass::Standard);
+        assert!(action.description.contains("prometheus, grafana"));
+        assert!(!find(&subject(false, true)).is_available());
+        assert!(!find(&subject(true, false)).is_available());
     }
 
     #[test]

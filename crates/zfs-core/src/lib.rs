@@ -19,6 +19,7 @@ pub mod error;
 pub mod helper;
 pub mod inventory;
 pub mod metrics;
+pub mod monitoring;
 pub mod names;
 pub mod ops;
 pub mod pool;
