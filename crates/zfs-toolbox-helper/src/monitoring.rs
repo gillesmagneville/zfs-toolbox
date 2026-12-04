@@ -11,10 +11,9 @@ use std::path::Path;
 use zfs_core::helper::Response;
 use zfs_core::metrics::DEFAULT_LISTEN;
 use zfs_core::monitoring::{
-    configure_prometheus, is_armored_key, Facts, Family, Plan, Report, Repository, DATASOURCE_YAML,
-    GRAFANA_DASHBOARD_DIR, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN,
-    GRAFANA_DROP_IN_TEXT, GRAFANA_KEY_FILE, GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SERVICE,
-    GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE,
+    configure_prometheus, Facts, Family, Plan, Report, DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR,
+    GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT,
+    GRAFANA_PROVIDER, GRAFANA_SERVICE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE,
     PROVIDER_YAML,
 };
 
@@ -74,93 +73,66 @@ fn write_new(path: &str, content: &str) -> Result<bool, Response> {
     Ok(true)
 }
 
-/// Adds Grafana Labs' repository: its key, downloaded over HTTPS as its
-/// documentation says, and the source that uses only this key.
-fn add_grafana_labs(report: &mut Report) -> Result<(), Response> {
-    let key = if let Some(curl) = program(&["curl"]) {
-        run(
-            &curl,
-            &[
-                "-fsSL",
-                "--proto",
-                "=https",
-                "--max-time",
-                "60",
-                GRAFANA_KEY_URL,
-            ],
-        )?
-    } else if let Some(wget) = program(&["wget"]) {
-        run(
-            &wget,
-            &[
-                "-q",
-                "-O",
-                "-",
-                "--https-only",
-                "--timeout=60",
-                GRAFANA_KEY_URL,
-            ],
-        )?
-    } else {
-        return Err(failed(
-            "neither curl nor wget is installed: the key of Grafana Labs cannot be downloaded",
-        ));
-    };
-    if !is_armored_key(&key) {
-        return Err(failed(format!(
-            "{GRAFANA_KEY_URL} did not give an OpenPGP public key"
-        )));
-    }
-    write_atomically(GRAFANA_KEY_FILE, key.as_bytes(), 0o644)?;
-    write_atomically(GRAFANA_SOURCE_FILE, GRAFANA_SOURCE.as_bytes(), 0o644)?;
-    report.files.push(GRAFANA_KEY_FILE.to_owned());
-    report.files.push(GRAFANA_SOURCE_FILE.to_owned());
-    Ok(())
-}
-
-fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
+/// Whether a configured repository provides this package.
+fn available(plan: &Plan, package: &str) -> Result<bool, Response> {
     match plan.family {
         Family::Debian => {
-            let apt = program(&["apt-get"]).ok_or_else(|| failed("apt-get was not found"))?;
-            if plan.repositories.contains(&Repository::GrafanaLabs) {
-                add_grafana_labs(report)?;
-            }
-            if plan.packages.is_empty() {
-                return Ok(());
-            }
-            run(&apt, &["update"])?;
-            let mut args = vec![
-                "install",
-                "-y",
-                "--no-install-recommends",
-                "-o",
-                "Dpkg::Options::=--force-confdef",
-                "-o",
-                "Dpkg::Options::=--force-confold",
-            ];
-            args.extend(plan.packages.iter().copied());
-            run(&apt, &args)?;
+            let apt_cache =
+                program(&["apt-cache"]).ok_or_else(|| failed("apt-cache was not found"))?;
+            let policy = run(&apt_cache, &["policy", package])?;
+            Ok(policy.lines().any(|l| {
+                l.trim()
+                    .strip_prefix("Candidate:")
+                    .is_some_and(|c| c.trim() != "(none)")
+            }))
         }
         Family::RedHat => {
             let dnf = program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?;
-            if plan.repositories.contains(&Repository::Epel) {
-                run(&dnf, &["install", "-y", "epel-release"]).map_err(|e| {
-                    failed(format!(
-                        "{}\nOn RHEL itself, EPEL needs the CodeReady Builder repository and the epel-release package of https://docs.fedoraproject.org/en-US/epel/",
-                        zfs_core_detail(&e)
-                    ))
-                })?;
-            }
-            if plan.packages.is_empty() {
-                return Ok(());
-            }
-            let mut args = vec!["install", "-y"];
-            args.extend(plan.packages.iter().copied());
-            run(&dnf, &args)?;
+            Ok(run(&dnf, &["-q", "list", "--available", package]).is_ok())
         }
     }
-    report.repositories = plan.repositories.clone();
-    report.packages = plan.packages.iter().map(|p| (*p).to_owned()).collect();
+}
+
+/// Installs the packages that the configured repositories provide; never
+/// adds a repository.
+fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
+    if plan.packages.is_empty() {
+        return Ok(());
+    }
+    let tool = match plan.family {
+        Family::Debian => {
+            let apt = program(&["apt-get"]).ok_or_else(|| failed("apt-get was not found"))?;
+            run(&apt, &["update"])?;
+            apt
+        }
+        Family::RedHat => program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?,
+    };
+    let mut packages = Vec::new();
+    for package in &plan.packages {
+        if available(plan, package)? {
+            packages.push(*package);
+        } else {
+            report.left_out.push((*package).to_owned());
+        }
+    }
+    if packages.is_empty() {
+        return Ok(());
+    }
+    let mut args = match plan.family {
+        Family::Debian => vec![
+            "install",
+            "-y",
+            "--no-install-recommends",
+            "-o",
+            "Dpkg::Options::=--force-confdef",
+            "-o",
+            "Dpkg::Options::=--force-confold",
+        ],
+        Family::RedHat => vec!["install", "-y"],
+    };
+    args.extend(packages.iter().copied());
+    run(&tool, &args)?;
+    report.packages = packages.iter().map(|p| (*p).to_owned()).collect();
     Ok(())
 }
 
@@ -221,7 +193,9 @@ fn set_up_grafana(plan: &Plan, report: &mut Report) -> Result<(), Response> {
         .map_err(|e| failed(format!("{GRAFANA_DASHBOARD_DIR}: {e}")))?;
     write_atomically(GRAFANA_DASHBOARD_FILE, DASHBOARD.as_bytes(), 0o644)?;
     report.files.push(GRAFANA_DASHBOARD_FILE.to_owned());
-    if plan.grafana_local_only && write_new(GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT)? {
+    let installed_now = report.packages.iter().any(|p| p == "grafana");
+    if plan.grafana_local_only && installed_now && write_new(GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT)?
+    {
         report.files.push(GRAFANA_DROP_IN.to_owned());
         report.grafana_local_only = true;
     }
@@ -230,9 +204,9 @@ fn set_up_grafana(plan: &Plan, report: &mut Report) -> Result<(), Response> {
 
 /// Installs and sets up Prometheus and Grafana; returns the [`Report`] as
 /// JSON.
-pub fn install(add_repository: bool) -> Result<String, Response> {
+pub fn install() -> Result<String, Response> {
     let facts = Facts::gather();
-    let plan = Plan::new(&facts, add_repository).ok_or_else(|| {
+    let plan = Plan::new(&facts).ok_or_else(|| {
         failed(format!(
             "{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf)",
             if facts.system.is_empty() {
@@ -242,10 +216,7 @@ pub fn install(add_repository: bool) -> Result<String, Response> {
             }
         ))
     })?;
-    let mut report = Report {
-        left_out: plan.left_out.iter().map(|p| (*p).to_owned()).collect(),
-        ..Report::default()
-    };
+    let mut report = Report::default();
     install_packages(&plan, &mut report)?;
     let after = Facts::gather();
     let mut services = Vec::new();

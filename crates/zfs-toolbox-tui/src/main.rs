@@ -231,6 +231,7 @@ impl App {
             return Ok(());
         }
         let needs_form = !action.fields.is_empty()
+            || action.asks_first()
             || action.confirm_name.is_some()
             || action.class == OperationClass::Sensitive
             || action.ticket_required(&self.caps);

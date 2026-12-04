@@ -242,18 +242,19 @@ install them by hand, and offers to install them for you
 (*Install Prometheus and Grafana…*), from the packages of the system and
 as administrator through the helper:
 
-- Debian and Ubuntu: `prometheus` from the distribution; Grafana is not
-  in it, so Grafana Labs' repository (apt.grafana.com) is added, only if
-  you allow it in the form (otherwise Prometheus alone is installed).
-- RHEL 9 and derivatives: `grafana` from AppStream; Prometheus comes from
-  EPEL, added only if you allow it.
+- Only the repositories already configured are used; none is added.
+  Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
+  Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in AppStream,
+  but Prometheus is only in EPEL. Without that repository, the package is
+  left out and the commands to add it yourself are shown; run the action
+  again afterwards.
 - Then: a `zfs-toolbox` scrape job and the alerting rules in
   `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
   the data source and dashboard provisioned in Grafana, Grafana listening
   on 127.0.0.1 when installed now, the exporter started if needed, and
   the services enabled.
 
-The confirmation lists every package, repository and file first. The
+The confirmation lists every package and file first. The
 start-up check can be turned off in *Grafana address…*. To use
 containers instead, *Install in containers instead…* runs the stack below
 as your user, with Podman or Docker Compose.

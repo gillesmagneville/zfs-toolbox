@@ -532,7 +532,7 @@ pub fn execute(
                     | Step::StartAgent
                     | Step::TestNotify
                     | Step::ConfigureExporter(_)
-                    | Step::InstallMonitoring { .. }
+                    | Step::InstallMonitoring
                     | Step::Transfer { .. } => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;

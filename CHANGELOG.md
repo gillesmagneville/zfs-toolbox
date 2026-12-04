@@ -46,24 +46,23 @@ uses [semantic versioning](https://semver.org/).
 - *Install Prometheus and Grafana…* now installs them from the packages
   of the system, as administrator through the helper of this computer
   (polkit or the elevation set for it), instead of containers: `apt-get`
-  on Debian and Ubuntu (`prometheus`), `dnf` on RHEL 9 and derivatives
-  (`grafana` from AppStream). The one package that the distribution does
-  not provide comes from an added repository, only when allowed in the
-  form: Grafana Labs' repository (apt.grafana.com, its key in
-  `/etc/apt/keyrings/grafana.asc`) on Debian and Ubuntu, EPEL for
-  Prometheus on RHEL; adding one is a sensitive operation. The
-  installation then adds a `zfs-toolbox` scrape job and the alerting
-  rules to `/etc/prometheus/prometheus.yml` (a copy is saved first, the
-  result is checked with `promtool` and put back when rejected),
-  provisions a data source and the ZFS Toolbox dashboard in Grafana,
-  makes a Grafana installed now listen on 127.0.0.1 only, starts the
-  exporter when it is not set up, and enables and restarts the services.
-  The confirmation lists every package, repository, file and service;
-  the result says what was done. The containers (Podman or Docker
-  Compose in `~/zfs-monitoring`) remain available as *Install in
-  containers instead…* and *In containers…* in the dialog. Same actions
-  in the terminal interface. The helper keeps protocol 4: the new
-  operation only goes to the helper of this computer.
+  on Debian and Ubuntu, `dnf` on RHEL 9 and derivatives. Only the
+  repositories already configured are used, never a new one: on Debian
+  and Ubuntu Grafana is only in Grafana Labs' repository, and on RHEL
+  Prometheus only in EPEL, so without them that package is left out and
+  the result gives the commands to add its repository yourself (then run
+  the action again). The installation adds a `zfs-toolbox` scrape job and
+  the alerting rules to `/etc/prometheus/prometheus.yml` (a copy is saved
+  first, the result is checked with `promtool` and put back when
+  rejected), provisions a data source and the ZFS Toolbox dashboard in
+  Grafana, makes a Grafana installed now listen on 127.0.0.1 only, starts
+  the exporter when it is not set up, and enables and restarts the
+  services. The confirmation lists every package, file and service; the
+  result says what was done. The containers (Podman or Docker Compose in
+  `~/zfs-monitoring`) remain available as *Install in containers
+  instead…* and *In containers…* in the dialog. Same actions in the
+  terminal interface. The helper keeps protocol 4: the new operation
+  only goes to the helper of this computer.
 
 ### Fixed
 

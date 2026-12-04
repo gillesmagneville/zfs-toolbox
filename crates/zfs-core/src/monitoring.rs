@@ -7,10 +7,10 @@
 //!
 //! - the packages `prometheus` and `grafana`, with `apt-get` (Debian,
 //!   Ubuntu) or `dnf` (RHEL 9 and derivatives);
-//! - when one of them is not in the configured repositories, and only
-//!   when the user allowed it, the repository that provides it: Grafana
-//!   Labs' (apt.grafana.com) on Debian and Ubuntu, EPEL for Prometheus on
-//!   RHEL;
+//! - only from the repositories already configured: no repository is
+//!   ever added. A package that none provides is left out, and the
+//!   application gives the commands to add its repository by hand
+//!   (Grafana Labs' on Debian and Ubuntu, EPEL for Prometheus on RHEL);
 //! - a scrape job for the exporter (127.0.0.1:9811) and its alerting rules
 //!   in the configuration of Prometheus (saved first, checked with
 //!   `promtool`, restored when the check fails);
@@ -35,26 +35,6 @@ pub enum Family {
     Debian,
     /// RHEL, Rocky, Alma, CentOS Stream, Fedora: `dnf`.
     RedHat,
-}
-
-/// A repository added for a missing package.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Repository {
-    /// apt.grafana.com, signed by Grafana Labs' key.
-    GrafanaLabs,
-    /// Extra Packages for Enterprise Linux (package `epel-release`).
-    Epel,
-}
-
-impl Repository {
-    /// The package it provides here.
-    pub fn provides(self) -> &'static str {
-        match self {
-            Repository::GrafanaLabs => "grafana",
-            Repository::Epel => "prometheus",
-        }
-    }
 }
 
 pub const PROMETHEUS_CONFIG: &str = "/etc/prometheus/prometheus.yml";
@@ -213,18 +193,18 @@ pub fn family(os_release: &str) -> Option<Family> {
     }
 }
 
-/// What the installation does, decided from the [`Facts`] and whether the
-/// user allows adding a repository.
+/// What the installation does, decided from the [`Facts`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub family: Family,
-    /// Repositories added first.
-    pub repositories: Vec<Repository>,
-    /// Packages installed (those already installed are kept as they are).
+    /// Packages to install (those already installed are kept as they
+    /// are), when a configured repository provides them.
     pub packages: Vec<&'static str>,
-    /// Packages left out: no repository provides them and adding one was
-    /// not allowed.
-    pub left_out: Vec<&'static str>,
+    /// Among them, those that the configured repositories most likely do
+    /// not provide: Grafana on Debian and Ubuntu without Grafana Labs'
+    /// repository, Prometheus on RHEL without EPEL. The helper checks
+    /// with the package manager.
+    pub likely_missing: Vec<&'static str>,
     /// Grafana is installed now: it is set to listen on 127.0.0.1.
     pub grafana_local_only: bool,
     /// The exporter is started on 127.0.0.1:9811.
@@ -233,22 +213,21 @@ pub struct Plan {
 
 impl Plan {
     /// `None` when the system is not handled.
-    pub fn new(facts: &Facts, add_repository: bool) -> Option<Self> {
+    pub fn new(facts: &Facts) -> Option<Self> {
         let family = facts.family?;
-        let mut plan = Plan {
-            family,
-            repositories: Vec::new(),
-            packages: Vec::new(),
-            left_out: Vec::new(),
-            grafana_local_only: false,
-            start_exporter: !facts.exporter_configured,
-        };
         // Debian 12 and Ubuntu (universe) have prometheus; Grafana is only
         // in Grafana Labs' repository. RHEL 9 has grafana in AppStream;
         // Prometheus is in EPEL.
-        let (needs, has_repository) = match family {
-            Family::Debian => (Repository::GrafanaLabs, facts.grafana_repository),
-            Family::RedHat => (Repository::Epel, facts.epel),
+        let (outside, has_repository) = match family {
+            Family::Debian => ("grafana", facts.grafana_repository),
+            Family::RedHat => ("prometheus", facts.epel),
+        };
+        let mut plan = Plan {
+            family,
+            packages: Vec::new(),
+            likely_missing: Vec::new(),
+            grafana_local_only: false,
+            start_exporter: !facts.exporter_configured,
         };
         for (package, installed) in [
             ("prometheus", facts.prometheus_installed),
@@ -257,29 +236,13 @@ impl Plan {
             if installed {
                 continue;
             }
-            if package == needs.provides() && !has_repository {
-                if add_repository {
-                    plan.repositories.push(needs);
-                } else {
-                    plan.left_out.push(package);
-                    continue;
-                }
-            }
             plan.packages.push(package);
+            if package == outside && !has_repository {
+                plan.likely_missing.push(package);
+            }
         }
         plan.grafana_local_only = plan.packages.contains(&"grafana");
         Some(plan)
-    }
-
-    /// Whether a repository would be added if allowed.
-    pub fn repository_needed(facts: &Facts) -> Option<Repository> {
-        let plan = Plan::new(facts, true)?;
-        plan.repositories.first().copied()
-    }
-
-    /// Whether Prometheus and Grafana will both be there afterwards.
-    pub fn complete(&self) -> bool {
-        self.left_out.is_empty()
     }
 }
 
@@ -287,8 +250,8 @@ impl Plan {
 /// say it in the user's language.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
-    pub repositories: Vec<Repository>,
     pub packages: Vec<String>,
+    /// Not installed: no configured repository provides them.
     pub left_out: Vec<String>,
     /// Files written or changed.
     pub files: Vec<String>,
@@ -396,14 +359,6 @@ pub fn configure_prometheus(text: &str) -> Result<Option<String>, String> {
     Ok(Some(text))
 }
 
-/// Whether a downloaded key looks like an armored OpenPGP public key.
-pub fn is_armored_key(text: &str) -> bool {
-    let text = text.trim();
-    text.len() < 64 * 1024
-        && text.starts_with("-----BEGIN PGP PUBLIC KEY BLOCK-----")
-        && text.ends_with("-----END PGP PUBLIC KEY BLOCK-----")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -455,42 +410,32 @@ scrape_configs:
 
     #[test]
     fn plans_debian() {
-        let f = facts(Family::Debian);
-        let plan = Plan::new(&f, true).unwrap();
-        assert_eq!(plan.repositories, vec![Repository::GrafanaLabs]);
+        let plan = Plan::new(&facts(Family::Debian)).unwrap();
         assert_eq!(plan.packages, vec!["prometheus", "grafana"]);
-        assert!(plan.grafana_local_only && plan.start_exporter && plan.complete());
-        let plan = Plan::new(&f, false).unwrap();
-        assert!(plan.repositories.is_empty());
-        assert_eq!(plan.packages, vec!["prometheus"]);
-        assert_eq!(plan.left_out, vec!["grafana"]);
-        assert!(!plan.grafana_local_only);
-        // Already there: nothing to add.
+        assert_eq!(plan.likely_missing, vec!["grafana"]);
+        assert!(plan.grafana_local_only && plan.start_exporter);
+        // Grafana Labs' repository added by the administrator.
         let f = Facts {
             grafana_repository: true,
             exporter_configured: true,
             ..facts(Family::Debian)
         };
-        let plan = Plan::new(&f, false).unwrap();
-        assert!(plan.repositories.is_empty() && plan.complete() && !plan.start_exporter);
-        assert_eq!(Plan::repository_needed(&f), None);
+        let plan = Plan::new(&f).unwrap();
+        assert!(plan.likely_missing.is_empty() && !plan.start_exporter);
     }
 
     #[test]
     fn plans_red_hat() {
-        let f = facts(Family::RedHat);
-        assert_eq!(Plan::repository_needed(&f), Some(Repository::Epel));
-        let plan = Plan::new(&f, false).unwrap();
-        assert_eq!(plan.packages, vec!["grafana"]);
-        assert_eq!(plan.left_out, vec!["prometheus"]);
+        let plan = Plan::new(&facts(Family::RedHat)).unwrap();
+        assert_eq!(plan.likely_missing, vec!["prometheus"]);
         let installed = Facts {
             prometheus_installed: true,
             grafana_installed: true,
             ..facts(Family::RedHat)
         };
-        let plan = Plan::new(&installed, false).unwrap();
-        assert!(plan.packages.is_empty() && plan.complete() && !plan.grafana_local_only);
-        assert!(Plan::new(&Facts::default(), true).is_none());
+        let plan = Plan::new(&installed).unwrap();
+        assert!(plan.packages.is_empty() && !plan.grafana_local_only);
+        assert!(Plan::new(&Facts::default()).is_none());
     }
 
     #[test]
@@ -545,13 +490,5 @@ scrape_configs:
         assert_eq!(facts.system, "Ubuntu 24.04");
         assert!(facts.grafana_repository && !facts.grafana_installed);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn checks_keys() {
-        assert!(is_armored_key(
-            "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nabc\n-----END PGP PUBLIC KEY BLOCK-----\n"
-        ));
-        assert!(!is_armored_key("<html>"));
     }
 }

@@ -238,6 +238,7 @@ pub fn open(context: &ActionContext, action: Action) {
         return;
     }
     let needs_dialog = !action.fields.is_empty()
+        || action.asks_first()
         || action.confirm_name.is_some()
         || action.assessment(&action.defaults()).is_some()
         || action.class == OperationClass::Sensitive

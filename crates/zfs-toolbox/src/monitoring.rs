@@ -185,7 +185,7 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
         if check.install_helps() {
             if native.as_ref().is_some_and(|(_, a)| a.is_available()) {
-                body.append(&text(&gettext("“Install…” installs them from the packages of this system, as administrator, after a confirmation that lists every package, repository and file.")));
+                body.append(&text(&gettext("“Install…” installs them from the packages of this system, as administrator, from the repositories already configured, after a confirmation that lists every package and file.")));
             }
             body.append(&text(&gettext("To install them by hand:")));
             let code = gtk::Label::builder()
