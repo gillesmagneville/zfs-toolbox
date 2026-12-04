@@ -38,6 +38,8 @@ fn show_about(app: &adw::Application) {
 fn main() -> glib::ExitCode {
     zfs_toolbox_common::i18n::init();
     glib::set_application_name("ZFS Toolbox");
+    // One password per window (see zfs_core::session).
+    zfs_core::session::enable();
 
     let app = adw::Application::builder()
         .application_id(config::APP_ID)

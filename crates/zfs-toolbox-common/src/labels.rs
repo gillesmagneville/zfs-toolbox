@@ -277,6 +277,9 @@ pub fn changes_summary(caps: &Capabilities) -> String {
             "Changes go through the site's elevation command; it is checked at the first change.",
         ),
         Readiness::Ready => match caps.elevation {
+            Elevation::Polkit if caps.policy.admin_session => gettext(
+                "Changes ask for an administrator password (polkit) once per window, kept until the window is closed, the screen is locked or 30 minutes pass without changes.",
+            ),
             Elevation::Polkit => gettext("Changes ask for an administrator password (polkit)."),
             Elevation::ZfsAllow => {
                 gettext("Changes run with your own rights, within what zfs allow delegates to you.")

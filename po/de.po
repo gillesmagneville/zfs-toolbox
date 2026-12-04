@@ -6089,3 +6089,27 @@ msgstr ""
 
 #~ msgid "Value and origin of every property"
 #~ msgstr "Wert und Herkunft jeder Eigenschaft"
+
+#: crates/zfs-toolbox-common/src/labels.rs
+msgid "Changes ask for an administrator password (polkit) once per window, kept until the window is closed, the screen is locked or 30 minutes pass without changes."
+msgstr "Änderungen fragen einmal pro Fenster nach einem Administratorpasswort (polkit); es gilt, bis das Fenster geschlossen, der Bildschirm gesperrt wird oder 30 Minuten ohne Änderung vergehen."
+
+#: crates/zfs-toolbox-tui/src/main.rs crates/zfs-toolbox/src/window.rs
+msgid "Administrator"
+msgstr "Administrator"
+
+#: crates/zfs-toolbox-tui/src/main.rs crates/zfs-toolbox/src/window.rs
+msgid "Administrator rights given back: the next change will ask for the password."
+msgstr "Administratorrechte abgegeben: Die nächste Änderung fragt nach dem Passwort."
+
+#: crates/zfs-toolbox-tui/src/main.rs
+msgid "Administrator rights active (Ctrl+L gives them back)"
+msgstr "Administratorrechte aktiv (Strg+L gibt sie ab)"
+
+#: crates/zfs-toolbox-tui/src/main.rs
+msgid "Ctrl+L: give the administrator rights back (the password is asked once, then kept until you quit, lock the screen or make no change for 30 minutes)"
+msgstr "Strg+L: Administratorrechte abgeben (das Passwort wird einmal abgefragt und gilt, bis Sie beenden, den Bildschirm sperren oder 30 Minuten lang nichts ändern)"
+
+#: crates/zfs-toolbox/src/window.rs
+msgid "Administrator rights are active: changes do not ask for the password again. Click to give them back (also done when the window is closed, when the screen is locked, or after 30 minutes without changes)."
+msgstr "Administratorrechte sind aktiv: Änderungen fragen nicht erneut nach dem Passwort. Klicken, um sie abzugeben (geschieht auch beim Schließen des Fensters, beim Sperren des Bildschirms oder nach 30 Minuten ohne Änderung)."

@@ -2819,6 +2819,7 @@ dependencies = [
 name = "zfs-core"
 version = "1.0.1"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "serde_norway",

@@ -337,6 +337,17 @@ Passphrases travel on standard input only and are never recorded.
 Destructive actions also ask you to type the name of what will be
 destroyed.
 
+On the local machine, the password is asked once per window: the first
+change starts an *administrator session* (`zfs-toolbox-helper --session`,
+through `pkexec`), which then starts the helper for each later change
+without asking again. The rights are given back when the window (or the
+TUI) is closed, with the lock button of the window (`Ctrl+L` in the TUI),
+when the screen is locked, or after 30 minutes without any change. The
+password is never seen nor kept by the application; every request is
+checked and audited as before (channel `pkexec-session`), and sensitive
+operations keep their confirmation. A site can turn sessions off with
+`admin_session = false` in `/etc/zfs-toolbox/helper.toml`.
+
 ## Building
 
 Dependencies on Debian and Ubuntu:
