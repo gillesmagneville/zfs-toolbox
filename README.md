@@ -220,6 +220,28 @@ servers. Import it in Grafana (*Dashboards → New → Import*), or save it
 from the menu of the *Metrics* group (*Save the Grafana dashboard…*) or
 with `zfs-toolbox-tui grafana -o FILE`.
 
+Once Grafana is running, the *Grafana* row at the top of the *Health*
+page opens the dashboard in the browser (*Open Grafana*). Its “⋮” menu
+sets the address of Grafana, for example `http://127.0.0.1:3000`, and the
+instance of each server (the Prometheus target of its exporter, to show
+only that server). They are stored for the user in
+`~/.config/zfs-toolbox/grafana.toml`; an administrator can set them for
+everyone in `/etc/zfs-toolbox/grafana.toml`:
+
+```toml
+url = "https://grafana.example.org"
+
+[instances]
+nas = "nas.example.org:9811"
+```
+
+When the window opens, and before opening Grafana, ZFS Toolbox checks
+that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
+If not, it says that the metrics cannot be viewed, gives the commands to
+install the stack below, and offers to install it for you, as your user,
+with Podman or Docker Compose (*Install Prometheus and Grafana…*). The
+start-up check can be turned off in *Grafana address…*.
+
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana
 with the data source and dashboard provisioned), listening on 127.0.0.1;

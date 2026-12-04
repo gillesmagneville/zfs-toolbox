@@ -53,6 +53,10 @@ pub struct DesktopConfig {
     /// without following any server.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_tray_offer: bool,
+    /// Opening the application starts it in the notification area only,
+    /// as at login (when the icon can be shown).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub start_hidden: bool,
 }
 
 fn home() -> Option<PathBuf> {
@@ -292,6 +296,21 @@ pub fn display(server: &str) -> String {
         }
     }
     server.to_owned()
+}
+
+/// Chooses whether opening the application starts it in the
+/// notification area only.
+pub fn set_start_hidden(on: bool) -> Result<String, String> {
+    let mut config = DesktopConfig::load();
+    config.start_hidden = on;
+    config.save()?;
+    Ok(if !on {
+        gettext("ZFS Toolbox will open with its window.")
+    } else if config.servers.is_empty() {
+        gettext("Saved. ZFS Toolbox will start in the notification area only once this desktop follows a server; until then, it opens with its window.")
+    } else {
+        gettext("ZFS Toolbox will start in the notification area only: click its icon to open the window.")
+    })
 }
 
 /// Follows a server on this desktop, or stops following it. The timer is

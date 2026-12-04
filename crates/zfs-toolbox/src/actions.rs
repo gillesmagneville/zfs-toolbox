@@ -206,6 +206,33 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
 /// dialog.
 pub fn open(context: &ActionContext, action: Action) {
     let _span = crate::timing::span(format!("open action {:?}", action.id));
+    let window = || {
+        context
+            .ui
+            .window
+            .upgrade()
+            .map(|w| w.upcast::<gtk::Window>())
+    };
+    match (&action.subject, action.id) {
+        (
+            Subject::Grafana {
+                link: Some(link), ..
+            },
+            actions::ActionId::GrafanaOpen,
+        ) => {
+            if let Some(window) = window() {
+                crate::monitoring::open_grafana(&window, link);
+            }
+            return;
+        }
+        (_, actions::ActionId::MonitoringCheck) => {
+            if let Some(window) = window() {
+                crate::monitoring::report(&window);
+            }
+            return;
+        }
+        _ => {}
+    }
     if action.id.is_local() && action.fields.is_empty() {
         run_local(context, action, Values::new());
         return;
@@ -803,9 +830,21 @@ fn run_local(context: &ActionContext, action: Action, values: Values) {
     let context = context.clone();
     glib::spawn_future_local(async move {
         let label = action.label.trim_end_matches('…').to_owned();
+        // Installing downloads the images: say that it runs.
+        let progress = (action.id == actions::ActionId::MonitoringInstall).then(|| {
+            let toast = adw::Toast::builder()
+                .title(gettext_f("{}: in progress…", &[&label]))
+                .timeout(0)
+                .build();
+            context.ui.toasts.add_toast(toast.clone());
+            toast
+        });
         let result = gio::spawn_blocking(move || actions::run_local(&action, &values))
             .await
             .unwrap_or_else(|_| Err(gettext("The action crashed.")));
+        if let Some(progress) = progress {
+            progress.dismiss();
+        }
         // Following servers or not shows or hides the icon in the
         // notification area.
         if let Some(app) = context

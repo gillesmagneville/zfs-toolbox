@@ -125,7 +125,39 @@ pub enum Subject {
         followed: bool,
         /// Whether the user timer runs.
         active: bool,
+        /// The application starts in the notification area only.
+        start_hidden: bool,
     },
+    /// The link to the Grafana dashboard, from this computer.
+    Grafana {
+        /// Name of the server in the list.
+        server: String,
+        /// Address of Grafana (empty: not set).
+        url: String,
+        /// Value of the dashboard's `instance` variable for this server.
+        instance: String,
+        /// The address opened, when Grafana's is known.
+        link: Option<String>,
+        /// Address of Prometheus (empty: the example stack's).
+        prometheus_url: String,
+        /// Prometheus and Grafana are checked at start-up.
+        check_at_start: bool,
+    },
+}
+
+impl Subject {
+    /// The Grafana link of a server, as set on this computer.
+    pub fn grafana(server: &str) -> Self {
+        let config = crate::grafana::GrafanaConfig::load();
+        Subject::Grafana {
+            server: server.to_owned(),
+            url: config.url.clone().unwrap_or_default(),
+            instance: config.instance(server).unwrap_or_default().to_owned(),
+            link: config.link(server),
+            prometheus_url: config.prometheus_address(),
+            check_at_start: config.checks_at_start(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +218,11 @@ pub enum ActionId {
     AlertsSet,
     NotifyTest,
     GrafanaSave,
+    GrafanaOpen,
+    GrafanaSet,
+    MonitoringCheck,
+    MonitoringInstall,
+    DesktopStartHidden,
     DesktopFollow,
     DesktopUnfollow,
     DesktopTest,
@@ -226,6 +263,11 @@ impl ActionId {
         matches!(
             self,
             ActionId::GrafanaSave
+                | ActionId::GrafanaOpen
+                | ActionId::GrafanaSet
+                | ActionId::MonitoringCheck
+                | ActionId::MonitoringInstall
+                | ActionId::DesktopStartHidden
                 | ActionId::DesktopFollow
                 | ActionId::DesktopUnfollow
                 | ActionId::DesktopTest
@@ -1154,10 +1196,29 @@ fn build(
             }
         }
         Send | Receive | ReceiveAbort => return crate::sendrecv::request(subject, id, values),
-        GrafanaSave | DesktopFollow | DesktopUnfollow | DesktopTest => {
+        GrafanaSave | GrafanaOpen | GrafanaSet | MonitoringCheck | MonitoringInstall
+        | DesktopStartHidden | DesktopFollow | DesktopUnfollow | DesktopTest => {
             return Err(gettext("This action runs on this computer."))
         }
     })
+}
+
+/// What opening Grafana says when Prometheus or Grafana does not answer:
+/// what was found, then what to do. Opens the browser anyway when
+/// Grafana answers.
+pub fn monitoring_message(check: &crate::monitoring::Check, link: &str) -> String {
+    let mut text = check.report();
+    if check.grafana.state == crate::monitoring::State::Answers {
+        text.push_str("\n\n");
+        text.push_str(&crate::grafana::open(link).unwrap_or_else(|e| e));
+    }
+    text.push_str("\n\n");
+    text.push_str(&if check.install_helps() {
+        gettext("“Install Prometheus and Grafana…”, in the menu of the Grafana row of the Health page, installs them on this computer; “Check Prometheus and Grafana” gives the commands to do it by hand.")
+    } else {
+        crate::grafana::setup_help()
+    });
+    text
 }
 
 /// Where the Grafana dashboard is saved by default.
@@ -1193,6 +1254,50 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
             crate::desktop::follow(server, false)
         }
         (_, ActionId::DesktopTest) => crate::desktop::test(),
+        (
+            Subject::Grafana {
+                link: Some(link), ..
+            },
+            ActionId::GrafanaOpen,
+        ) => {
+            let check = crate::monitoring::check(&crate::grafana::GrafanaConfig::load());
+            if check.ok() {
+                crate::grafana::open(link)
+            } else {
+                Ok(monitoring_message(&check, link))
+            }
+        }
+        (Subject::Grafana { server, .. }, ActionId::GrafanaSet) => crate::grafana::set(
+            server,
+            &crate::grafana::Edit {
+                url: value(values, "url").to_owned(),
+                instance: value(values, "instance").to_owned(),
+                prometheus_url: value(values, "prometheus_url").to_owned(),
+                check_at_start: value(values, "check_at_start") == "true",
+            },
+        ),
+        (_, ActionId::MonitoringCheck) => {
+            let check = crate::monitoring::check(&crate::grafana::GrafanaConfig::load());
+            let mut text = check.report();
+            if !check.ok() {
+                text.push_str("\n\n");
+                text.push_str(&crate::grafana::setup_help());
+                text.push_str("\n\n");
+                text.push_str(&crate::monitoring::install_commands(
+                    crate::monitoring::compose_tool().as_deref(),
+                ));
+            }
+            Ok(text)
+        }
+        (_, ActionId::MonitoringInstall) => match crate::monitoring::compose_tool() {
+            Some(tool) => crate::monitoring::install(&tool, false),
+            None => Err(format!(
+                "{}\n\n{}",
+                gettext("No container tool (Podman or Docker with Compose) was found. Install one, then try again, or run these commands:"),
+                crate::monitoring::install_commands(None)
+            )),
+        },
+        (_, ActionId::DesktopStartHidden) => crate::desktop::set_start_hidden(value(values, "start_hidden") == "true"),
         _ => Err(gettext("This action runs on the server.")),
     }
 }
@@ -1455,7 +1560,17 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
         .map(|d| {
             if d.id.is_local() {
                 let availability = match d.id {
-                    ActionId::GrafanaSave => Ok(()),
+                    ActionId::GrafanaSave
+                    | ActionId::GrafanaSet
+                    | ActionId::MonitoringCheck
+                    | ActionId::MonitoringInstall
+                    | ActionId::DesktopStartHidden => Ok(()),
+                    ActionId::GrafanaOpen => match subject {
+                        Subject::Grafana { link: Some(_), .. } => Ok(()),
+                        _ => Err(gettext(
+                            "Set the address of Grafana first (Grafana address…).",
+                        )),
+                    },
                     _ => crate::desktop::unavailable_reason().map_or(Ok(()), Err),
                 };
                 return Action {
@@ -1814,7 +1929,21 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 with_help(text("scrub_days", gettext("Days without a scrub before a pool is reported"), alerts.scrub_days.to_string()), gettext("0 turns the check off. A pool never scrubbed is reported once the agent has known it for that long.")),
             ]),
         ],
-        Subject::Desktop { followed, active, .. } => {
+        Subject::Grafana { url, instance, prometheus_url, check_at_start, .. } => vec![
+            draft(GrafanaOpen, gettext("Open Grafana"), gettext("Opens the ZFS Toolbox dashboard of this server in the browser of this computer: the history of its pools, disks, scrubs, space, snapshots, ARC and jobs.")),
+            draft(GrafanaSet, gettext("Grafana address…"), gettext("Where this computer opens Grafana, for every server, and which instance of the dashboard shows this one. Stored for the user of this session.")).fields(vec![
+                with_help(text("url", gettext("Address of Grafana"), if url.is_empty() { crate::grafana::EXAMPLE_URL.to_owned() } else { url.clone() }), gettext_f("For example {} (the example stack), or the address of the dashboard itself. Empty: removes the link.", &[crate::grafana::EXAMPLE_URL])),
+                with_help(text("instance", gettext("Instance of this server"), instance.clone()), gettext("The Prometheus target of this server's exporter, for example nas.example.org:9811, as listed in the dashboard's Instance menu. Empty: every server.")),
+                with_help(text("prometheus_url", gettext("Address of Prometheus"), prometheus_url.clone()), gettext_f("Checked with Grafana before opening it. For example {} (the example stack).", &[crate::grafana::EXAMPLE_PROMETHEUS_URL])),
+                with_help(toggle("check_at_start", gettext("Check Prometheus and Grafana at start-up"), *check_at_start), gettext("When ZFS Toolbox opens its window, says if one of them does not answer, and offers to install them.")),
+            ]),
+            draft(MonitoringCheck, gettext("Check Prometheus and Grafana"), gettext("Says whether Prometheus and Grafana answer at their addresses, and how to install or start them otherwise.")),
+            draft(MonitoringInstall, gettext("Install Prometheus and Grafana…"), gettext("Installs the example stack on this computer, as your user: Prometheus and Grafana in two containers, with Podman or Docker Compose, in ~/zfs-monitoring. Their images (about 500 MB) are downloaded from Docker Hub; the containers start again at every boot.")).confirm("zfs-monitoring"),
+            draft(GrafanaSave, gettext("Save the Grafana dashboard…"), gettext("Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in Grafana (Dashboards, New, Import) and choose the Prometheus data source that collects this exporter.")).fields(vec![
+                text("path", gettext("File"), default_dashboard_path()),
+            ]),
+        ],
+        Subject::Desktop { followed, active, start_hidden, .. } => {
             let mut list = Vec::new();
             if *followed {
                 list.push(draft(DesktopUnfollow, gettext("Stop the notifications"), gettext("This computer no longer shows the problems of this server.")));
@@ -1823,6 +1952,9 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 list.push(draft(DesktopFollow, gettext("Show on this desktop"), gettext("Shows a notification on this computer when a problem of this server appears or is resolved (failed job, health alert, server unreachable), even when the window of ZFS Toolbox is closed. A user timer checks every 5 minutes; for a remote server, it reads the agent's state over SSH. ZFS Toolbox then stays in the notification area and starts there at login: right-click its icon to open the window, or to quit and stop the monitoring.")));
             }
             list.push(draft(DesktopTest, gettext("Show a test notification"), gettext("Shows a notification now on this computer.")));
+            list.push(draft(DesktopStartHidden, gettext("Start-up…"), gettext("How ZFS Toolbox starts when you open it: with its window, or only in the notification area (click its icon to open the window). In the notification area only, a server must be followed by this desktop and the desktop must have a notification area; otherwise the window opens.")).fields(vec![
+                toggle("start_hidden", gettext("Start in the notification area only"), *start_hidden),
+            ]));
             list
         }
         Subject::SnapshotPolicy(policy) => vec![
@@ -2479,6 +2611,15 @@ mod tests {
                 server: "nas".into(),
                 followed: false,
                 active: false,
+                start_hidden: false,
+            },
+            Subject::Grafana {
+                server: "nas".into(),
+                url: String::new(),
+                instance: String::new(),
+                link: None,
+                prometheus_url: crate::grafana::EXAMPLE_PROMETHEUS_URL.into(),
+                check_at_start: true,
             },
             Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
                 dataset: "tank/home".into(),

@@ -26,7 +26,7 @@ use zfs_core::inventory::Inventory;
 use zfs_core::ops::OperationClass;
 use zfs_core::propinfo::Level;
 use zfs_core::server::{self, Server};
-use zfs_toolbox_common::actions::{self, Action, Subject, Values};
+use zfs_toolbox_common::actions::{self, Action, ActionId, Subject, Values};
 use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
@@ -256,8 +256,28 @@ impl App {
 
     /// Runs an action that stays on this computer.
     fn run_local(&mut self, action: &Action, values: &Values, terminal: &mut DefaultTerminal) {
-        let result = actions::run_local(action, values);
-        if result.is_ok() {
+        let result = if action.id == ActionId::MonitoringInstall {
+            // Downloading the images takes a while: its progress is shown
+            // on the terminal, given back meanwhile.
+            let label = action.label.trim_end_matches('…').to_owned();
+            ratatui::restore();
+            println!("{}", gettext_f("{}: in progress…", &[&label]));
+            let result = match zfs_toolbox_common::monitoring::compose_tool() {
+                Some(tool) => zfs_toolbox_common::monitoring::install(&tool, true),
+                None => actions::run_local(action, values),
+            };
+            *terminal = ratatui::init();
+            result
+        } else {
+            actions::run_local(action, values)
+        };
+        // Opening the browser changes nothing to reload.
+        if result.is_ok()
+            && !matches!(
+                action.id,
+                ActionId::GrafanaOpen | ActionId::MonitoringCheck | ActionId::MonitoringInstall
+            )
+        {
             let _ = self.load(terminal);
         }
         self.popup = Popup::Message {
@@ -1182,6 +1202,7 @@ fn subject_title(subject: &Subject) -> String {
         Subject::Exporter(_) => gettext("Metrics (Prometheus)"),
         Subject::Alerts(_) => gettext("Health alerts"),
         Subject::Desktop { .. } => gettext("Desktop notifications"),
+        Subject::Grafana { .. } => "Grafana".to_owned(),
     }
 }
 

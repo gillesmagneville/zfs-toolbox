@@ -30,6 +30,7 @@ use crate::config::APP_ID;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Open,
+    Grafana,
     Quit,
 }
 
@@ -111,6 +112,15 @@ impl ksni::Tray for Icon {
                 icon_name: "window-new".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this.sender.try_send(Command::Open);
+                }),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: gettext("Open Grafana"),
+                icon_name: "web-browser".into(),
+                activate: Box::new(|this: &mut Self| {
+                    let _ = this.sender.try_send(Command::Grafana);
                 }),
                 ..Default::default()
             }
@@ -211,6 +221,7 @@ fn show(
             let Some(app) = weak.upgrade() else { break };
             match command {
                 Command::Open => app.activate(),
+                Command::Grafana => open_grafana(&app),
                 Command::Quit => quit(&app),
             }
         }
@@ -220,6 +231,41 @@ fn show(
             handle,
             _hold: app.hold(),
         })
+    });
+}
+
+/// Opens the dashboard of every server; when Prometheus or Grafana does
+/// not answer, the window opens to say so.
+fn open_grafana(app: &adw::Application) {
+    let link = zfs_toolbox_common::grafana::GrafanaConfig::load().general_link();
+    let app = app.downgrade();
+    glib::spawn_future_local(async move {
+        let Ok(check) = gio::spawn_blocking(|| {
+            zfs_toolbox_common::monitoring::check(
+                &zfs_toolbox_common::grafana::GrafanaConfig::load(),
+            )
+        })
+        .await
+        else {
+            return;
+        };
+        let Some(app) = app.upgrade() else { return };
+        if check.ok() {
+            if let Err(e) =
+                gio::AppInfo::launch_default_for_uri(&link, None::<&gio::AppLaunchContext>)
+            {
+                eprintln!("{link}: {e}");
+            } else {
+                return;
+            }
+        }
+        app.activate();
+        if let Some(window) = app
+            .active_window()
+            .or_else(|| app.windows().into_iter().next())
+        {
+            crate::monitoring::open_grafana(&window, &link);
+        }
     });
 }
 

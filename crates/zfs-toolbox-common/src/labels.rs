@@ -586,6 +586,15 @@ pub fn tray_offer(server: &str) -> String {
     )
 }
 
+/// How the application starts when it is opened.
+pub fn start_mode(start_hidden: bool) -> String {
+    if start_hidden {
+        gettext("In the notification area only (when a server is followed)")
+    } else {
+        gettext("With its window")
+    }
+}
+
 /// Whether ZFS Toolbox can stay in the notification area.
 pub fn tray_status(available: bool) -> String {
     if available {
