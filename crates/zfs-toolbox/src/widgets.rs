@@ -293,7 +293,9 @@ pub fn escape(text: &str) -> String {
 pub fn status_page(icon: &str, title: &str, description: &str) -> adw::StatusPage {
     adw::StatusPage::builder()
         .icon_name(icon)
-        .title(escape(title))
+        // The title is plain text (only the description is markup):
+        // escaping it showed “n&apos;est” in French.
+        .title(title)
         .description(escape(description))
         .build()
 }
