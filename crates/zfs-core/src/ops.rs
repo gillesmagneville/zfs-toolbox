@@ -461,6 +461,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         listen: Option<String>,
     },
+    /// Installs Prometheus and Grafana from the packages of the system and
+    /// sets them up for the exporter (see [`crate::monitoring`]), from
+    /// the repositories already configured only.
+    MonitoringInstall {},
 }
 
 /// One step of a request.
@@ -486,6 +490,8 @@ pub enum Step {
     /// Writes the exporter's configuration then enables and restarts it,
     /// or disables and stops it.
     ConfigureExporter(Option<String>),
+    /// Installs and sets up Prometheus and Grafana.
+    InstallMonitoring,
     /// Copies a stream from a source to a sink, reporting its progress;
     /// `estimate` gives the expected size first.
     Transfer {
@@ -846,6 +852,7 @@ impl Request {
             Request::NotifyTest {} => "notify-test",
             Request::ExporterSet { listen: Some(_) } => "exporter-enable",
             Request::ExporterSet { listen: None } => "exporter-disable",
+            Request::MonitoringInstall { .. } => "monitoring-install",
         }
     }
 
@@ -944,6 +951,9 @@ impl Request {
                 Some(listen) if crate::metrics::is_loopback(listen) => Standard,
                 _ => Sensitive,
             },
+            // Packages from the repositories already configured, never a
+            // new repository.
+            Request::MonitoringInstall {} => Standard,
             Request::AutomationEdit { edit } => match edit {
                 Edit::SetSnapshot(_) | Edit::SetNotify(_) => Standard,
                 // Turning a health check off hides problems.
@@ -1084,6 +1094,7 @@ impl Request {
                 Vec::new()
             }
             Request::ExporterSet { listen } => listen.iter().cloned().collect(),
+            Request::MonitoringInstall { .. } => vec!["prometheus".into(), "grafana".into()],
         }
     }
 
@@ -1384,6 +1395,7 @@ impl Request {
                 Some(listen) => crate::metrics::validate_listen(listen),
                 None => Ok(()),
             },
+            Request::MonitoringInstall { .. } => Ok(()),
         }
     }
 
@@ -1827,6 +1839,7 @@ impl Request {
                 url.as_ref().map(|u| u.expose().to_owned()),
             )],
             Request::AutomationRun {} => vec![Step::StartAgent],
+            Request::MonitoringInstall {} => vec![Step::InstallMonitoring],
             Request::NotifyTest {} => vec![Step::TestNotify],
             Request::ExporterSet { listen } => vec![Step::ConfigureExporter(listen.clone())],
         }

@@ -763,7 +763,7 @@ fn snapshot_row(actions: &ActionContext, row: SnapshotRow) -> adw::ActionRow {
 /// The row that opens the Grafana dashboard of the server, with its
 /// settings in the "⋮" menu.
 fn grafana_row(context: &Context) -> adw::ActionRow {
-    let subject = Subject::grafana(&context.server.name);
+    let subject = Subject::grafana(&context.server);
     let Subject::Grafana { link, .. } = &subject else {
         unreachable!()
     };

@@ -1,16 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Prometheus and Grafana, seen from the window: the check made at
-//! start-up and before opening Grafana, and the installation of the
-//! example stack (see `zfs_toolbox_common::monitoring`).
+//! start-up and before opening Grafana, and their installation: from the
+//! packages of the system, through the helper of this computer (the same
+//! action as in the menu of the Grafana row), or in containers (see
+//! `zfs_toolbox_common::monitoring`).
 //!
 //! Every check runs away from the window's thread: it connects to two
 //! addresses, which can take a few seconds.
 
+use std::cell::RefCell;
+
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use zfs_toolbox_common::actions::{self, ActionId, Subject};
 use zfs_toolbox_common::grafana::GrafanaConfig;
 use zfs_toolbox_common::monitoring::{self, Check, State};
+
+use crate::actions::ActionContext;
+
+thread_local! {
+    /// This computer, as last loaded in the window: the installation from
+    /// the packages goes through its helper.
+    static LOCAL: RefCell<Option<ActionContext>> = const { RefCell::new(None) };
+}
+
+/// Remembers this computer, each time its pages are loaded.
+pub fn set_local(context: &ActionContext) {
+    LOCAL.with(|l| *l.borrow_mut() = Some(context.clone()));
+}
+
+/// The installation from the packages, for this computer, with whether
+/// it can run.
+fn native_action() -> Option<(ActionContext, actions::Action)> {
+    let context = LOCAL.with(|l| l.borrow().clone())?;
+    let action = actions::actions(&Subject::grafana(&context.server), &context.caps)
+        .into_iter()
+        .find(|a| a.id == ActionId::MonitoringPackages)?;
+    Some((context, action))
+}
 
 /// Why the check is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,13 +179,15 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
     let Found { check, tool } = found;
     let (dialog, body) = dialog(window, &gettext("Prometheus and Grafana"));
     body.append(&text(&check.report()));
-    let commands = monitoring::install_commands(tool.as_deref());
+    let commands = monitoring::manual_commands();
+    let native = native_action();
     if !check.ok() {
         body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
         if check.install_helps() {
-            body.append(&text(&gettext(
-                "To install them by hand, as your user (only the container tool needs an administrator):",
-            )));
+            if native.as_ref().is_some_and(|(_, a)| a.is_available()) {
+                body.append(&text(&gettext("“Install…” installs them from the packages of this system, as administrator, from the repositories already configured, after a confirmation that lists every package and file.")));
+            }
+            body.append(&text(&gettext("To install them by hand:")));
             let code = gtk::Label::builder()
                 .label(&commands)
                 .xalign(0.0)
@@ -210,22 +240,31 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         });
         row.append(&open);
     }
-    let main = match tool {
-        Some(tool) if check.install_helps() => {
+    if let Some(tool) = tool.filter(|_| check.install_helps()) {
+        let containers = gtk::Button::with_label(&gettext("In containers…"));
+        let dialog = dialog.clone();
+        let window = window.clone();
+        containers.connect_clicked(move |_| {
+            dialog.close();
+            confirm_install(&window, tool.clone());
+        });
+        row.append(&containers);
+    }
+    let main = match native.filter(|(_, a)| check.install_helps() && a.is_available()) {
+        Some((context, action)) => {
             let install = gtk::Button::builder()
                 .label(gettext("Install…"))
                 .css_classes(["suggested-action"])
                 .build();
             let dialog = dialog.clone();
-            let window = window.clone();
             install.connect_clicked(move |_| {
                 dialog.close();
-                confirm_install(&window, tool.clone());
+                crate::actions::open(&context, action.clone());
             });
             row.append(&install);
             install
         }
-        _ => {
+        None => {
             close.add_css_class("suggested-action");
             close
         }

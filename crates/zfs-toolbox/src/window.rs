@@ -139,6 +139,11 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
                 inventory.snapshots.as_ref().map_or(0, Vec::len),
             ));
         }
+        // The dialog of Prometheus and Grafana installs them through the
+        // helper of this computer.
+        if context.server.is_local() {
+            crate::monitoring::set_local(&context.actions);
+        }
         {
             let _span = timing::span("reload: overview page");
             pages.overview.show(&context, missing_zfs);
