@@ -8,13 +8,28 @@ uses [semantic versioning](https://semver.org/).
 
 ## [1.1.0] - 2026-12-04
 
-New features: Grafana from the Health page and the notification area,
-checking Prometheus and Grafana and installing them from the packages
-of the system, staying in the notification area when the window is
-closed, and starting in the notification area only.
+New features: the administrator password asked once per window,
+Grafana from the Health page and the notification area, checking
+Prometheus and Grafana and installing them from the packages of the
+system, staying in the notification area when the window is closed, and
+starting in the notification area only.
 
 ### Added
 
+- The administrator password is asked once per window: the first change
+  on this computer starts an administrator session
+  (`zfs-toolbox-helper --session`, through `pkexec`), which then starts
+  the helper for every later change, transfers included, without asking
+  again. The rights are given back when the window is closed (or hidden
+  in the notification area), with the *Administrator* button of the
+  header bar, when the screen is locked, or after 30 minutes without any
+  change; in the terminal interface, when it quits or with Ctrl+L. The
+  password is never seen nor kept by the application; every request is
+  still checked and audited (channel `pkexec-session`), and sensitive
+  operations keep their typed confirmation and ticket number. A site can
+  turn sessions off with `admin_session = false` in
+  `/etc/zfs-toolbox/helper.toml`. Remote servers are unchanged (they
+  never ask for a password).
 - Closing the window while this desktop follows no server now offers to
   stay in the notification area: “Follow and stay there” follows the
   server shown (its problems are notified on this desktop) and keeps
@@ -34,15 +49,21 @@ closed, and starting in the notification area only.
 - Prometheus and Grafana are checked when the window opens and before
   Grafana is opened: when one of them does not answer, a dialog says so
   (the metrics cannot be viewed) and offers *Install Prometheus and
-  Grafana…*. They are installed from the packages of the system, as
+  Grafana…*; it has *Don't ask again* for those who use ZFS Toolbox
+  without them. They are installed from the packages of the system, as
   administrator through the helper of this computer (polkit or the
   elevation set for it): `apt-get` on Debian and Ubuntu, `dnf` on RHEL 9
-  and derivatives. Only the repositories already configured are used,
-  never a new one: on Debian and Ubuntu Grafana is only in Grafana Labs'
-  repository, and on RHEL Prometheus only in EPEL, so without them that
-  package is left out and the result gives the commands to add its
-  repository yourself (then run the action again). The installation adds
-  a `zfs-toolbox` scrape job and the alerting rules to
+  and derivatives. On Debian and Ubuntu Grafana is only in Grafana Labs'
+  repository, and on RHEL Prometheus only in EPEL: when it is missing,
+  *Add the repository of Grafana Labs and install…* (or *Add EPEL and
+  install…*) adds it first, as a sensitive operation, after a
+  confirmation that gives its address, the files written and the
+  fingerprint of Grafana Labs' key; the downloaded key is refused if its
+  fingerprint differs. The APT source is
+  `/etc/apt/sources.list.d/grafana.sources`, in the deb822 format.
+  Refusing that confirmation leaves that package out and gives the
+  commands to add its repository yourself. The installation adds a
+  `zfs-toolbox` scrape job and the alerting rules to
   `/etc/prometheus/prometheus.yml` (a copy is saved first, the result is
   checked with `promtool` and put back when rejected), provisions a data
   source and the ZFS Toolbox dashboard in Grafana, makes a Grafana
@@ -51,12 +72,11 @@ closed, and starting in the notification area only.
   lists every package, file and service; the result says what was done.
   As a secondary option, *Install in containers instead…* installs the
   example stack as your user with Podman or Docker Compose in
-  `~/zfs-monitoring`. The start-up check can be turned off (“Don't check
-  at start-up”, or *Grafana address…*, which also sets the address of
-  Prometheus). Same check and actions in the terminal interface (*Check
-  Prometheus and Grafana*, *Install Prometheus and Grafana…*). The helper
-  keeps protocol 4: the new operation only goes to the helper of this
-  computer.
+  `~/zfs-monitoring`. The start-up check can also be turned off with
+  *Grafana address…*, which also sets the address of Prometheus. Same
+  check and actions in the terminal interface (*Check Prometheus and
+  Grafana*, *Install Prometheus and Grafana…*). The helper keeps
+  protocol 4: the new operations only go to the helper of this computer.
 - The menu of the icon in the notification area has *Open Grafana*
   (dashboard of every server), with the same check.
 - *Start-up…* in the menu of *Desktop notifications* (Automation page):

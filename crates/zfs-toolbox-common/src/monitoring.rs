@@ -26,9 +26,9 @@ use std::time::Duration;
 use gettextrs::gettext;
 
 use zfs_core::monitoring::{
-    Facts, Family, Plan, Report, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN,
-    GRAFANA_KEY_FILE, GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG,
-    PROMETHEUS_RULES, SCRAPE_JOB,
+    Facts, Family, Plan, Report, Repository, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE,
+    GRAFANA_DROP_IN, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT, GRAFANA_KEY_URL, GRAFANA_PROVIDER,
+    GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, SCRAPE_JOB,
 };
 
 use crate::grafana::GrafanaConfig;
@@ -382,10 +382,49 @@ fn elsewhere(package: &str) -> String {
     }
 }
 
+/// The label of the action that adds this repository, then installs.
+pub fn repository_action_label(repository: Repository) -> String {
+    match repository {
+        Repository::GrafanaLabs => gettext("Add the repository of Grafana Labs and install…"),
+        Repository::Epel => gettext("Add EPEL and install…"),
+    }
+}
+
+/// The fingerprint, in groups of four as gpg shows it.
+fn spaced_fingerprint() -> String {
+    GRAFANA_KEY_FINGERPRINT
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What adding the repository does, for the confirmation.
+fn repository_lines(repository: Repository) -> Vec<String> {
+    match repository {
+        Repository::GrafanaLabs => vec![
+            gettext_f("• adds the repository of Grafana Labs (https://apt.grafana.com, suite stable, component main), which provides grafana: its key is downloaded from {} over HTTPS and accepted only if its fingerprint is {} (otherwise nothing is added), then written to {};", &[GRAFANA_KEY_URL, &spaced_fingerprint(), GRAFANA_KEY_FILE]),
+            gettext_f("• writes the APT source {}, in the deb822 format, which trusts only this key:", &[GRAFANA_SOURCE_FILE]),
+            GRAFANA_SOURCE
+                .lines()
+                .map(|l| format!("    {l}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            gettext("• from then on, the updates of the system also come from this repository for the packages it provides (grafana); remove these two files to stop it;"),
+        ],
+        Repository::Epel => vec![
+            gettext("• adds EPEL (Extra Packages for Enterprise Linux), which provides prometheus: installs the package epel-release from the repositories of the system (on Rocky, Alma and CentOS Stream; on RHEL itself, EPEL also needs the CodeReady Builder repository);"),
+            gettext("• from then on, the updates of the system also come from EPEL for the packages it provides;"),
+        ],
+    }
+}
+
 /// Everything the installation from the packages does, for its
-/// confirmation: packages, files, services.
-pub fn native_description(facts: &Facts) -> String {
-    let Some(plan) = Plan::new(facts) else {
+/// confirmation: repositories (when `add_repository`), packages, files,
+/// services.
+pub fn native_description(facts: &Facts, add_repository: bool) -> String {
+    let Some(plan) = Plan::new(facts, add_repository) else {
         return gettext("Installs Prometheus and Grafana from the packages of the system (Debian, Ubuntu, RHEL and derivatives).");
     };
     let tool = match plan.family {
@@ -403,6 +442,9 @@ pub fn native_description(facts: &Facts) -> String {
             tool,
         ],
     )];
+    for repository in &plan.repositories {
+        lines.extend(repository_lines(*repository));
+    }
     if plan.packages.is_empty() {
         lines.push(gettext(
             "• Prometheus and Grafana are installed already: no package is added.",
@@ -416,9 +458,11 @@ pub fn native_description(facts: &Facts) -> String {
     for package in &plan.likely_missing {
         lines.push(gettext_f("• {}, which is probably not configured here: {} is then left out, and the commands to add that repository yourself are given;", &[&elsewhere(package), package]));
     }
-    lines.push(gettext(
-        "• no repository is added: only those already configured are used;",
-    ));
+    if plan.repositories.is_empty() {
+        lines.push(gettext(
+            "• no repository is added: only those already configured are used;",
+        ));
+    }
     lines.push(gettext_f("• Prometheus: adds the job “{}” (the exporter on 127.0.0.1:9811) and the rules {} to {}, after saving a copy next to it; the change is checked with promtool and undone if rejected;", &[SCRAPE_JOB, PROMETHEUS_RULES, PROMETHEUS_CONFIG]));
     lines.push(gettext_f("• Grafana: writes the data source {} and the ZFS Toolbox dashboard ({} and {}); existing files are kept, except the dashboard;", &[GRAFANA_DATASOURCE, GRAFANA_PROVIDER, GRAFANA_DASHBOARD_FILE]));
     if plan.grafana_local_only {
@@ -442,6 +486,15 @@ pub fn native_report_lines(output: &str) -> Vec<String> {
         return output.lines().map(str::to_owned).collect();
     };
     let mut lines = Vec::new();
+    for repository in &report.repositories {
+        lines.push(match repository {
+            Repository::GrafanaLabs => gettext_f(
+                "Repository added: Grafana Labs (key {} checked).",
+                &[&spaced_fingerprint()],
+            ),
+            Repository::Epel => gettext("Repository added: EPEL."),
+        });
+    }
     if report.packages.is_empty() && report.left_out.is_empty() {
         lines.push(gettext("No package installed: they were there already."));
     } else if !report.packages.is_empty() {
@@ -510,8 +563,11 @@ fn package_commands(family: Option<Family>, package: &str) -> String {
             gettext("# Grafana, from the repository of Grafana Labs:"),
             "sudo mkdir -p /etc/apt/keyrings".to_owned(),
             format!("wget -q -O - {GRAFANA_KEY_URL} | sudo tee {GRAFANA_KEY_FILE} > /dev/null"),
-            format!("echo \"deb [signed-by={GRAFANA_KEY_FILE}] https://apt.grafana.com stable main\" | sudo tee {GRAFANA_SOURCE_FILE}"),
-            "sudo apt-get update && sudo apt-get install --no-install-recommends grafana".to_owned(),
+            format!("sudo tee {GRAFANA_SOURCE_FILE} > /dev/null <<'EOF'"),
+            GRAFANA_SOURCE.trim_end().to_owned(),
+            "EOF".to_owned(),
+            "sudo apt-get update && sudo apt-get install --no-install-recommends grafana"
+                .to_owned(),
         ],
         (Some(Family::Debian), _) => vec![
             gettext("# Prometheus, from the repositories of the system:"),
@@ -706,6 +762,22 @@ mod tests {
             .unwrap()
             .contains("grafana"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grafana_repository_is_a_deb822_source() {
+        let text = package_commands(Some(Family::Debian), "grafana");
+        assert!(text.contains(
+            "sudo tee /etc/apt/sources.list.d/grafana.sources > /dev/null <<'EOF'\n\
+             Types: deb\n\
+             URIs: https://apt.grafana.com\n\
+             Suites: stable\n\
+             Components: main\n\
+             Signed-By: /etc/apt/keyrings/grafana.asc\n\
+             EOF\n"
+        ));
+        assert!(!text.contains(".list "));
+        assert!(!text.contains("deb ["));
     }
 
     #[test]

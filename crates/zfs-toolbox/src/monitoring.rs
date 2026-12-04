@@ -8,7 +8,7 @@
 //! Every check runs away from the window's thread: it connects to two
 //! addresses, which can take a few seconds.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -23,6 +23,16 @@ thread_local! {
     /// This computer, as last loaded in the window: the installation from
     /// the packages goes through its helper.
     static LOCAL: RefCell<Option<ActionContext>> = const { RefCell::new(None) };
+    /// An installation was chosen from the explanation: refusing its
+    /// confirmation shows the explanation again.
+    static FROM_EXPLANATION: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The confirmation of an installation was closed, confirmed or not.
+pub fn confirmation_closed(window: &gtk::Window, confirmed: bool) {
+    if FROM_EXPLANATION.with(|f| f.replace(false)) && !confirmed {
+        report(window);
+    }
 }
 
 /// Remembers this computer, each time its pages are loaded.
@@ -30,14 +40,16 @@ pub fn set_local(context: &ActionContext) {
     LOCAL.with(|l| *l.borrow_mut() = Some(context.clone()));
 }
 
-/// The installation from the packages, for this computer, with whether
-/// it can run.
-fn native_action() -> Option<(ActionContext, actions::Action)> {
+/// The installations from the packages, for this computer: from the
+/// configured repositories, and after adding the missing one when one
+/// is missing.
+fn native_actions() -> Option<(ActionContext, actions::Action, Option<actions::Action>)> {
     let context = LOCAL.with(|l| l.borrow().clone())?;
-    let action = actions::actions(&Subject::grafana(&context.server), &context.caps)
-        .into_iter()
-        .find(|a| a.id == ActionId::MonitoringPackages)?;
-    Some((context, action))
+    let list = actions::actions(&Subject::grafana(&context.server), &context.caps);
+    let find = |id| list.iter().find(|a| a.id == id).cloned();
+    let packages = find(ActionId::MonitoringPackages)?;
+    let repository = find(ActionId::MonitoringRepository).filter(|a| a.is_available());
+    Some((context, packages, repository))
 }
 
 /// Why the check is shown.
@@ -180,12 +192,15 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
     let (dialog, body) = dialog(window, &gettext("Prometheus and Grafana"));
     body.append(&text(&check.report()));
     let commands = monitoring::manual_commands();
-    let native = native_action();
+    let native = native_actions().filter(|(_, a, _)| a.is_available());
     if !check.ok() {
         body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
         if check.install_helps() {
-            if native.as_ref().is_some_and(|(_, a)| a.is_available()) {
+            if let Some((_, _, repository)) = &native {
                 body.append(&text(&gettext("“Install…” installs them from the packages of this system, as administrator, from the repositories already configured, after a confirmation that lists every package and file.")));
+                if let Some(repository) = repository {
+                    body.append(&text(&zfs_toolbox_common::i18n::gettext_f("“{}” first adds the repository that provides the missing package, after a confirmation that says what is trusted (address, key) and which files are written. Refusing comes back here.", &[repository.label.trim_end_matches('…')])));
+                }
             }
             body.append(&text(&gettext("To install them by hand:")));
             let code = gtk::Label::builder()
@@ -205,18 +220,29 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
             body.append(&gtk::Frame::builder().child(&scrolled).build());
         }
     }
-    let row = buttons();
-    if purpose == Purpose::Startup {
-        let never = gtk::Button::with_label(&gettext("Don't check at start-up"));
-        let dialog = dialog.clone();
-        never.connect_clicked(move |_| {
-            if let Err(e) = monitoring::set_check_at_start(false) {
-                eprintln!("grafana.toml: {e}");
-            }
-            dialog.close();
-        });
-        row.append(&never);
+    // For those who do without Prometheus and Grafana: no check at
+    // start-up any more, so nothing is proposed again (it can be turned
+    // back on here or in “Grafana address…”).
+    let asked = GrafanaConfig::load().checks_at_start();
+    let never = gtk::CheckButton::with_label(&gettext(
+        "Don't ask again: use ZFS Toolbox without Prometheus and Grafana",
+    ));
+    never.set_active(!asked);
+    if !check.ok() {
+        body.append(&never);
     }
+    {
+        let never = never.clone();
+        dialog.connect_close_request(move |_| {
+            if never.is_active() == asked {
+                if let Err(e) = monitoring::set_check_at_start(!never.is_active()) {
+                    eprintln!("grafana.toml: {e}");
+                }
+            }
+            glib::Propagation::Proceed
+        });
+    }
+    let row = buttons();
     if !check.ok() && check.install_helps() {
         let copy = gtk::Button::with_label(&gettext("Copy the commands"));
         let commands = commands.clone();
@@ -242,6 +268,11 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
     }
     if let Some(tool) = tool.filter(|_| check.install_helps()) {
         let containers = gtk::Button::with_label(&gettext("In containers…"));
+        never
+            .bind_property("active", &containers, "sensitive")
+            .invert_boolean()
+            .sync_create()
+            .build();
         let dialog = dialog.clone();
         let window = window.clone();
         containers.connect_clicked(move |_| {
@@ -250,19 +281,39 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         });
         row.append(&containers);
     }
-    let main = match native.filter(|(_, a)| check.install_helps() && a.is_available()) {
-        Some((context, action)) => {
-            let install = gtk::Button::builder()
-                .label(gettext("Install…"))
-                .css_classes(["suggested-action"])
-                .build();
-            let dialog = dialog.clone();
-            install.connect_clicked(move |_| {
-                dialog.close();
-                crate::actions::open(&context, action.clone());
-            });
-            row.append(&install);
-            install
+    let main = match native.filter(|_| check.install_helps()) {
+        Some((context, action, repository)) => {
+            let install_button = |label: &str, action: actions::Action| {
+                let button = gtk::Button::with_label(label);
+                let dialog = dialog.clone();
+                let context = context.clone();
+                button.connect_clicked(move |_| {
+                    FROM_EXPLANATION.with(|f| f.set(true));
+                    dialog.close();
+                    crate::actions::open(&context, action.clone());
+                });
+                // Not while “Don't ask again” is ticked.
+                never
+                    .bind_property("active", &button, "sensitive")
+                    .invert_boolean()
+                    .sync_create()
+                    .build();
+                row.append(&button);
+                button
+            };
+            let install = install_button(&gettext("Install…"), action);
+            match repository {
+                Some(repository) => {
+                    let label = repository.label.clone();
+                    let with_repository = install_button(&label, repository);
+                    with_repository.add_css_class("suggested-action");
+                    with_repository
+                }
+                None => {
+                    install.add_css_class("suggested-action");
+                    install
+                }
+            }
         }
         None => {
             close.add_css_class("suggested-action");

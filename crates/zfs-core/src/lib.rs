@@ -28,6 +28,7 @@ pub mod propinfo;
 pub mod runner;
 pub mod sendrecv;
 pub mod server;
+pub mod session;
 pub mod snapshot;
 pub mod space;
 pub mod status;

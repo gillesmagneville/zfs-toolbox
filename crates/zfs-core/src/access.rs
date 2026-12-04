@@ -469,9 +469,15 @@ fn call_helper(
 ) -> Result<String, ActionError> {
     let argv = helper_argv(runner, route)?;
     let payload = envelope_line(envelope)?;
-    let output = runner
-        .exec(&argv, Some(&payload))
-        .map_err(|e| ActionError::Failed(e.to_string()))?;
+    let output = if crate::session::applies(&runner.location(), &argv) {
+        match crate::session::spawn(&argv)? {
+            Some(child) => session_output(child, &payload)?,
+            None => runner.exec(&argv, Some(&payload)),
+        }
+    } else {
+        runner.exec(&argv, Some(&payload))
+    }
+    .map_err(|e| ActionError::Failed(e.to_string()))?;
     if let Ok(response) = serde_json::from_slice::<Response>(&output.stdout) {
         return match response {
             Response::Ok { output } => Ok(output),
@@ -479,6 +485,37 @@ fn call_helper(
         };
     }
     Err(elevation_failure(&argv[0], output.code, output.stderr))
+}
+
+/// Gives the request to a helper started by the administrator session
+/// and collects what it answers.
+fn session_output(
+    mut child: crate::session::SessionChild,
+    payload: &[u8],
+) -> Result<crate::Result<crate::runner::Output>, ActionError> {
+    use std::io::{Read, Write};
+    let failed = |e: std::io::Error| ActionError::Failed(e.to_string());
+    let mut stderr = child.stderr.take().expect("piped");
+    let errors = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
+    if let Some(mut stdin) = child.stdin.take() {
+        // A helper that refuses early may close its input: not an error.
+        let _ = stdin.write_all(payload);
+    }
+    let mut stdout = Vec::new();
+    if let Some(mut out) = child.stdout.take() {
+        out.read_to_end(&mut stdout).map_err(failed)?;
+    }
+    let code = child.wait();
+    let stderr = errors.join().unwrap_or_default();
+    Ok(Ok(crate::runner::Output {
+        code,
+        stdout,
+        stderr: stderr.trim().to_owned(),
+    }))
 }
 
 /// Performs a request on a server, through the route of its elevation.
@@ -532,7 +569,7 @@ pub fn execute(
                     | Step::StartAgent
                     | Step::TestNotify
                     | Step::ConfigureExporter(_)
-                    | Step::InstallMonitoring
+                    | Step::InstallMonitoring { .. }
                     | Step::Transfer { .. } => {
                         result = Err(ActionError::Unavailable(Unavailable::NotDelegable));
                         break;

@@ -12,3 +12,11 @@ require_ticket = "sensitive"
 # Audit log (JSON Lines, one record per request, mode 0600). Every record
 # is also sent to syslog (authpriv).
 audit_log = "/var/log/zfs-toolbox/audit.log"
+
+# Administrator session: the GTK application and the TUI ask for the
+# password once, at the first change, and keep the rights until the window
+# is closed, the user locks them, the screen is locked or 30 minutes pass
+# without any change. Every request is still checked and audited
+# (channel "pkexec-session"). false: polkit asks for every change (polkit
+# itself keeps the authorization about 5 minutes).
+admin_session = true
