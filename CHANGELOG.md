@@ -6,6 +6,14 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+New features: the administrator password asked once per window,
+Grafana from the Health page and the notification area, checking
+Prometheus and Grafana and installing them from the packages of the
+system, staying in the notification area when the window is closed, and
+starting in the notification area only.
+
 ### Added
 
 - The administrator password is asked once per window: the first change
@@ -40,52 +48,41 @@ uses [semantic versioning](https://semver.org/).
   is a graphical session, otherwise the address is shown to copy.
 - Prometheus and Grafana are checked when the window opens and before
   Grafana is opened: when one of them does not answer, a dialog says so
-  (the metrics cannot be viewed), gives the commands to install the
-  example stack by hand, and offers to install it for you, as your user,
-  with Podman or Docker Compose in `~/zfs-monitoring` (after a
-  confirmation that says what is downloaded). The start-up check can be
-  turned off (“Don't check at start-up”, or *Grafana address…*, which
-  also sets the address of Prometheus). Same check and actions in the
-  terminal interface (*Check Prometheus and Grafana*, *Install
-  Prometheus and Grafana…*).
+  (the metrics cannot be viewed) and offers *Install Prometheus and
+  Grafana…*; it has *Don't ask again* for those who use ZFS Toolbox
+  without them. They are installed from the packages of the system, as
+  administrator through the helper of this computer (polkit or the
+  elevation set for it): `apt-get` on Debian and Ubuntu, `dnf` on RHEL 9
+  and derivatives. On Debian and Ubuntu Grafana is only in Grafana Labs'
+  repository, and on RHEL Prometheus only in EPEL: when it is missing,
+  *Add the repository of Grafana Labs and install…* (or *Add EPEL and
+  install…*) adds it first, as a sensitive operation, after a
+  confirmation that gives its address, the files written and the
+  fingerprint of Grafana Labs' key; the downloaded key is refused if its
+  fingerprint differs. The APT source is
+  `/etc/apt/sources.list.d/grafana.sources`, in the deb822 format.
+  Refusing that confirmation leaves that package out and gives the
+  commands to add its repository yourself. The installation adds a
+  `zfs-toolbox` scrape job and the alerting rules to
+  `/etc/prometheus/prometheus.yml` (a copy is saved first, the result is
+  checked with `promtool` and put back when rejected), provisions a data
+  source and the ZFS Toolbox dashboard in Grafana, makes a Grafana
+  installed now listen on 127.0.0.1 only, starts the exporter when it is
+  not set up, and enables and restarts the services. The confirmation
+  lists every package, file and service; the result says what was done.
+  As a secondary option, *Install in containers instead…* installs the
+  example stack as your user with Podman or Docker Compose in
+  `~/zfs-monitoring`. The start-up check can also be turned off with
+  *Grafana address…*, which also sets the address of Prometheus. Same
+  check and actions in the terminal interface (*Check Prometheus and
+  Grafana*, *Install Prometheus and Grafana…*). The helper keeps
+  protocol 4: the new operations only go to the helper of this computer.
 - The menu of the icon in the notification area has *Open Grafana*
   (dashboard of every server), with the same check.
 - *Start-up…* in the menu of *Desktop notifications* (Automation page):
   ZFS Toolbox can start in the notification area only, without its
   window, when this desktop follows a server; without a notification
   area, the window opens after a few seconds.
-
-### Changed
-
-- *Install Prometheus and Grafana…* now installs them from the packages
-  of the system, as administrator through the helper of this computer
-  (polkit or the elevation set for it), instead of containers: `apt-get`
-  on Debian and Ubuntu, `dnf` on RHEL 9 and derivatives. It uses the
-  repositories already configured: on Debian and Ubuntu Grafana is only
-  in Grafana Labs' repository, and on RHEL Prometheus only in EPEL, so
-  without them that package is left out and the result gives the
-  commands to add its repository yourself (on Debian and Ubuntu an APT
-  source `/etc/apt/sources.list.d/grafana.sources` in the deb822 format,
-  not a `.list` file). When it is missing, *Add the repository of
-  Grafana Labs and install…* (or *Add EPEL and install…*) adds it first,
-  as a sensitive operation, after a confirmation that gives its address,
-  the files written and the fingerprint of Grafana Labs' key; the
-  downloaded key is refused if its fingerprint differs. Refusing that
-  confirmation comes back to the explanation and the manual commands. The
-  dialog that says Prometheus or Grafana is missing has *Don't ask
-  again* (instead of the *Don't check at start-up* button), for those
-  who use ZFS Toolbox without them. The installation adds a `zfs-toolbox` scrape job and
-  the alerting rules to `/etc/prometheus/prometheus.yml` (a copy is saved
-  first, the result is checked with `promtool` and put back when
-  rejected), provisions a data source and the ZFS Toolbox dashboard in
-  Grafana, makes a Grafana installed now listen on 127.0.0.1 only, starts
-  the exporter when it is not set up, and enables and restarts the
-  services. The confirmation lists every package, file and service; the
-  result says what was done. The containers (Podman or Docker Compose in
-  `~/zfs-monitoring`) remain available as *Install in containers
-  instead…* and *In containers…* in the dialog. Same actions in the
-  terminal interface. The helper keeps protocol 4: the new operation
-  only goes to the helper of this computer.
 
 ### Fixed
 
@@ -251,6 +248,7 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.0.0

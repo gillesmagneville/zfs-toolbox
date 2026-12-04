@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.1.0" date="2026-12-04">
+      <description translatable="no">
+        <p>New features: the administrator password is asked once per window; an Open Grafana button on the Health page and in the notification area menu; Prometheus and Grafana are checked and can be installed from the packages of the system (apt or dnf; Grafana Labs' repository or EPEL added after a confirmation with the key fingerprint), with containers as a secondary option; closing the window offers to stay in the notification area; ZFS Toolbox can start in the notification area only. Fixed escaped characters in full-page message titles.</p>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-03">
       <description translatable="no">
         <p>Corrective version: the Actions menus open at once and scroll; the window stays responsive with many snapshots; Datasets badges sit left of the menu button; the Health page shows the usable space and fill behind its orange summary; the .deb package version has no Debian revision.</p>
