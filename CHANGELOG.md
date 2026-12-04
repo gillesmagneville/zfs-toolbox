@@ -60,12 +60,21 @@ uses [semantic versioning](https://semver.org/).
 - *Install Prometheus and Grafana…* now installs them from the packages
   of the system, as administrator through the helper of this computer
   (polkit or the elevation set for it), instead of containers: `apt-get`
-  on Debian and Ubuntu, `dnf` on RHEL 9 and derivatives. Only the
-  repositories already configured are used, never a new one: on Debian
-  and Ubuntu Grafana is only in Grafana Labs' repository, and on RHEL
-  Prometheus only in EPEL, so without them that package is left out and
-  the result gives the commands to add its repository yourself (then run
-  the action again). The installation adds a `zfs-toolbox` scrape job and
+  on Debian and Ubuntu, `dnf` on RHEL 9 and derivatives. It uses the
+  repositories already configured: on Debian and Ubuntu Grafana is only
+  in Grafana Labs' repository, and on RHEL Prometheus only in EPEL, so
+  without them that package is left out and the result gives the
+  commands to add its repository yourself (on Debian and Ubuntu an APT
+  source `/etc/apt/sources.list.d/grafana.sources` in the deb822 format,
+  not a `.list` file). When it is missing, *Add the repository of
+  Grafana Labs and install…* (or *Add EPEL and install…*) adds it first,
+  as a sensitive operation, after a confirmation that gives its address,
+  the files written and the fingerprint of Grafana Labs' key; the
+  downloaded key is refused if its fingerprint differs. Refusing that
+  confirmation comes back to the explanation and the manual commands. The
+  dialog that says Prometheus or Grafana is missing has *Don't ask
+  again* (instead of the *Don't check at start-up* button), for those
+  who use ZFS Toolbox without them. The installation adds a `zfs-toolbox` scrape job and
   the alerting rules to `/etc/prometheus/prometheus.yml` (a copy is saved
   first, the result is checked with `promtool` and put back when
   rejected), provisions a data source and the ZFS Toolbox dashboard in

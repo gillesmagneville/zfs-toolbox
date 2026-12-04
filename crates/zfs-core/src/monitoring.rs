@@ -7,10 +7,13 @@
 //!
 //! - the packages `prometheus` and `grafana`, with `apt-get` (Debian,
 //!   Ubuntu) or `dnf` (RHEL 9 and derivatives);
-//! - only from the repositories already configured: no repository is
-//!   ever added. A package that none provides is left out, and the
-//!   application gives the commands to add its repository by hand
-//!   (Grafana Labs' on Debian and Ubuntu, EPEL for Prometheus on RHEL);
+//! - from the repositories already configured, unless the user confirmed
+//!   adding the repository of a package that none provides: Grafana
+//!   Labs' on Debian and Ubuntu (its key is checked against
+//!   [`GRAFANA_KEY_FINGERPRINT`], the source is written in the deb822
+//!   format), EPEL for Prometheus on RHEL. Otherwise that package is left
+//!   out, and the application gives the commands to add its repository
+//!   by hand;
 //! - a scrape job for the exporter (127.0.0.1:9811) and its alerting rules
 //!   in the configuration of Prometheus (saved first, checked with
 //!   `promtool`, restored when the check fails);
@@ -37,6 +40,27 @@ pub enum Family {
     RedHat,
 }
 
+/// A repository added for a missing package, only when the user confirmed
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Repository {
+    /// apt.grafana.com, signed by Grafana Labs' key.
+    GrafanaLabs,
+    /// Extra Packages for Enterprise Linux (package `epel-release`).
+    Epel,
+}
+
+impl Repository {
+    /// The package it provides here.
+    pub fn provides(self) -> &'static str {
+        match self {
+            Repository::GrafanaLabs => "grafana",
+            Repository::Epel => "prometheus",
+        }
+    }
+}
+
 pub const PROMETHEUS_CONFIG: &str = "/etc/prometheus/prometheus.yml";
 pub const PROMETHEUS_RULES: &str = "/etc/prometheus/zfs-toolbox-alerts.yml";
 pub const GRAFANA_DATASOURCE: &str = "/etc/grafana/provisioning/datasources/zfs-toolbox.yml";
@@ -47,10 +71,21 @@ pub const GRAFANA_DASHBOARD_FILE: &str =
 /// Makes Grafana listen on 127.0.0.1 only (`GF_SERVER_HTTP_ADDR`).
 pub const GRAFANA_DROP_IN: &str = "/etc/systemd/system/grafana-server.service.d/zfs-toolbox.conf";
 pub const GRAFANA_KEY_URL: &str = "https://apt.grafana.com/gpg.key";
+/// Fingerprint of the key that signs apt.grafana.com since August 2023,
+/// as published on https://apt.grafana.com and in Grafana Labs' notice
+/// of its rotation. A downloaded key with another fingerprint is refused.
+pub const GRAFANA_KEY_FINGERPRINT: &str = "B53AE77BADB630A683046005963FA27710458545";
 pub const GRAFANA_KEY_FILE: &str = "/etc/apt/keyrings/grafana.asc";
-pub const GRAFANA_SOURCE_FILE: &str = "/etc/apt/sources.list.d/grafana.list";
-pub const GRAFANA_SOURCE: &str =
-    "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n";
+/// In the deb822 format (`.sources`), the current one of APT, not the
+/// one-line `.list` format.
+pub const GRAFANA_SOURCE_FILE: &str = "/etc/apt/sources.list.d/grafana.sources";
+pub const GRAFANA_SOURCE: &str = "\
+Types: deb
+URIs: https://apt.grafana.com
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/grafana.asc
+";
 pub const PROMETHEUS_SERVICE: &str = "prometheus.service";
 pub const GRAFANA_SERVICE: &str = "grafana-server.service";
 /// Name of the scrape job added to Prometheus.
@@ -155,12 +190,39 @@ impl Facts {
     }
 }
 
-/// Whether an APT source list uses Grafana Labs' repository.
+/// Whether an APT source file uses Grafana Labs' repository, in the
+/// deb822 format (`.sources`) or the one-line format (`.list`). A deb822
+/// stanza with `Enabled: no` does not count.
 fn mentions_grafana_repository(text: &str) -> bool {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with('#'))
-        .any(|l| l.contains("apt.grafana.com") || l.contains("packages.grafana.com"))
+    let grafana = |l: &str| l.contains("apt.grafana.com") || l.contains("packages.grafana.com");
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.starts_with('#'));
+    let mut stanza_grafana = false;
+    let mut stanza_disabled = false;
+    loop {
+        let line = lines.next();
+        match line {
+            None | Some("") => {
+                if stanza_grafana && !stanza_disabled {
+                    return true;
+                }
+                if line.is_none() {
+                    return false;
+                }
+                stanza_grafana = false;
+                stanza_disabled = false;
+            }
+            Some(l) => {
+                stanza_grafana |= grafana(l);
+                if let Some(value) = l
+                    .split_once(':')
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("enabled"))
+                    .map(|(_, value)| value.trim())
+                {
+                    stanza_disabled = value.eq_ignore_ascii_case("no");
+                }
+            }
+        }
+    }
 }
 
 /// A value of `/etc/os-release`, without its quotes.
@@ -193,10 +255,13 @@ pub fn family(os_release: &str) -> Option<Family> {
     }
 }
 
-/// What the installation does, decided from the [`Facts`].
+/// What the installation does, decided from the [`Facts`] and whether the
+/// user confirmed adding a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub family: Family,
+    /// Repositories added first (only when the user confirmed it).
+    pub repositories: Vec<Repository>,
     /// Packages to install (those already installed are kept as they
     /// are), when a configured repository provides them.
     pub packages: Vec<&'static str>,
@@ -213,17 +278,13 @@ pub struct Plan {
 
 impl Plan {
     /// `None` when the system is not handled.
-    pub fn new(facts: &Facts) -> Option<Self> {
+    pub fn new(facts: &Facts, add_repository: bool) -> Option<Self> {
         let family = facts.family?;
-        // Debian 12 and Ubuntu (universe) have prometheus; Grafana is only
-        // in Grafana Labs' repository. RHEL 9 has grafana in AppStream;
-        // Prometheus is in EPEL.
-        let (outside, has_repository) = match family {
-            Family::Debian => ("grafana", facts.grafana_repository),
-            Family::RedHat => ("prometheus", facts.epel),
-        };
+        let (needs, has_repository) = needed_repository(family, facts);
+        let outside = needs.provides();
         let mut plan = Plan {
             family,
+            repositories: Vec::new(),
             packages: Vec::new(),
             likely_missing: Vec::new(),
             grafana_local_only: false,
@@ -238,18 +299,150 @@ impl Plan {
             }
             plan.packages.push(package);
             if package == outside && !has_repository {
-                plan.likely_missing.push(package);
+                if add_repository {
+                    plan.repositories.push(needs);
+                } else {
+                    plan.likely_missing.push(package);
+                }
             }
         }
         plan.grafana_local_only = plan.packages.contains(&"grafana");
         Some(plan)
     }
+
+    /// The repository that adding would bring, when a package to install
+    /// is most likely in no configured repository.
+    pub fn repository_needed(facts: &Facts) -> Option<Repository> {
+        Plan::new(facts, true)?.repositories.first().copied()
+    }
+}
+
+/// The repository outside the distribution, and whether it is set up.
+/// Debian 12 and Ubuntu (universe) have prometheus; Grafana is only in
+/// Grafana Labs' repository. RHEL 9 has grafana in AppStream; Prometheus
+/// is in EPEL.
+fn needed_repository(family: Family, facts: &Facts) -> (Repository, bool) {
+    match family {
+        Family::Debian => (Repository::GrafanaLabs, facts.grafana_repository),
+        Family::RedHat => (Repository::Epel, facts.epel),
+    }
+}
+
+/// The fingerprint (version 4, upper-case hexadecimal) of the primary key
+/// of an ASCII-armored OpenPGP public key, `None` when the text is not
+/// one. Only the first primary key counts: a file with several is
+/// refused.
+pub fn armored_key_fingerprint(text: &str) -> Option<String> {
+    use base64::Engine as _;
+    use sha1::Digest as _;
+    let text = text.trim();
+    if text.len() > 64 * 1024 {
+        return None;
+    }
+    let body = text
+        .strip_prefix("-----BEGIN PGP PUBLIC KEY BLOCK-----")?
+        .strip_suffix("-----END PGP PUBLIC KEY BLOCK-----")?;
+    // Headers end at the first empty line; the checksum line starts
+    // with '='.
+    let mut lines = body.lines().map(str::trim);
+    let mut data = String::new();
+    let mut in_headers = true;
+    for line in lines.by_ref() {
+        if in_headers {
+            if line.is_empty() {
+                in_headers = false;
+            } else if !line.contains(':') {
+                in_headers = false;
+                data.push_str(line);
+            }
+            continue;
+        }
+        if line.starts_with('=') {
+            break;
+        }
+        data.push_str(line);
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    let mut primary: Vec<&[u8]> = Vec::new();
+    let mut rest = bytes.as_slice();
+    while let Some((&tag, after)) = rest.split_first() {
+        if tag & 0x80 == 0 {
+            return None;
+        }
+        let (kind, length, after) = if tag & 0x40 != 0 {
+            // New format.
+            let kind = tag & 0x3f;
+            let (&first, after) = after.split_first()?;
+            match first {
+                0..=191 => (kind, first as usize, after),
+                192..=223 => {
+                    let (&second, after) = after.split_first()?;
+                    (
+                        kind,
+                        ((first as usize - 192) << 8) + second as usize + 192,
+                        after,
+                    )
+                }
+                255 => {
+                    let four = after.get(..4)?;
+                    let length = u32::from_be_bytes(four.try_into().ok()?) as usize;
+                    (kind, length, &after[4..])
+                }
+                // Partial lengths are not used by keys.
+                _ => return None,
+            }
+        } else {
+            // Old format.
+            let kind = (tag >> 2) & 0x0f;
+            let (length, after) = match tag & 0x03 {
+                0 => (*after.first()? as usize, after.get(1..)?),
+                1 => (
+                    u16::from_be_bytes(after.get(..2)?.try_into().ok()?) as usize,
+                    after.get(2..)?,
+                ),
+                2 => (
+                    u32::from_be_bytes(after.get(..4)?.try_into().ok()?) as usize,
+                    after.get(4..)?,
+                ),
+                _ => return None,
+            };
+            (kind, length, after)
+        };
+        let packet = after.get(..length)?;
+        if kind == 6 {
+            primary.push(packet);
+        }
+        rest = &after[length..];
+    }
+    let [packet] = primary.as_slice() else {
+        return None;
+    };
+    // Version 4 only: 0x99, two-byte length, then the packet.
+    if packet.first() != Some(&4) || packet.len() > u16::MAX as usize {
+        return None;
+    }
+    let mut hasher = sha1::Sha1::new();
+    hasher.update([0x99]);
+    hasher.update((packet.len() as u16).to_be_bytes());
+    hasher.update(packet);
+    Some(
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect(),
+    )
 }
 
 /// What the helper did, sent back as JSON so that the application can
 /// say it in the user's language.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
+    /// Repositories added (the user confirmed it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<Repository>,
     pub packages: Vec<String>,
     /// Not installed: no configured repository provides them.
     pub left_out: Vec<String>,
@@ -410,7 +603,7 @@ scrape_configs:
 
     #[test]
     fn plans_debian() {
-        let plan = Plan::new(&facts(Family::Debian)).unwrap();
+        let plan = Plan::new(&facts(Family::Debian), false).unwrap();
         assert_eq!(plan.packages, vec!["prometheus", "grafana"]);
         assert_eq!(plan.likely_missing, vec!["grafana"]);
         assert!(plan.grafana_local_only && plan.start_exporter);
@@ -420,22 +613,87 @@ scrape_configs:
             exporter_configured: true,
             ..facts(Family::Debian)
         };
-        let plan = Plan::new(&f).unwrap();
+        let plan = Plan::new(&f, false).unwrap();
         assert!(plan.likely_missing.is_empty() && !plan.start_exporter);
     }
 
     #[test]
+    fn adds_a_repository_only_when_confirmed() {
+        let f = facts(Family::Debian);
+        assert_eq!(Plan::repository_needed(&f), Some(Repository::GrafanaLabs));
+        let plan = Plan::new(&f, true).unwrap();
+        assert_eq!(plan.repositories, vec![Repository::GrafanaLabs]);
+        assert_eq!(plan.packages, vec!["prometheus", "grafana"]);
+        assert!(plan.likely_missing.is_empty());
+        let plan = Plan::new(&f, false).unwrap();
+        assert!(plan.repositories.is_empty());
+        let f = facts(Family::RedHat);
+        assert_eq!(Plan::repository_needed(&f), Some(Repository::Epel));
+        let with_epel = Facts { epel: true, ..f };
+        assert_eq!(Plan::repository_needed(&with_epel), None);
+        assert!(Plan::new(&with_epel, true).unwrap().repositories.is_empty());
+        let installed = Facts {
+            grafana_installed: true,
+            ..facts(Family::Debian)
+        };
+        assert_eq!(Plan::repository_needed(&installed), None);
+    }
+
+    #[test]
+    fn adding_a_repository_is_sensitive_and_compatible() {
+        use crate::ops::{OperationClass, Request};
+        let plain: Request = serde_json::from_str(r#"{"op":"monitoring-install"}"#).unwrap();
+        assert_eq!(
+            plain,
+            Request::MonitoringInstall {
+                add_repository: false
+            }
+        );
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"op":"monitoring-install"}"#
+        );
+        assert_eq!(plain.class(), OperationClass::Standard);
+        let with = Request::MonitoringInstall {
+            add_repository: true,
+        };
+        assert_eq!(
+            serde_json::to_string(&with).unwrap(),
+            r#"{"op":"monitoring-install","add_repository":true}"#
+        );
+        assert_eq!(with.class(), OperationClass::Sensitive);
+    }
+
+    #[test]
+    fn fingerprints_keys() {
+        // A test key made with gpg, and its fingerprint as gpg shows it.
+        let key = include_str!("../tests/data/test-key.asc");
+        let fingerprint = include_str!("../tests/data/test-key.fpr").trim();
+        assert_eq!(armored_key_fingerprint(key).as_deref(), Some(fingerprint));
+        assert_eq!(armored_key_fingerprint("<html>"), None);
+        assert_eq!(
+            armored_key_fingerprint(
+                "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nabc\n-----END PGP PUBLIC KEY BLOCK-----\n"
+            ),
+            None
+        );
+        // Two primary keys in one file: refused.
+        let two = include_str!("../tests/data/two-keys.asc");
+        assert_eq!(armored_key_fingerprint(two), None);
+    }
+
+    #[test]
     fn plans_red_hat() {
-        let plan = Plan::new(&facts(Family::RedHat)).unwrap();
+        let plan = Plan::new(&facts(Family::RedHat), false).unwrap();
         assert_eq!(plan.likely_missing, vec!["prometheus"]);
         let installed = Facts {
             prometheus_installed: true,
             grafana_installed: true,
             ..facts(Family::RedHat)
         };
-        let plan = Plan::new(&installed).unwrap();
+        let plan = Plan::new(&installed, false).unwrap();
         assert!(plan.packages.is_empty() && !plan.grafana_local_only);
-        assert!(Plan::new(&Facts::default()).is_none());
+        assert!(Plan::new(&Facts::default(), true).is_none());
     }
 
     #[test]
@@ -470,8 +728,20 @@ scrape_configs:
     #[test]
     fn finds_the_grafana_repository() {
         assert!(mentions_grafana_repository(GRAFANA_SOURCE));
+        assert!(mentions_grafana_repository(
+            "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+        ));
         assert!(!mentions_grafana_repository(
             "# deb https://apt.grafana.com stable main\n"
+        ));
+        assert!(!mentions_grafana_repository(&format!(
+            "{GRAFANA_SOURCE}Enabled: no\n"
+        )));
+        assert!(mentions_grafana_repository(&format!(
+            "Types: deb\nURIs: http://deb.debian.org/debian\nEnabled: no\n\n{GRAFANA_SOURCE}"
+        )));
+        assert!(!mentions_grafana_repository(
+            "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble\n"
         ));
         let root = std::env::temp_dir().join(format!("zt-facts-{}", std::process::id()));
         std::fs::create_dir_all(root.join("etc/apt/sources.list.d")).unwrap();
@@ -481,7 +751,7 @@ scrape_configs:
         )
         .unwrap();
         std::fs::write(
-            root.join("etc/apt/sources.list.d/grafana.list"),
+            root.join("etc/apt/sources.list.d/grafana.sources"),
             GRAFANA_SOURCE,
         )
         .unwrap();

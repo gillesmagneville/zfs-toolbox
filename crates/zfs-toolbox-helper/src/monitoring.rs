@@ -11,10 +11,11 @@ use std::path::Path;
 use zfs_core::helper::Response;
 use zfs_core::metrics::DEFAULT_LISTEN;
 use zfs_core::monitoring::{
-    configure_prometheus, Facts, Family, Plan, Report, DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR,
-    GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT,
-    GRAFANA_PROVIDER, GRAFANA_SERVICE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE,
-    PROVIDER_YAML,
+    armored_key_fingerprint, configure_prometheus, Facts, Family, Plan, Report, Repository,
+    DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE,
+    GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT,
+    GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SERVICE, GRAFANA_SOURCE, GRAFANA_SOURCE_FILE,
+    PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE, PROVIDER_YAML,
 };
 
 use super::{configure_exporter, failed, systemctl, write_atomically};
@@ -93,11 +94,91 @@ fn available(plan: &Plan, package: &str) -> Result<bool, Response> {
     }
 }
 
-/// Installs the packages that the configured repositories provide; never
-/// adds a repository.
+/// Adds Grafana Labs' repository: its key, downloaded over HTTPS and
+/// refused unless its fingerprint is the published one, and a deb822
+/// source that trusts only this key.
+fn add_grafana_labs(report: &mut Report) -> Result<(), Response> {
+    let key = if let Some(curl) = program(&["curl"]) {
+        run(
+            &curl,
+            &[
+                "-fsSL",
+                "--proto",
+                "=https",
+                "--max-time",
+                "60",
+                GRAFANA_KEY_URL,
+            ],
+        )?
+    } else if let Some(wget) = program(&["wget"]) {
+        run(
+            &wget,
+            &[
+                "-q",
+                "-O",
+                "-",
+                "--https-only",
+                "--timeout=60",
+                GRAFANA_KEY_URL,
+            ],
+        )?
+    } else {
+        return Err(failed(
+            "neither curl nor wget is installed: the key of Grafana Labs cannot be downloaded",
+        ));
+    };
+    match armored_key_fingerprint(&key) {
+        Some(fingerprint) if fingerprint == GRAFANA_KEY_FINGERPRINT => {}
+        Some(fingerprint) => {
+            return Err(failed(format!(
+                "{GRAFANA_KEY_URL} gave a key with the fingerprint {fingerprint}, not the expected {GRAFANA_KEY_FINGERPRINT}: nothing was added. Check https://apt.grafana.com before adding the repository by hand."
+            )))
+        }
+        None => {
+            return Err(failed(format!(
+                "{GRAFANA_KEY_URL} did not give one OpenPGP public key: nothing was added"
+            )))
+        }
+    }
+    let keyrings = Path::new(GRAFANA_KEY_FILE)
+        .parent()
+        .unwrap_or(Path::new("/etc/apt/keyrings"));
+    std::fs::create_dir_all(keyrings)
+        .map_err(|e| failed(format!("{}: {e}", keyrings.display())))?;
+    write_atomically(GRAFANA_KEY_FILE, key.as_bytes(), 0o644)?;
+    write_atomically(GRAFANA_SOURCE_FILE, GRAFANA_SOURCE.as_bytes(), 0o644)?;
+    report.files.push(GRAFANA_KEY_FILE.to_owned());
+    report.files.push(GRAFANA_SOURCE_FILE.to_owned());
+    Ok(())
+}
+
+/// Adds EPEL, from the package `epel-release` of the distribution's own
+/// repositories (Rocky, Alma, CentOS Stream: extras).
+fn add_epel() -> Result<(), Response> {
+    let dnf = program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?;
+    run(&dnf, &["install", "-y", "epel-release"]).map(|_| ()).map_err(|e| {
+        let detail = match e {
+            Response::Error { detail, .. } => detail,
+            Response::Ok { output } => output,
+        };
+        failed(format!(
+            "{detail}\nOn RHEL itself, EPEL needs the CodeReady Builder repository and the epel-release package of https://docs.fedoraproject.org/en-US/epel/"
+        ))
+    })
+}
+
+/// Adds the repositories that the user confirmed, then installs the
+/// packages that the repositories provide.
 fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     if plan.packages.is_empty() {
         return Ok(());
+    }
+    for repository in &plan.repositories {
+        match repository {
+            Repository::GrafanaLabs => add_grafana_labs(report)?,
+            Repository::Epel => add_epel()?,
+        }
+        report.repositories.push(*repository);
     }
     let tool = match plan.family {
         Family::Debian => {
@@ -204,9 +285,9 @@ fn set_up_grafana(plan: &Plan, report: &mut Report) -> Result<(), Response> {
 
 /// Installs and sets up Prometheus and Grafana; returns the [`Report`] as
 /// JSON.
-pub fn install() -> Result<String, Response> {
+pub fn install(add_repository: bool) -> Result<String, Response> {
     let facts = Facts::gather();
-    let plan = Plan::new(&facts).ok_or_else(|| {
+    let plan = Plan::new(&facts, add_repository).ok_or_else(|| {
         failed(format!(
             "{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf)",
             if facts.system.is_empty() {
