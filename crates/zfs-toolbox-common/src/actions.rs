@@ -126,6 +126,30 @@ pub enum Subject {
         /// Whether the user timer runs.
         active: bool,
     },
+    /// The link to the Grafana dashboard, from this computer.
+    Grafana {
+        /// Name of the server in the list.
+        server: String,
+        /// Address of Grafana (empty: not set).
+        url: String,
+        /// Value of the dashboard's `instance` variable for this server.
+        instance: String,
+        /// The address opened, when Grafana's is known.
+        link: Option<String>,
+    },
+}
+
+impl Subject {
+    /// The Grafana link of a server, as set on this computer.
+    pub fn grafana(server: &str) -> Self {
+        let config = crate::grafana::GrafanaConfig::load();
+        Subject::Grafana {
+            server: server.to_owned(),
+            url: config.url.clone().unwrap_or_default(),
+            instance: config.instance(server).unwrap_or_default().to_owned(),
+            link: config.link(server),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +210,8 @@ pub enum ActionId {
     AlertsSet,
     NotifyTest,
     GrafanaSave,
+    GrafanaOpen,
+    GrafanaSet,
     DesktopFollow,
     DesktopUnfollow,
     DesktopTest,
@@ -226,6 +252,8 @@ impl ActionId {
         matches!(
             self,
             ActionId::GrafanaSave
+                | ActionId::GrafanaOpen
+                | ActionId::GrafanaSet
                 | ActionId::DesktopFollow
                 | ActionId::DesktopUnfollow
                 | ActionId::DesktopTest
@@ -1154,7 +1182,7 @@ fn build(
             }
         }
         Send | Receive | ReceiveAbort => return crate::sendrecv::request(subject, id, values),
-        GrafanaSave | DesktopFollow | DesktopUnfollow | DesktopTest => {
+        GrafanaSave | GrafanaOpen | GrafanaSet | DesktopFollow | DesktopUnfollow | DesktopTest => {
             return Err(gettext("This action runs on this computer."))
         }
     })
@@ -1193,6 +1221,15 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
             crate::desktop::follow(server, false)
         }
         (_, ActionId::DesktopTest) => crate::desktop::test(),
+        (
+            Subject::Grafana {
+                link: Some(link), ..
+            },
+            ActionId::GrafanaOpen,
+        ) => crate::grafana::open(link),
+        (Subject::Grafana { server, .. }, ActionId::GrafanaSet) => {
+            crate::grafana::set(server, value(values, "url"), value(values, "instance"))
+        }
         _ => Err(gettext("This action runs on the server.")),
     }
 }
@@ -1455,7 +1492,13 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
         .map(|d| {
             if d.id.is_local() {
                 let availability = match d.id {
-                    ActionId::GrafanaSave => Ok(()),
+                    ActionId::GrafanaSave | ActionId::GrafanaSet => Ok(()),
+                    ActionId::GrafanaOpen => match subject {
+                        Subject::Grafana { link: Some(_), .. } => Ok(()),
+                        _ => Err(gettext(
+                            "Set the address of Grafana first (Grafana address…).",
+                        )),
+                    },
                     _ => crate::desktop::unavailable_reason().map_or(Ok(()), Err),
                 };
                 return Action {
@@ -1812,6 +1855,16 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 with_help(text("space_critical", gettext("Usable space used from which a critical alert is sent (%)"), alerts.space_critical.to_string()), gettext("Must be above the warning. Recommended: 90% (writes fail once nothing is left). 0 turns it off.")),
                 with_help(text("capacity", gettext("Raw fill of the pool from which it is reported (%)"), alerts.capacity.to_string()), gettext("CAP of zpool list: the blocks really written, without reservations. 0 turns the check off.")),
                 with_help(text("scrub_days", gettext("Days without a scrub before a pool is reported"), alerts.scrub_days.to_string()), gettext("0 turns the check off. A pool never scrubbed is reported once the agent has known it for that long.")),
+            ]),
+        ],
+        Subject::Grafana { url, instance, .. } => vec![
+            draft(GrafanaOpen, gettext("Open Grafana"), gettext("Opens the ZFS Toolbox dashboard of this server in the browser of this computer: the history of its pools, disks, scrubs, space, snapshots, ARC and jobs.")),
+            draft(GrafanaSet, gettext("Grafana address…"), gettext("Where this computer opens Grafana, for every server, and which instance of the dashboard shows this one. Stored for the user of this session.")).fields(vec![
+                with_help(text("url", gettext("Address of Grafana"), if url.is_empty() { crate::grafana::EXAMPLE_URL.to_owned() } else { url.clone() }), gettext_f("For example {} (the example stack), or the address of the dashboard itself. Empty: removes the link.", &[crate::grafana::EXAMPLE_URL])),
+                with_help(text("instance", gettext("Instance of this server"), instance.clone()), gettext("The Prometheus target of this server's exporter, for example nas.example.org:9811, as listed in the dashboard's Instance menu. Empty: every server.")),
+            ]),
+            draft(GrafanaSave, gettext("Save the Grafana dashboard…"), gettext("Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in Grafana (Dashboards, New, Import) and choose the Prometheus data source that collects this exporter.")).fields(vec![
+                text("path", gettext("File"), default_dashboard_path()),
             ]),
         ],
         Subject::Desktop { followed, active, .. } => {
@@ -2479,6 +2532,12 @@ mod tests {
                 server: "nas".into(),
                 followed: false,
                 active: false,
+            },
+            Subject::Grafana {
+                server: "nas".into(),
+                url: String::new(),
+                instance: String::new(),
+                link: None,
             },
             Subject::SnapshotPolicy(Box::new(SnapshotPolicy {
                 dataset: "tank/home".into(),

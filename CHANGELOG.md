@@ -6,6 +6,18 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Health page: a *Grafana* row with an *Open Grafana* button opens the
+  ZFS Toolbox dashboard of the server in the browser, filtered on its
+  instance when one is set. Its “⋮” menu sets the address of Grafana
+  (for every server) and the instance of this server, stored in
+  `~/.config/zfs-toolbox/grafana.toml` (an administrator can set them in
+  `/etc/zfs-toolbox/grafana.toml`), and saves the dashboard. Without an
+  address, the button asks for it. In the terminal interface, the same
+  row and actions are at the top of Health: the browser opens when there
+  is a graphical session, otherwise the address is shown to copy.
+
 ## [1.0.1] - 2026-12-03
 
 Corrective version: the Actions menus, the window with many snapshots,

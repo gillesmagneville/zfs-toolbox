@@ -296,7 +296,7 @@ pub fn items(
         Tab::Tuning => tuning_items(inventory),
         Tab::Datasets => datasets_items(inventory),
         Tab::Snapshots => snapshots_items(inventory, sendrecv::peers(servers, server)),
-        Tab::Health => health_items(inventory),
+        Tab::Health => health_items(server, inventory),
         Tab::Automation => automation_items(server, inventory),
         Tab::Configuration => configuration_items(),
         Tab::Servers => unreachable!(),
@@ -728,7 +728,25 @@ fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
     items
 }
 
-fn health_items(inventory: &Inventory) -> Vec<Item> {
+/// The link to the Grafana dashboard of the server, at the top of Health.
+fn grafana_item(server: &Server) -> Item {
+    let subject = Subject::grafana(&server.name);
+    let Subject::Grafana { link, .. } = &subject else {
+        unreachable!()
+    };
+    let status = zfs_toolbox_common::grafana::status(link.as_deref());
+    Item::row("Grafana".to_owned(), status.clone(), None)
+        .with_details(vec![
+            ("Grafana".to_owned(), status),
+            (
+                gettext("Setting up"),
+                zfs_toolbox_common::grafana::setup_help(),
+            ),
+        ])
+        .with_subject(subject)
+}
+
+fn health_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
     let statuses = match &inventory.statuses {
         Ok(statuses) => statuses,
         Err(detail) => return section_error(detail),
@@ -738,7 +756,7 @@ fn health_items(inventory: &Inventory) -> Vec<Item> {
     }
     let limits = tone::limits(inventory);
     let now = tone::now();
-    let mut items = vec![summary_item(inventory), Item::blank()];
+    let mut items = vec![summary_item(inventory), grafana_item(server), Item::blank()];
     for status in statuses {
         let device_errors = status.device_errors();
         let pool = inventory

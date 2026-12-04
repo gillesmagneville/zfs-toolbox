@@ -760,7 +760,53 @@ fn snapshot_row(actions: &ActionContext, row: SnapshotRow) -> adw::ActionRow {
 
 // ----- Health ------------------------------------------------------------
 
-fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
+/// The row that opens the Grafana dashboard of the server, with its
+/// settings in the "⋮" menu.
+fn grafana_row(context: &Context) -> adw::ActionRow {
+    let subject = Subject::grafana(&context.server.name);
+    let Subject::Grafana { link, .. } = &subject else {
+        unreachable!()
+    };
+    let row = adw::ActionRow::builder()
+        .title("Grafana")
+        .subtitle(escape(&zfs_toolbox_common::grafana::status(
+            link.as_deref(),
+        )))
+        .subtitle_lines(0)
+        .tooltip_text(zfs_toolbox_common::grafana::setup_help())
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name("web-browser-symbolic"));
+    // Without an address, the button asks for it.
+    let wanted = if link.is_some() {
+        actions::ActionId::GrafanaOpen
+    } else {
+        actions::ActionId::GrafanaSet
+    };
+    if let Some(action) = actions::actions(&subject, &context.actions.caps)
+        .into_iter()
+        .find(|a| a.id == wanted)
+    {
+        let button = gtk::Button::builder()
+            .label(if link.is_some() {
+                gettext("Open Grafana")
+            } else {
+                gettext("Set Grafana…")
+            })
+            .tooltip_text(&action.description)
+            .valign(gtk::Align::Center)
+            .build();
+        if link.is_some() {
+            button.add_css_class("suggested-action");
+        }
+        let actions_context = context.actions.clone();
+        button.connect_clicked(move |_| open(&actions_context, action.clone()));
+        row.add_suffix(&button);
+    }
+    row.add_suffix(&menu_button(&context.actions, subject));
+    row
+}
+
+fn health_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
     let statuses = match &inventory.statuses {
         Ok(statuses) => statuses,
         Err(detail) => return section_error(detail),
@@ -778,6 +824,7 @@ fn health_page(_context: &Context, inventory: &Inventory) -> gtk::Widget {
     let now = tone::now();
     let overall = adw::PreferencesGroup::new();
     overall.add(&summary_row(tone::server(inventory, now), ""));
+    overall.add(&grafana_row(context));
     page.add(&overall);
     for status in statuses {
         let device_errors = status.device_errors();

@@ -7,6 +7,7 @@
 pub mod actions;
 pub mod declarative;
 pub mod desktop;
+pub mod grafana;
 pub mod i18n;
 pub mod labels;
 pub mod propinfo;

@@ -206,6 +206,15 @@ fn menu_content(context: &ActionContext, subject: &Subject, popover: &gtk::Popov
 /// dialog.
 pub fn open(context: &ActionContext, action: Action) {
     let _span = crate::timing::span(format!("open action {:?}", action.id));
+    if action.id == actions::ActionId::GrafanaOpen {
+        if let Subject::Grafana {
+            link: Some(link), ..
+        } = &action.subject
+        {
+            open_uri(context, link);
+        }
+        return;
+    }
     if action.id.is_local() && action.fields.is_empty() {
         run_local(context, action, Values::new());
         return;
@@ -222,6 +231,24 @@ pub fn open(context: &ActionContext, action: Action) {
             Ok(request) => run(context, &action.label, Envelope::new(request)),
             Err(message) => show_message(context, &action.label, &message),
         }
+    }
+}
+
+/// Opens a web address in the default browser of this desktop.
+pub fn open_uri(context: &ActionContext, uri: &str) {
+    match gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>) {
+        Ok(()) => context
+            .ui
+            .toasts
+            .add_toast(adw::Toast::new(&gettext("Grafana opened in the browser."))),
+        Err(error) => show_message(
+            context,
+            "Grafana",
+            &gettext_f(
+                "Could not open the browser ({}). Open this address in a browser:\n{}",
+                &[&error.to_string(), uri],
+            ),
+        ),
     }
 }
 
