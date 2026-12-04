@@ -8,6 +8,12 @@ uses [semantic versioning](https://semver.org/).
 
 ### Added
 
+- Choice of the language: *Language…* in the main menu of the window, `L`
+  in the terminal interface. Automatic (the language of the system,
+  English when it is not translated), Français, English, Deutsch or
+  Español, kept per user in `~/.config/zfs-toolbox/language.toml` and
+  applied at the next start (also to the desktop notifications), even
+  when the system runs in the C locale.
 - Closing the window while this desktop follows no server now offers to
   stay in the notification area: “Follow and stay there” follows the
   server shown (its problems are notified on this desktop) and keeps
@@ -75,6 +81,14 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Windows added since the last translation build (installation of
+  Prometheus and Grafana, repositories, administrator rights) showed in
+  English: a build run from `target/`, or packaged without running
+  `scripts/i18n.sh build` again, used older catalogues. Every build now
+  compiles the translations and a program run from `target/` reads them.
+  Errors of reading a server (OpenZFS missing, SSH connection failed…)
+  are translated too. `cargo test` checks that every string is translated
+  in every language.
 - Full-page messages no longer show escaped characters in their title
   (“OpenZFS n&apos;est pas installé” in French).
 

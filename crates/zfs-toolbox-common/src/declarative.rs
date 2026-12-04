@@ -44,7 +44,8 @@ fn now() -> i64 {
 pub fn compare(server: &Server, text: &str) -> Result<Plan, String> {
     let desired = Desired::parse(text)
         .map_err(|e| gettext_f("The file is not valid: {}", &[&e.to_string()]))?;
-    let actual = Actual::load(server.runner().as_ref()).map_err(|e| e.to_string())?;
+    let actual =
+        Actual::load(server.runner().as_ref()).map_err(|e| crate::labels::core_error(&e))?;
     Ok(zfs_core::declarative::plan(&desired, &actual))
 }
 

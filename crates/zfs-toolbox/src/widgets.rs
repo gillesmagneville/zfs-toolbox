@@ -350,7 +350,7 @@ pub fn properties_expander(context: &ActionContext, target: PropertyTarget) -> a
                         zfs_core::properties::dataset_properties(runner.as_ref(), name)
                     }
                 }
-                .map_err(|e| e.to_string())
+                .map_err(|e| zfs_toolbox_common::labels::core_error(&e))
             })
             .await
             .unwrap_or_else(|_| Err(gettext("The status check crashed.")));

@@ -135,7 +135,8 @@ impl App {
             );
         })?;
         let runner = self.server().runner();
-        self.inventory = zfs_core::inventory::load(runner.as_ref()).map_err(|e| e.to_string());
+        self.inventory =
+            zfs_core::inventory::load(runner.as_ref()).map_err(|e| labels::core_error(&e));
         self.caps = match &self.inventory {
             Ok(inventory) => {
                 Capabilities::probe(self.server(), runner.as_ref(), &inventory.dataset_names())
@@ -419,7 +420,7 @@ impl App {
             PromptKind::Export { ansible } => {
                 let label = gettext("Export");
                 let result = Actual::load(self.server().runner().as_ref())
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| labels::core_error(&e))
                     .and_then(|actual| {
                         let text = if ansible {
                             decl::export_ansible(self.server(), &actual)
@@ -589,7 +590,7 @@ impl App {
             Ok(properties) => views::property_items(&target, &properties),
             Err(e) => vec![
                 Item::text(gettext("Could not read the properties")),
-                Item::text(e.to_string()),
+                Item::text(labels::core_error(&e)),
             ],
         };
         let mut state = ListState::default();
@@ -797,6 +798,13 @@ impl App {
                     state.select(Some(self.current));
                     self.popup = Popup::Servers(state);
                 }
+                KeyCode::Char('L') => {
+                    let subject = actions::language_subject();
+                    if let Some(action) = actions::actions(&subject, &self.caps).into_iter().next()
+                    {
+                        self.start_action(action, terminal)?;
+                    }
+                }
                 KeyCode::Char('?') | KeyCode::F(1) => self.popup = Popup::Help,
                 _ => {}
             },
@@ -879,9 +887,9 @@ impl App {
         );
 
         let keys = if self.creates_datasets() {
-            gettext("←/→ sections · ↑/↓ select · a actions · n create dataset/zvol · Enter properties · s server · r refresh · ? help · q quit")
+            gettext("←/→ sections · ↑/↓ select · a actions · n create dataset/zvol · Enter properties · s server · r refresh · L language · ? help · q quit")
         } else {
-            gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · ? help · q quit")
+            gettext("←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r refresh · L language · ? help · q quit")
         };
         frame.render_widget(Paragraph::new(keys).dim(), footer);
 
@@ -970,6 +978,7 @@ impl App {
                     gettext("n: create a dataset or zvol (Pools and Datasets sections), inside the selection"),
                     gettext("s: choose the server"),
                     gettext("r: refresh"),
+                    gettext("L: language of the interface"),
                     gettext("q or Esc: quit"),
                     String::new(),
                     labels::changes_summary(&self.caps),
@@ -1217,6 +1226,7 @@ fn subject_title(subject: &Subject) -> String {
         Subject::Exporter(_) => gettext("Metrics (Prometheus)"),
         Subject::Alerts(_) => gettext("Health alerts"),
         Subject::Desktop { .. } => gettext("Desktop notifications"),
+        Subject::Language { .. } => gettext("Language"),
         Subject::Grafana { .. } => "Grafana".to_owned(),
     }
 }
