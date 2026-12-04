@@ -311,15 +311,13 @@ fn dialog(context: &ActionContext, action: Action) {
     let window = adw::Window::builder()
         .modal(true)
         // The installation of Prometheus and Grafana lists every file.
-        .default_width(
-            if hide_fields || action.id == actions::ActionId::MonitoringPackages {
-                760
-            } else if sectioned {
-                640
-            } else {
-                560
-            },
-        )
+        .default_width(if hide_fields || action.asks_first() {
+            760
+        } else if sectioned {
+            640
+        } else {
+            560
+        })
         .title(action.label.trim_end_matches('…'))
         .build();
     if let Some(parent) = context.ui.window.upgrade() {
@@ -569,17 +567,28 @@ fn dialog(context: &ActionContext, action: Action) {
         body.append(group);
     }
     body.append(&risk_frame);
-    body.append(&error);
-    body.append(&buttons);
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&body)
         .propagate_natural_height(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .max_content_height(640)
         .build();
+    // The error and the buttons stay visible below a long form or
+    // confirmation (the installation of Prometheus and Grafana).
+    let footer = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(6)
+        .margin_bottom(18)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+    footer.append(&error);
+    footer.append(&buttons);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&adw::HeaderBar::new());
     content.append(&scrolled);
+    content.append(&footer);
     window.set_content(Some(&content));
 
     // Fields that only apply to some choices follow them.
@@ -730,6 +739,19 @@ fn dialog(context: &ActionContext, action: Action) {
         let window = window.clone();
         cancel.connect_clicked(move |_| window.close());
     }
+    // Refusing the installation of Prometheus and Grafana goes back to
+    // the explanation it was chosen from, if any.
+    let confirmed = Rc::new(std::cell::Cell::new(false));
+    if action.asks_first() {
+        let confirmed = confirmed.clone();
+        let parent = context.ui.window.clone();
+        window.connect_close_request(move |_| {
+            if let Some(parent) = parent.upgrade() {
+                crate::monitoring::confirmation_closed(parent.upcast_ref(), confirmed.get());
+            }
+            glib::Propagation::Proceed
+        });
+    }
     let context = context.clone();
     let window_ref = window.clone();
     confirm.connect_clicked(move |_| {
@@ -755,6 +777,7 @@ fn dialog(context: &ActionContext, action: Action) {
             return;
         }
         if action.id.is_local() {
+            confirmed.set(true);
             window_ref.close();
             run_local(&context, action.clone(), read_values());
             return;
@@ -769,6 +792,7 @@ fn dialog(context: &ActionContext, action: Action) {
         // `zfs send` and `zfs receive` run with their progress.
         match actions::transfer_job(&action, &values, &context.servers) {
             Ok(Some(job)) => {
+                confirmed.set(true);
                 window_ref.close();
                 let ticket = (!ticket_text.is_empty()).then_some(ticket_text);
                 crate::transfer::run(&context, &action.label, job, ticket);
@@ -784,6 +808,7 @@ fn dialog(context: &ActionContext, action: Action) {
         if !ticket_text.is_empty() {
             envelope = envelope.with_ticket(ticket_text);
         }
+        confirmed.set(true);
         window_ref.close();
         run(&context, &action.label, envelope);
     });

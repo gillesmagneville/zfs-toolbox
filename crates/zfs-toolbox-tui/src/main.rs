@@ -610,6 +610,17 @@ impl App {
         match &mut self.popup {
             Popup::Form(form) => match form.key(code) {
                 Outcome::Continue => {}
+                // Refusing to install Prometheus and Grafana comes back to
+                // how to install them by hand.
+                Outcome::Cancel if form.action.asks_first() => {
+                    self.popup = Popup::Message {
+                        title: gettext("Prometheus and Grafana"),
+                        lines: actions::monitoring_explanation()
+                            .lines()
+                            .map(str::to_owned)
+                            .collect(),
+                    };
+                }
                 Outcome::Cancel => self.popup = Popup::None,
                 Outcome::Submit(envelope) => {
                     let label = form.action.label.clone();
