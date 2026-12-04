@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.0.1" date="2026-12-03">
+      <description translatable="no">
+        <p>Corrective version: the Actions menus open at once and scroll; the window stays responsive with many snapshots; Datasets badges sit left of the menu button; the Health page shows the usable space and fill behind its orange summary; the .deb package version has no Debian revision.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-02">
       <description translatable="no">
         <p>First stable version: monitoring and management of pools, datasets, volumes, snapshots, bookmarks, encryption keys and module parameters in a GTK application and a terminal interface; help and risks for every property; send and receive with progress; state colours; automation, health alerts and desktop notifications; declarative export and Prometheus metrics.</p>

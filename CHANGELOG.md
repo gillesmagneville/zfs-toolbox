@@ -6,6 +6,11 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-03
+
+Corrective version: the Actions menus, the window with many snapshots,
+the Datasets and Health pages, and the `.deb` version.
+
 ### Fixed
 
 - The Health page no longer says that some points need attention (in
@@ -13,7 +18,6 @@ uses [semantic versioning](https://semver.org/).
   datasets, raw fill), which counts in that summary and in the dot of
   the sidebar, is now shown there with its colour, and a scrub older
   than the scrub limit gives its age. Same fix in the terminal interface.
-
 - Datasets page: the “⋮” buttons stay aligned in one column; the
   “Key not loaded” and “Quota nearly reached” badges are shown to their
   left.
@@ -43,7 +47,7 @@ uses [semantic versioning](https://semver.org/).
 ### Changed
 
 - The `.deb` package no longer has a Debian revision: its version is the
-  project's version (`zfs-toolbox_1.0.0_amd64.deb`, not `1.0.0-1`), as for
+  project's version (`zfs-toolbox_1.0.1_amd64.deb`, not `1.0.1-1`), as for
   any native package.
 
 ## [1.0.0] - 2026-12-02
@@ -161,5 +165,6 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.0.0
