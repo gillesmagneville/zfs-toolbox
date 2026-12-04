@@ -7,6 +7,10 @@
 //! reads exactly one request on the first line of its standard input,
 //! performs it, writes one response on standard output and exits.
 //!
+//! With `--session`, it is the administrator session of a window instead:
+//! started once through `pkexec`, it starts this program again for each
+//! request of the application (see `session.rs`).
+//!
 //! Transfers (`zfs send`, `zfs receive`) report their progress and their
 //! response on the standard error instead, because the standard input and
 //! output may carry the stream (see `zfs_core::helper::Report`).
@@ -22,6 +26,7 @@
 //!   number for sensitive operations or for every change.
 
 mod monitoring;
+mod session;
 
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
@@ -79,7 +84,11 @@ fn user_name(uid: u32) -> Option<String> {
 fn operator() -> Operator {
     let env_uid = |var: &str| std::env::var(var).ok().and_then(|v| v.parse::<u32>().ok());
     let (uid, via) = if let Some(uid) = env_uid("PKEXEC_UID") {
-        (Some(uid), "pkexec")
+        if std::env::var_os(zfs_core::session::SESSION_ENV).is_some() {
+            (Some(uid), "pkexec-session")
+        } else {
+            (Some(uid), "pkexec")
+        }
     } else if let Some(uid) = env_uid("SUDO_UID") {
         (Some(uid), "sudo")
     } else if std::env::var_os("SSH_CONNECTION").is_some() {
@@ -676,6 +685,9 @@ fn main() -> ExitCode {
     // SAFETY: geteuid has no preconditions and cannot fail.
     let is_root = unsafe { libc::geteuid() } == 0;
     let policy = load_policy();
+    if std::env::args().nth(1).as_deref() == Some(zfs_core::session::SESSION_ARG) {
+        return session::serve(is_root, &policy);
+    }
     let envelope = read_envelope();
     let is_transfer = envelope.as_ref().is_ok_and(|e| e.request.is_transfer());
 

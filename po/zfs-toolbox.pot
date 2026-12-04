@@ -5442,3 +5442,27 @@ msgstr ""
 #: data/io.github.gillesmagneville.ZfsToolbox.policy.in:12
 msgid "Authentication is required to manage ZFS pools and datasets"
 msgstr ""
+
+#: crates/zfs-toolbox-common/src/labels.rs
+msgid "Changes ask for an administrator password (polkit) once per window, kept until the window is closed, the screen is locked or 30 minutes pass without changes."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs crates/zfs-toolbox/src/window.rs
+msgid "Administrator"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs crates/zfs-toolbox/src/window.rs
+msgid "Administrator rights given back: the next change will ask for the password."
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs
+msgid "Administrator rights active (Ctrl+L gives them back)"
+msgstr ""
+
+#: crates/zfs-toolbox-tui/src/main.rs
+msgid "Ctrl+L: give the administrator rights back (the password is asked once, then kept until you quit, lock the screen or make no change for 30 minutes)"
+msgstr ""
+
+#: crates/zfs-toolbox/src/window.rs
+msgid "Administrator rights are active: changes do not ask for the password again. Click to give them back (also done when the window is closed, when the screen is locked, or after 30 minutes without changes)."
+msgstr ""

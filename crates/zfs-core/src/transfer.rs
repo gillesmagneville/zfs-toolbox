@@ -23,7 +23,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -449,15 +449,54 @@ enum Data {
 struct Side {
     endpoint: Endpoint,
     request: Request,
-    child: Child,
+    child: Proc,
     /// The program started (`pkexec`, `sudo`, `ssh`...), to explain an
     /// exit without answer.
     program: String,
     helper: bool,
-    stdin: Option<ChildStdin>,
-    stdout: Option<ChildStdout>,
+    stdin: Option<Box<dyn Write + Send>>,
+    stdout: Option<Box<dyn Read + Send>>,
     state: Arc<Mutex<SideState>>,
     reader: Option<std::thread::JoinHandle<()>>,
+}
+
+/// A started side: its process, standard input, output and error.
+type Started = (
+    Proc,
+    Option<Box<dyn Write + Send>>,
+    Option<Box<dyn Read + Send>>,
+    Box<dyn Read + Send>,
+);
+
+/// The process of a side: started here, or by the administrator session.
+enum Proc {
+    Child(Child),
+    Session(crate::session::SessionChild),
+}
+
+impl Proc {
+    fn kill(&mut self) {
+        // A helper of the session runs as root: it stops through its
+        // standard input instead.
+        if let Proc::Child(child) = self {
+            let _ = child.kill();
+        }
+    }
+
+    fn finished(&mut self) -> bool {
+        match self {
+            Proc::Child(child) => matches!(child.try_wait(), Ok(Some(_))),
+            Proc::Session(child) => child.try_wait().is_some(),
+        }
+    }
+
+    /// The exit code; `None` when the process was killed.
+    fn wait(&mut self) -> Result<Option<i32>, ActionError> {
+        match self {
+            Proc::Child(child) => child.wait().map(|s| s.code()).map_err(spawn_error),
+            Proc::Session(child) => Ok(child.wait()),
+        }
+    }
 }
 
 fn spawn_error(error: impl std::fmt::Display) -> ActionError {
@@ -468,11 +507,19 @@ impl Side {
     fn start(endpoint: &Endpoint, envelope: &Envelope, data: Data) -> Result<Side, ActionError> {
         let runner = endpoint.server.runner();
         let state = Arc::new(Mutex::new(SideState::default()));
-        let (mut process, program, helper) = match &endpoint.caps.route {
+        let (process, program, helper) = match &endpoint.caps.route {
             Route::ReadOnly => return Err(ActionError::Unavailable(Unavailable::ReadOnly)),
             Route::Helper(_) => {
                 let argv = helper_argv(runner.as_ref(), &endpoint.caps.route)?;
-                let process = runner.process(&argv).map_err(spawn_error)?;
+                let session = if crate::session::applies(&runner.location(), &argv) {
+                    crate::session::spawn(&argv)?
+                } else {
+                    None
+                };
+                let process = match session {
+                    Some(child) => Err(child),
+                    None => Ok(runner.process(&argv).map_err(spawn_error)?),
+                };
                 (process, argv[0].clone(), true)
             }
             Route::Delegated => {
@@ -503,26 +550,51 @@ impl Side {
                     }
                 }
                 let process = runner.zfs_process(&command).map_err(spawn_error)?;
-                (process, "zfs".to_owned(), false)
+                (Ok(process), "zfs".to_owned(), false)
             }
         };
-        let stdin = if helper || data == Data::In {
-            Stdio::piped()
-        } else {
-            Stdio::null()
+        let (child, mut stdin, stdout, stderr): Started = match process {
+            Ok(mut process) => {
+                let stdin = if helper || data == Data::In {
+                    Stdio::piped()
+                } else {
+                    Stdio::null()
+                };
+                let stdout = if helper || data == Data::Out {
+                    Stdio::piped()
+                } else {
+                    Stdio::null()
+                };
+                let mut child = process
+                    .stdin(stdin)
+                    .stdout(stdout)
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| ActionError::Failed(format!("{program}: {e}")))?;
+                let stdin = child
+                    .stdin
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Write + Send>);
+                let stdout = child
+                    .stdout
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Read + Send>);
+                let stderr = Box::new(child.stderr.take().expect("piped"));
+                (Proc::Child(child), stdin, stdout, stderr)
+            }
+            Err(mut child) => {
+                let stdin = child
+                    .stdin
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Write + Send>);
+                let stdout = child
+                    .stdout
+                    .take()
+                    .map(|s| Box::new(s) as Box<dyn Read + Send>);
+                let stderr = Box::new(child.stderr.take().expect("piped"));
+                (Proc::Session(child), stdin, stdout, stderr)
+            }
         };
-        let stdout = if helper || data == Data::Out {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        };
-        let mut child = process
-            .stdin(stdin)
-            .stdout(stdout)
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| ActionError::Failed(format!("{program}: {e}")))?;
-        let mut stdin = child.stdin.take();
         if helper {
             // The request first, on one line; the stream (if any) after.
             let line = envelope_line(envelope)?;
@@ -530,7 +602,6 @@ impl Side {
                 let _ = input.write_all(&line).and_then(|()| input.flush());
             }
         }
-        let stderr = child.stderr.take().expect("piped");
         let reader = {
             let state = Arc::clone(&state);
             std::thread::spawn(move || read_reports(stderr, &state, helper))
@@ -538,7 +609,7 @@ impl Side {
         Ok(Side {
             endpoint: endpoint.clone(),
             request: envelope.request.clone(),
-            stdout: child.stdout.take(),
+            stdout,
             child,
             program,
             helper,
@@ -554,11 +625,11 @@ impl Side {
         self.stdin = None;
         // `pkexec` and `sudo` run as root: they cannot be ended by the
         // user, and stop through their standard input instead.
-        let _ = self.child.kill();
+        self.child.kill();
     }
 
     fn finished(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(Some(_)))
+        self.child.finished()
     }
 
     fn size(&self) -> Option<u64> {
@@ -576,20 +647,17 @@ impl Side {
         if let Some(mut out) = self.stdout.take() {
             let _ = out.read_to_end(&mut stdout);
         }
-        let status = self.child.wait().map_err(spawn_error)?;
+        let code = self.child.wait()?;
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
         let state = std::mem::take(&mut *self.state.lock().expect("state"));
         let other = state.other.trim().to_owned();
         if !self.helper {
-            let result = if status.success() {
+            let result = if code == Some(0) {
                 Ok(String::new())
             } else if other.is_empty() {
-                Err(ActionError::Failed(format!(
-                    "zfs: exit code {:?}",
-                    status.code()
-                )))
+                Err(ActionError::Failed(format!("zfs: exit code {code:?}")))
             } else {
                 Err(ActionError::Failed(other))
             };
@@ -608,7 +676,7 @@ impl Side {
         match response {
             Some(Response::Ok { output }) => Ok(output),
             Some(Response::Error { code, detail }) => Err(ActionError::Helper { code, detail }),
-            None => Err(elevation_failure(&self.program, status.code(), other)),
+            None => Err(elevation_failure(&self.program, code, other)),
         }
     }
 }
