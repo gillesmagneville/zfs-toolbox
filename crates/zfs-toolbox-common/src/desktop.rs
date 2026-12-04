@@ -521,7 +521,7 @@ fn read_state(server: &Server) -> Result<AgentState, String> {
     let out = server
         .runner()
         .exec(&["cat".to_owned(), STATE_FILE.to_owned()], None)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::labels::core_error(&e))?;
     if out.success() {
         AgentState::parse(&out.stdout_text()).map_err(|e| e.to_string())
     } else if out.stderr.contains("No such file") {

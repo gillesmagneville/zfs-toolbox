@@ -124,7 +124,8 @@ fn save(context: &ActionContext, ansible: bool, name: &str) {
         glib::spawn_future_local(async move {
             let server = context.server.clone();
             let result = gio::spawn_blocking(move || {
-                let actual = Actual::load(server.runner().as_ref()).map_err(|e| e.to_string())?;
+                let actual =
+                    Actual::load(server.runner().as_ref()).map_err(|e| labels::core_error(&e))?;
                 let text = if ansible {
                     decl::export_ansible(&server, &actual)
                 } else {

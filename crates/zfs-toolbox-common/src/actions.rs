@@ -128,6 +128,11 @@ pub enum Subject {
         /// The application starts in the notification area only.
         start_hidden: bool,
     },
+    /// The language of the interface, for this user on this computer.
+    Language {
+        /// The chosen language ([`crate::i18n::AUTOMATIC`] or a code).
+        chosen: String,
+    },
     /// The link to the Grafana dashboard, from this computer.
     Grafana {
         /// Name of the server in the list.
@@ -243,6 +248,7 @@ pub enum ActionId {
     /// The example stack in containers, as the user.
     MonitoringInstall,
     DesktopStartHidden,
+    Language,
     DesktopFollow,
     DesktopUnfollow,
     DesktopTest,
@@ -288,6 +294,7 @@ impl ActionId {
                 | ActionId::MonitoringCheck
                 | ActionId::MonitoringInstall
                 | ActionId::DesktopStartHidden
+                | ActionId::Language
                 | ActionId::DesktopFollow
                 | ActionId::DesktopUnfollow
                 | ActionId::DesktopTest
@@ -1243,7 +1250,7 @@ fn build(
         }
         Send | Receive | ReceiveAbort => return crate::sendrecv::request(subject, id, values),
         GrafanaSave | GrafanaOpen | GrafanaSet | MonitoringCheck | MonitoringInstall
-        | DesktopStartHidden | DesktopFollow | DesktopUnfollow | DesktopTest => {
+        | DesktopStartHidden | Language | DesktopFollow | DesktopUnfollow | DesktopTest => {
             return Err(gettext("This action runs on this computer."))
         }
     })
@@ -1347,7 +1354,49 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
             )),
         },
         (_, ActionId::DesktopStartHidden) => crate::desktop::set_start_hidden(value(values, "start_hidden") == "true"),
+        (_, ActionId::Language) => {
+            let code = value(values, "language");
+            crate::i18n::set_language(code)?;
+            Ok(language_saved(code))
+        }
         _ => Err(gettext("This action runs on the server.")),
+    }
+}
+
+/// The subject of “Language…”, with the choice saved now.
+pub fn language_subject() -> Subject {
+    Subject::Language {
+        chosen: crate::i18n::chosen_language()
+            .unwrap_or(crate::i18n::AUTOMATIC)
+            .to_owned(),
+    }
+}
+
+/// The choice of the language of the interface.
+fn language_draft(chosen: &str) -> Draft {
+    let mut options = vec![(
+        crate::i18n::AUTOMATIC,
+        gettext("Automatic (language of the system)"),
+    )];
+    options.extend(
+        crate::i18n::LANGUAGES
+            .iter()
+            .map(|(code, name)| (*code, (*name).to_owned())),
+    );
+    draft(ActionId::Language, gettext("Language…"), gettext("The language of ZFS Toolbox for your user on this computer (window, terminal interface and desktop notifications). Automatic follows the language of the system, or English when ZFS Toolbox is not translated into it. It applies at the next start.")).fields(vec![
+        choice("language", gettext("Language"), options, chosen),
+    ])
+}
+
+/// What saving the language says, in the language chosen when known (the
+/// interface itself changes at the next start).
+pub fn language_saved(code: &str) -> String {
+    match code {
+        "fr" => "Langue enregistrée : français. Elle s'applique au prochain démarrage de ZFS Toolbox : quittez-le, puis rouvrez-le.".to_owned(),
+        "en" => "Language saved: English. It applies at the next start of ZFS Toolbox: quit it, then open it again.".to_owned(),
+        "de" => "Sprache gespeichert: Deutsch. Sie gilt ab dem nächsten Start von ZFS Toolbox: beenden Sie es und öffnen Sie es erneut.".to_owned(),
+        "es" => "Idioma guardado: español. Se aplica en el próximo inicio de ZFS Toolbox: ciérrelo y vuelva a abrirlo.".to_owned(),
+        _ => gettext("Language saved: the language of the system. It applies at the next start of ZFS Toolbox: quit it, then open it again."),
     }
 }
 
@@ -1613,7 +1662,8 @@ pub fn actions(subject: &Subject, caps: &Capabilities) -> Vec<Action> {
                     | ActionId::GrafanaSet
                     | ActionId::MonitoringCheck
                     | ActionId::MonitoringInstall
-                    | ActionId::DesktopStartHidden => Ok(()),
+                    | ActionId::DesktopStartHidden
+                    | ActionId::Language => Ok(()),
                     ActionId::GrafanaOpen => match subject {
                         Subject::Grafana { link: Some(_), .. } => Ok(()),
                         _ => Err(gettext(
@@ -2018,6 +2068,7 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             ]));
             list
         }
+        Subject::Language { chosen } => vec![language_draft(chosen)],
         Subject::SnapshotPolicy(policy) => vec![
             snapshot_policy_draft(Some(policy), false),
             if policy.enabled {

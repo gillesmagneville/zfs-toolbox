@@ -89,13 +89,13 @@ pub fn run(server: &Server, args: &[String]) -> i32 {
                     );
                     0
                 }
-                Err(e) => fail(&e.to_string()),
+                Err(e) => fail(&labels::core_error(&e)),
             }
         }
         "export" => {
             let actual = match Actual::load(server.runner().as_ref()) {
                 Ok(actual) => actual,
-                Err(e) => return fail(&e.to_string()),
+                Err(e) => return fail(&labels::core_error(&e)),
             };
             let text = if ansible {
                 decl::export_ansible(server, &actual)

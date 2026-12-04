@@ -101,9 +101,9 @@ fn reload(pages: &Rc<Pages>, state: &Rc<RefCell<State>>) {
         let (inventory, missing_zfs, caps, desktop) = match result {
             Ok((Ok(inventory), caps, desktop)) => (Ok(inventory), false, caps, desktop),
             Ok((Err(e @ Error::ToolNotFound(_)), caps, desktop)) => {
-                (Err(e.to_string()), true, caps, desktop)
+                (Err(labels::core_error(&e)), true, caps, desktop)
             }
-            Ok((Err(e), caps, desktop)) => (Err(e.to_string()), false, caps, desktop),
+            Ok((Err(e), caps, desktop)) => (Err(labels::core_error(&e)), false, caps, desktop),
             Err(_) => (
                 Err(gettext("The status check crashed.")),
                 false,
@@ -293,6 +293,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         .tooltip_text(gettext("Refresh"))
         .build();
     let menu = gio::Menu::new();
+    menu.append(Some(&gettext("Language…")), Some("win.language"));
     menu.append(Some(&gettext("About ZFS Toolbox")), Some("app.about"));
     let quit = if zfs_toolbox_common::desktop::DesktopConfig::load().monitoring() {
         gettext("Quit and stop the monitoring")
@@ -354,6 +355,34 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         let pages = Rc::clone(&pages);
         let state = Rc::clone(&state);
         refresh.connect_clicked(move |_| reload(&pages, &state));
+    }
+    {
+        // The language of the interface: an action of this computer,
+        // whatever the server shown.
+        let state = Rc::clone(&state);
+        let language = gio::SimpleAction::new("language", None);
+        language.connect_activate(move |_, _| {
+            let state = state.borrow();
+            let Some(ui) = state.ui.clone() else {
+                return;
+            };
+            let server = state.servers[state.current].clone();
+            let context = ActionContext {
+                caps: Rc::new(Capabilities::read_only(&server)),
+                server,
+                servers: Rc::new(state.servers.clone()),
+                ui,
+            };
+            let subject = zfs_toolbox_common::actions::language_subject();
+            let caps = Rc::clone(&context.caps);
+            if let Some(action) = zfs_toolbox_common::actions::actions(&subject, &caps)
+                .into_iter()
+                .next()
+            {
+                crate::actions::open(&context, action);
+            }
+        });
+        window.add_action(&language);
     }
     {
         let toasts = toasts.clone();

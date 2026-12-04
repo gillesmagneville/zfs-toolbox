@@ -380,10 +380,14 @@ Then install Rust with [rustup](https://rustup.rs) and run:
 ```sh
 cargo build --release --workspace
 scripts/i18n.sh build                    # translations and data files
-ZFS_TOOLBOX_LOCALEDIR=target/data/locale \
 ZFS_TOOLBOX_HELPER=$PWD/target/release/zfs-toolbox-helper \
   target/release/zfs-toolbox
 ```
+
+Every build compiles the translations into `target/data/locale` (when
+gettext is installed), and a program run from `target/` reads them there:
+the catalogues of an installed package, older, would show the newer
+windows in English.
 
 Packages (also built by the CI on every push):
 
@@ -416,6 +420,16 @@ Source strings are in English, in the code and in `data/*.in`.
   merges them into `po/fr.po`, `po/de.po` and `po/es.po`.
 - `scripts/i18n.sh check` fails when a string is missing or fuzzy in any
   language. The CI runs it.
+- `cargo test` fails too when a string is missing, fuzzy or without its
+  `{}` placeholders in a language, or when a source file calling gettext
+  is not listed in `po/POTFILES.in`.
+
+The interface follows the language of the system (English when it is not
+French, German or Spanish). Each user can choose another one: *Language…*
+in the main menu of the window, `L` in the terminal interface. The choice
+is kept in `~/.config/zfs-toolbox/language.toml` and applies at the next
+start, to the window, the terminal interface and the desktop
+notifications.
 
 In Rust, keep translatable strings on a single line, in `gettext("…")`,
 `ngettext("…", "…", n)` or `gettext_f("… {} …", &[…])`.

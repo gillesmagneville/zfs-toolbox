@@ -312,6 +312,45 @@ pub fn operation_class(class: OperationClass) -> String {
     }
 }
 
+/// An error of reading a server, in the user's language (the details
+/// given by the programs stay as they wrote them).
+pub fn core_error(error: &zfs_core::Error) -> String {
+    use zfs_core::Error;
+    match error {
+        Error::ToolNotFound(program) => gettext_f(
+            "The command “{}” was not found: is OpenZFS installed?",
+            &[program],
+        ),
+        Error::Spawn { program, source } => {
+            gettext_f("Could not run “{}”: {}", &[program, &source.to_string()])
+        }
+        Error::CommandFailed {
+            program,
+            code,
+            stderr,
+        } => {
+            let code = code.map_or_else(|| "?".to_owned(), |c| c.to_string());
+            gettext_f(
+                "“{}” failed (exit code {}): {}",
+                &[program, &code, stderr.trim()],
+            )
+        }
+        Error::Parse {
+            program,
+            line,
+            reason,
+        } => gettext_f(
+            "Unexpected output of “{}” at line {}: {}",
+            &[program, &line.to_string(), reason],
+        ),
+        Error::Connection { host, detail } => {
+            gettext_f("Cannot connect to “{}”: {}", &[host, detail])
+        }
+        Error::InvalidConfig { reason } => gettext_f("Invalid configuration: {}", &[reason]),
+        Error::InvalidName { name, reason } => gettext_f("Invalid name “{}”: {}", &[name, reason]),
+    }
+}
+
 /// Why a change failed.
 pub fn action_error(error: &ActionError) -> String {
     let with = |reason: String, detail: &str| {
