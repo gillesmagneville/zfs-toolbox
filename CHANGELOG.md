@@ -6,6 +6,11 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+New feature: the choice of the language of the interface. Fixed windows
+shown in English because of older translation catalogues.
+
 ### Added
 
 - Choice of the language: *Language…* in the main menu of the window, `L`
@@ -268,7 +273,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.0.0
