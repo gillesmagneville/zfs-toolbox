@@ -6,6 +6,13 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+New features: Grafana from the Health page and the notification area,
+checking and installing Prometheus and Grafana without administrator
+rights, staying in the notification area when the window is closed, and
+starting in the notification area only.
+
 ### Added
 
 - Closing the window while this desktop follows no server now offers to
@@ -205,6 +212,7 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.0.0
