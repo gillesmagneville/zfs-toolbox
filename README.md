@@ -235,6 +235,13 @@ url = "https://grafana.example.org"
 nas = "nas.example.org:9811"
 ```
 
+When the window opens, and before opening Grafana, ZFS Toolbox checks
+that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
+If not, it says that the metrics cannot be viewed, gives the commands to
+install the stack below, and offers to install it for you, as your user,
+with Podman or Docker Compose (*Install Prometheus and Grafana…*). The
+start-up check can be turned off in *Grafana address…*.
+
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana
 with the data source and dashboard provisioned), listening on 127.0.0.1;

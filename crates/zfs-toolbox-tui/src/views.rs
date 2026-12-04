@@ -1110,14 +1110,23 @@ fn automation_items(server: &Server, inventory: &Inventory) -> Vec<Item> {
             labels::tray_status(zfs_toolbox_common::desktop::tray_host_available()),
         ));
     }
+    let start = labels::start_mode(desktop_config.start_hidden);
+    details.push((gettext("Start-up of the window"), start.clone()));
+    let subject = Subject::Desktop {
+        server: server.name.clone(),
+        followed,
+        active,
+        start_hidden: desktop_config.start_hidden,
+    };
     items.push(
         Item::row(gettext("This desktop"), status, None)
+            .with_details(details.clone())
+            .with_subject(subject.clone()),
+    );
+    items.push(
+        Item::row(gettext("Start-up of the window"), start, None)
             .with_details(details)
-            .with_subject(Subject::Desktop {
-                server: server.name.clone(),
-                followed,
-                active,
-            }),
+            .with_subject(subject),
     );
     items.push(Item::blank());
     items.push(Item::heading(gettext("Notifications")));

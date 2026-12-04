@@ -256,9 +256,28 @@ impl App {
 
     /// Runs an action that stays on this computer.
     fn run_local(&mut self, action: &Action, values: &Values, terminal: &mut DefaultTerminal) {
-        let result = actions::run_local(action, values);
+        let result = if action.id == ActionId::MonitoringInstall {
+            // Downloading the images takes a while: its progress is shown
+            // on the terminal, given back meanwhile.
+            let label = action.label.trim_end_matches('…').to_owned();
+            ratatui::restore();
+            println!("{}", gettext_f("{}: in progress…", &[&label]));
+            let result = match zfs_toolbox_common::monitoring::compose_tool() {
+                Some(tool) => zfs_toolbox_common::monitoring::install(&tool, true),
+                None => actions::run_local(action, values),
+            };
+            *terminal = ratatui::init();
+            result
+        } else {
+            actions::run_local(action, values)
+        };
         // Opening the browser changes nothing to reload.
-        if result.is_ok() && action.id != ActionId::GrafanaOpen {
+        if result.is_ok()
+            && !matches!(
+                action.id,
+                ActionId::GrafanaOpen | ActionId::MonitoringCheck | ActionId::MonitoringInstall
+            )
+        {
             let _ = self.load(terminal);
         }
         self.popup = Popup::Message {

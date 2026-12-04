@@ -1211,6 +1211,7 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             server: context.server.name.clone(),
             followed,
             active,
+            start_hidden: desktop_config.start_hidden,
         },
     )));
     desktop.add(&info_row(
@@ -1223,6 +1224,10 @@ fn automation_page(context: &Context, inventory: &Inventory) -> gtk::Widget {
             &labels::tray_status(host),
         ));
     }
+    desktop.add(&info_row(
+        &gettext("Start-up of the window"),
+        &labels::start_mode(desktop_config.start_hidden),
+    ));
     page.add(&desktop);
 
     let notify = adw::PreferencesGroup::builder()

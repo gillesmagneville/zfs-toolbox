@@ -10,6 +10,7 @@ pub mod desktop;
 pub mod grafana;
 pub mod i18n;
 pub mod labels;
+pub mod monitoring;
 pub mod propinfo;
 pub mod sendrecv;
 pub mod tone;

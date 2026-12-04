@@ -5,12 +5,14 @@ crates/zfs-toolbox-common/src/actions.rs
 crates/zfs-toolbox-common/src/declarative.rs
 crates/zfs-toolbox-common/src/desktop.rs
 crates/zfs-toolbox-common/src/grafana.rs
+crates/zfs-toolbox-common/src/monitoring.rs
 crates/zfs-toolbox-common/src/labels.rs
 crates/zfs-toolbox-common/src/propinfo.rs
 crates/zfs-toolbox-common/src/sendrecv.rs
 crates/zfs-toolbox/src/actions.rs
 crates/zfs-toolbox/src/declarative.rs
 crates/zfs-toolbox/src/main.rs
+crates/zfs-toolbox/src/monitoring.rs
 crates/zfs-toolbox/src/overview.rs
 crates/zfs-toolbox/src/pages.rs
 crates/zfs-toolbox/src/widgets.rs

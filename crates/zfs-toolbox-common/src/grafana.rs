@@ -14,6 +14,8 @@
 //!
 //! ```toml
 //! url = "http://127.0.0.1:3000"
+//! prometheus_url = "http://127.0.0.1:9090"  # checked with Grafana
+//! check_at_start = true  # warn at start-up when one is missing
 //!
 //! # The value of the dashboard's "instance" variable for each server
 //! # (the Prometheus target of its exporter); all of them when unset.
@@ -36,6 +38,8 @@ pub const DASHBOARD_UID: &str = "zfs-toolbox";
 pub const DASHBOARD_PATH: &str = "/d/zfs-toolbox/zfs-toolbox";
 /// The address of the example stack (`data/examples/monitoring`).
 pub const EXAMPLE_URL: &str = "http://127.0.0.1:3000";
+/// The address of Prometheus in the example stack.
+pub const EXAMPLE_PROMETHEUS_URL: &str = "http://127.0.0.1:9090";
 
 const SYSTEM_FILE: &str = "/etc/zfs-toolbox/grafana.toml";
 
@@ -48,6 +52,22 @@ pub struct GrafanaConfig {
     /// Value of the dashboard's `instance` variable, by server name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub instances: BTreeMap<String, String>,
+    /// Address of Prometheus, checked with Grafana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prometheus_url: Option<String>,
+    /// Whether the GTK application checks Prometheus and Grafana at
+    /// start-up (default: yes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_at_start: Option<bool>,
+}
+
+/// What the user changes in the Grafana settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Edit {
+    pub url: String,
+    pub instance: String,
+    pub prometheus_url: String,
+    pub check_at_start: bool,
 }
 
 fn user_file() -> Option<PathBuf> {
@@ -79,6 +99,38 @@ impl GrafanaConfig {
             self.url = other.url;
         }
         self.instances.extend(other.instances);
+        if other.prometheus_url.is_some() {
+            self.prometheus_url = other.prometheus_url;
+        }
+        if other.check_at_start.is_some() {
+            self.check_at_start = other.check_at_start;
+        }
+    }
+
+    /// Where Grafana is looked for: the address set, else the example
+    /// stack's.
+    pub fn grafana_address(&self) -> String {
+        match self.url.as_deref().map(str::trim) {
+            Some(url) if !url.is_empty() => url.to_owned(),
+            _ => EXAMPLE_URL.to_owned(),
+        }
+    }
+
+    /// Where Prometheus is looked for.
+    pub fn prometheus_address(&self) -> String {
+        match self.prometheus_url.as_deref().map(str::trim) {
+            Some(url) if !url.is_empty() => url.to_owned(),
+            _ => EXAMPLE_PROMETHEUS_URL.to_owned(),
+        }
+    }
+
+    pub fn checks_at_start(&self) -> bool {
+        self.check_at_start.unwrap_or(true)
+    }
+
+    /// The dashboard for every server (the notification area).
+    pub fn general_link(&self) -> String {
+        dashboard_link(&self.grafana_address(), None)
     }
 
     /// The `instance` chosen for a server, if any.
@@ -155,24 +207,31 @@ pub fn validate_url(url: &str) -> Result<String, String> {
 /// Saves the address of Grafana and the instance of a server in the
 /// user's file. An empty address removes the user's own, an empty
 /// instance shows every instance.
-pub fn set(server: &str, url: &str, instance: &str) -> Result<String, String> {
+pub fn set(server: &str, edit: &Edit) -> Result<String, String> {
     let path = user_file().ok_or_else(|| gettext("HOME is not set."))?;
-    save_to(&path, server, url, instance)?;
+    save_to(&path, server, edit)?;
     Ok(match GrafanaConfig::load().link(server) {
         Some(link) => gettext_f("Grafana link saved: {}", &[&link]),
         None => gettext("Grafana link removed."),
     })
 }
 
-fn save_to(path: &std::path::Path, server: &str, url: &str, instance: &str) -> Result<(), String> {
+fn save_to(path: &std::path::Path, server: &str, edit: &Edit) -> Result<(), String> {
     let mut config = read(path);
-    let url = url.trim();
+    let url = edit.url.trim();
     config.url = if url.is_empty() {
         None
     } else {
         Some(validate_url(url)?)
     };
-    let instance = instance.trim();
+    let prometheus = edit.prometheus_url.trim();
+    config.prometheus_url = if prometheus.is_empty() || prometheus == EXAMPLE_PROMETHEUS_URL {
+        None
+    } else {
+        Some(validate_url(prometheus)?)
+    };
+    config.check_at_start = (!edit.check_at_start).then_some(false);
+    let instance = edit.instance.trim();
     if instance.chars().any(char::is_control) {
         return Err(gettext("The instance cannot hold control characters."));
     }
@@ -187,7 +246,7 @@ fn save_to(path: &std::path::Path, server: &str, url: &str, instance: &str) -> R
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let body = toml::to_string(&config).unwrap_or_default();
-    let text = format!("# Address of Grafana for the Health page of ZFS Toolbox.\n{body}");
+    let text = format!("# Grafana and Prometheus for the Health page of ZFS Toolbox.\n{body}");
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -298,16 +357,39 @@ mod tests {
     fn saves_the_user_settings() {
         let dir = std::env::temp_dir().join(format!("zt-grafana-{}", std::process::id()));
         let path = dir.join("zfs-toolbox/grafana.toml");
-        assert!(save_to(&path, "nas", "ftp://x", "").is_err());
-        save_to(&path, "nas", "http://127.0.0.1:3000", "nas:9811").unwrap();
-        save_to(&path, "backup", "http://127.0.0.1:3000", "b:9811").unwrap();
+        let edit = |url: &str, instance: &str| Edit {
+            url: url.into(),
+            instance: instance.into(),
+            prometheus_url: EXAMPLE_PROMETHEUS_URL.into(),
+            check_at_start: true,
+        };
+        assert!(save_to(&path, "nas", &edit("ftp://x", "")).is_err());
+        save_to(&path, "nas", &edit("http://127.0.0.1:3000", "nas:9811")).unwrap();
+        save_to(&path, "backup", &edit("http://127.0.0.1:3000", "b:9811")).unwrap();
         let saved = read(&path);
         assert_eq!(saved.url.as_deref(), Some("http://127.0.0.1:3000"));
         assert_eq!(saved.instance("nas"), Some("nas:9811"));
         assert_eq!(saved.instance("backup"), Some("b:9811"));
-        save_to(&path, "nas", "", "").unwrap();
+        // The defaults are not written.
+        assert_eq!(
+            (saved.prometheus_url.as_deref(), saved.check_at_start),
+            (None, None)
+        );
+        save_to(
+            &path,
+            "nas",
+            &Edit {
+                prometheus_url: "http://prom:9090".into(),
+                check_at_start: false,
+                ..edit("", "")
+            },
+        )
+        .unwrap();
         let saved = read(&path);
         assert_eq!((saved.url.as_deref(), saved.instance("nas")), (None, None));
+        assert_eq!(saved.prometheus_address(), "http://prom:9090");
+        assert!(!saved.checks_at_start());
+        assert_eq!(saved.grafana_address(), EXAMPLE_URL);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

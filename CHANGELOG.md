@@ -24,6 +24,22 @@ uses [semantic versioning](https://semver.org/).
   address, the button asks for it. In the terminal interface, the same
   row and actions are at the top of Health: the browser opens when there
   is a graphical session, otherwise the address is shown to copy.
+- Prometheus and Grafana are checked when the window opens and before
+  Grafana is opened: when one of them does not answer, a dialog says so
+  (the metrics cannot be viewed), gives the commands to install the
+  example stack by hand, and offers to install it for you, as your user,
+  with Podman or Docker Compose in `~/zfs-monitoring` (after a
+  confirmation that says what is downloaded). The start-up check can be
+  turned off (“Don't check at start-up”, or *Grafana address…*, which
+  also sets the address of Prometheus). Same check and actions in the
+  terminal interface (*Check Prometheus and Grafana*, *Install
+  Prometheus and Grafana…*).
+- The menu of the icon in the notification area has *Open Grafana*
+  (dashboard of every server), with the same check.
+- *Start-up…* in the menu of *Desktop notifications* (Automation page):
+  ZFS Toolbox can start in the notification area only, without its
+  window, when this desktop follows a server; without a notification
+  area, the window opens after a few seconds.
 
 ### Fixed
 
