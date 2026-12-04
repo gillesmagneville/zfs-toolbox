@@ -22,6 +22,7 @@ use gtk::{gio, glib};
 use ksni::blocking::TrayMethods;
 use zfs_toolbox_common::desktop::{self, DesktopConfig};
 use zfs_toolbox_common::i18n::gettext_f;
+use zfs_toolbox_common::labels;
 
 use crate::config::APP_ID;
 
@@ -234,6 +235,14 @@ enum Sync {
 }
 
 thread_local! {
+    /// Closing the window may offer to follow the server and stay in the
+    /// notification area: no server is followed, the offer was not
+    /// declined, and a notification area exists (as last checked by
+    /// [`sync`], away from the window).
+    static OFFER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
     /// A [`sync`] is running; `true` inside when another one was asked
     /// for meanwhile.
     static SYNCING: RefCell<Option<bool>> = const { RefCell::new(None) };
@@ -267,23 +276,33 @@ pub fn sync(app: &adw::Application) {
     let handle = RUNNING.with(|r| r.borrow().as_ref().map(|r| r.handle.clone()));
     let app = app.downgrade();
     glib::spawn_future_local(async move {
-        let found = gio::spawn_blocking(move || {
+        let (found, host) = gio::spawn_blocking(move || {
             let _span = crate::timing::span("tray: sync (background)");
-            if !DesktopConfig::load().monitoring() {
-                return Sync::Hide;
+            let config = DesktopConfig::load();
+            if !config.monitoring() {
+                // Whether closing the window may offer to stay in the
+                // notification area.
+                let host = config.servers.is_empty()
+                    && !config.no_tray_offer
+                    && desktop::has_session_bus()
+                    && desktop::tray_host_available();
+                return (Sync::Hide, Some(host));
             }
             match handle {
                 Some(handle) => {
                     let problems = desktop::current_problems();
                     handle.update(|icon: &mut Icon| icon.problems = problems);
-                    Sync::Nothing
+                    (Sync::Nothing, None)
                 }
-                None if desktop::tray_host_available() => spawn_icon(),
-                None => Sync::Nothing,
+                None if desktop::tray_host_available() => (spawn_icon(), Some(true)),
+                None => (Sync::Nothing, Some(false)),
             }
         })
         .await
-        .unwrap_or(Sync::Nothing);
+        .unwrap_or((Sync::Nothing, None));
+        if let Some(host) = host {
+            OFFER.with(|o| o.set(host));
+        }
         let again = SYNCING.with(|s| s.borrow_mut().take()).unwrap_or(false);
         let Some(app) = app.upgrade() else {
             if let Sync::Shown(handle, _) = found {
@@ -310,7 +329,11 @@ pub fn sync(app: &adw::Application) {
 pub fn start(app: &adw::Application, background: bool) {
     match desktop::resume() {
         Ok(true) => {}
-        Ok(false) => return watch(app),
+        Ok(false) => {
+            // No icon to show, but closing the window may offer one.
+            sync(app);
+            return watch(app);
+        }
         Err(e) => eprintln!("resume: {e}"),
     }
     sync(app);
@@ -343,4 +366,147 @@ fn watch(app: &adw::Application) {
         }
         None => glib::ControlFlow::Break,
     });
+}
+
+/// Asked when the main window is closed. Without any followed server
+/// the icon does not exist and closing quits: where a notification area
+/// exists, offers to follow `server` so that ZFS Toolbox stays there.
+/// Returns `true` when the offer is shown (the window then stays open
+/// until it is answered).
+pub fn offer_on_close(window: &adw::ApplicationWindow, server: &str) -> bool {
+    if is_shown() || !OFFER.with(|o| o.replace(false)) {
+        return false;
+    }
+    let Some(app) = window.application().and_downcast::<adw::Application>() else {
+        return false;
+    };
+    let dialog = adw::Window::builder()
+        .modal(true)
+        .transient_for(window)
+        .default_width(480)
+        .title(gettext("Stay in the notification area?"))
+        .build();
+    let heading = gtk::Label::builder()
+        .label(gettext("Stay in the notification area?"))
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["title-3"])
+        .build();
+    let text = gtk::Label::builder()
+        .label(labels::tray_offer(&desktop::display(server)))
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    let keep = gtk::Button::builder()
+        .label(gettext("Follow and stay there"))
+        .css_classes(["suggested-action"])
+        .build();
+    let quit = gtk::Button::with_label(&gettext("Quit"));
+    let never = gtk::Button::with_label(&gettext("Don't ask again"));
+    let buttons = gtk::Box::builder()
+        .spacing(12)
+        .halign(gtk::Align::End)
+        .build();
+    buttons.append(&never);
+    buttons.append(&quit);
+    buttons.append(&keep);
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(18)
+        .margin_bottom(18)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+    body.append(&heading);
+    body.append(&text);
+    body.append(&buttons);
+    dialog.set_content(Some(&body));
+    dialog.set_default_widget(Some(&keep));
+    keep.grab_focus();
+
+    // The offer is shown once per window: closing the dialog itself
+    // leaves the window open, closing the window again quits.
+    {
+        let dialog = dialog.clone();
+        let window = window.clone();
+        quit.connect_clicked(move |_| {
+            dialog.close();
+            window.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        let window = window.clone();
+        never.connect_clicked(move |_| {
+            if let Err(e) = DesktopConfig::decline_tray_offer() {
+                eprintln!("notify.toml: {e}");
+            }
+            dialog.close();
+            window.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        let window = window.clone();
+        let server = server.to_owned();
+        keep.connect_clicked(move |_| {
+            dialog.close();
+            // Stay alive while the icon starts: its own hold takes over
+            // once it is shown.
+            let hold = app.hold();
+            let server = server.clone();
+            let window = window.clone();
+            let app = app.clone();
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || desktop::follow(&server, true))
+                    .await
+                    .unwrap_or_else(|_| Err(gettext("The action crashed.")));
+                sync(&app);
+                match result {
+                    Ok(_) => window.close(),
+                    // Keep the window: the problem is shown there.
+                    Err(e) => error(&window, &e),
+                }
+                glib::timeout_add_local_once(Duration::from_secs(15), move || drop(hold));
+            });
+        });
+    }
+    dialog.present();
+    true
+}
+
+fn error(window: &adw::ApplicationWindow, message: &str) {
+    let dialog = adw::Window::builder()
+        .modal(true)
+        .transient_for(window)
+        .default_width(480)
+        .title(gettext("Stay in the notification area?"))
+        .build();
+    let text = gtk::Label::builder()
+        .label(message)
+        .wrap(true)
+        .selectable(true)
+        .xalign(0.0)
+        .build();
+    let close = gtk::Button::builder()
+        .label(gettext("Close"))
+        .halign(gtk::Align::End)
+        .build();
+    {
+        let dialog = dialog.clone();
+        close.connect_clicked(move |_| dialog.close());
+    }
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(18)
+        .margin_bottom(18)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+    body.append(&text);
+    body.append(&close);
+    dialog.set_content(Some(&body));
+    dialog.present();
 }

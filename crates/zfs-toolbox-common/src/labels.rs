@@ -577,6 +577,15 @@ pub fn desktop_status(followed: bool, timer_active: bool, paused: bool) -> Strin
     }
 }
 
+/// Offered when the window is closed while this desktop follows no
+/// server: the icon in the notification area needs one.
+pub fn tray_offer(server: &str) -> String {
+    gettext_f(
+        "ZFS Toolbox stays in the notification area only while this desktop follows servers, and none is followed yet. Follow {} now? Its problems will then be shown on this desktop, even when ZFS Toolbox is closed, and the icon will stay in the top bar. You can change this later on the Automation page, in “Desktop notifications”.",
+        &[server],
+    )
+}
+
 /// Whether ZFS Toolbox can stay in the notification area.
 pub fn tray_status(available: bool) -> String {
     if available {

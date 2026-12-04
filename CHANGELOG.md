@@ -6,6 +6,21 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Closing the window while this desktop follows no server now offers to
+  stay in the notification area: “Follow and stay there” follows the
+  server shown (its problems are notified on this desktop) and keeps
+  ZFS Toolbox in the top bar; “Quit” closes as before; “Don't ask
+  again” is remembered. Until now the icon only appeared once “Show on
+  this desktop” had been chosen on the Automation page, which was easy
+  to miss.
+
+### Fixed
+
+- Full-page messages no longer show escaped characters in their title
+  (“OpenZFS n&apos;est pas installé” in French).
+
 ## [1.0.1] - 2026-12-03
 
 Corrective version: the Actions menus, the window with many snapshots,

@@ -334,6 +334,22 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         refresh.connect_clicked(move |_| reload(&pages, &state));
     }
     {
+        // Without a followed server, closing quits: offer to stay in the
+        // notification area instead.
+        let state = Rc::clone(&state);
+        window.connect_close_request(move |window| {
+            let server = {
+                let state = state.borrow();
+                state.servers[state.current].name.clone()
+            };
+            if crate::tray::offer_on_close(window, &server) {
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+    }
+    {
         let pages = Rc::clone(&pages);
         let state = Rc::clone(&state);
         server_choice.connect_selected_notify(move |choice| {
