@@ -29,7 +29,7 @@
   <releases>
     <release version="1.1.0" date="2026-12-04">
       <description translatable="no">
-        <p>New features: an Open Grafana button on the Health page and in the notification area menu; Prometheus and Grafana are checked and the example stack can be installed as your user with Podman or Docker Compose; closing the window offers to stay in the notification area; ZFS Toolbox can start in the notification area only. Fixed escaped characters in full-page message titles.</p>
+        <p>New features: an Open Grafana button on the Health page and in the notification area menu; Prometheus and Grafana are checked and can be installed from the packages of the system (apt or dnf, existing repositories only), with containers as a secondary option; closing the window offers to stay in the notification area; ZFS Toolbox can start in the notification area only. Fixed escaped characters in full-page message titles.</p>
       </description>
     </release>
     <release version="1.0.1" date="2026-12-03">
