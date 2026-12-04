@@ -730,7 +730,7 @@ fn snapshots_items(inventory: &Inventory, peers: Vec<String>) -> Vec<Item> {
 
 /// The link to the Grafana dashboard of the server, at the top of Health.
 fn grafana_item(server: &Server) -> Item {
-    let subject = Subject::grafana(&server.name);
+    let subject = Subject::grafana(server);
     let Subject::Grafana { link, .. } = &subject else {
         unreachable!()
     };

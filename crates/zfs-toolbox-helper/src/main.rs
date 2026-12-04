@@ -21,6 +21,8 @@
 //! - the site policy (`/etc/zfs-toolbox/helper.toml`) can require a ticket
 //!   number for sensitive operations or for every change.
 
+mod monitoring;
+
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
@@ -231,6 +233,7 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::StartAgent => systemctl(&["start", "--no-block", AGENT_SERVICE]),
             Step::TestNotify => test_notify(),
             Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
+            Step::InstallMonitoring => monitoring::install(),
             Step::Transfer {
                 source,
                 sink,

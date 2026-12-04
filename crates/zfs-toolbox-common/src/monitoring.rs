@@ -8,12 +8,14 @@
 //! ([`crate::grafana`]), from this computer: an address answers, or the
 //! program is installed here but stopped, or nothing is found.
 //!
-//! Installing them is offered as the example stack
-//! (`data/examples/monitoring`): two containers run by Docker Compose or
-//! Podman Compose, as the user, in `~/zfs-monitoring`. Nothing is
-//! installed without the user's confirmation, and the packages of the
-//! system are never touched: when no container tool exists, the commands
-//! to install one are shown instead.
+//! Installing them is offered two ways, never without the user's
+//! confirmation:
+//! - from the packages of the system, by the helper as administrator
+//!   (`zfs_core::monitoring`): what it does is said here, in the user's
+//!   language, from the same plan as the helper's;
+//! - as the example stack (`data/examples/monitoring`): two containers
+//!   run by Docker Compose or Podman Compose, as the user, in
+//!   `~/zfs-monitoring`.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -22,6 +24,12 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use gettextrs::gettext;
+
+use zfs_core::monitoring::{
+    Facts, Family, Plan, Report, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN,
+    GRAFANA_KEY_FILE, GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG,
+    PROMETHEUS_RULES, SCRAPE_JOB,
+};
 
 use crate::grafana::GrafanaConfig;
 use crate::i18n::gettext_f;
@@ -347,6 +355,208 @@ pub fn install_commands(tool: Option<&[String]>) -> String {
     );
     lines.push(format!("cd ~/zfs-monitoring && {up} up -d"));
     lines.join("\n")
+}
+
+// ----- From the packages of the system -------------------------------------
+
+/// Why the installation from the packages is not offered here, if it is
+/// not.
+pub fn native_unavailable(local: bool, facts: &Facts) -> Option<String> {
+    if !local {
+        return Some(gettext(
+            "Installs on this computer only: choose “local” in the list of servers.",
+        ));
+    }
+    if facts.family.is_none() {
+        return Some(gettext_f("{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf). Install Prometheus and Grafana with the packages of your system, or in containers.", &[if facts.system.is_empty() { "?" } else { &facts.system }]));
+    }
+    None
+}
+
+/// Where a package is when the distribution does not have it.
+fn elsewhere(package: &str) -> String {
+    if package == "grafana" {
+        gettext("Grafana is not in the repositories of Debian and Ubuntu, only in the repository of Grafana Labs (apt.grafana.com)")
+    } else {
+        gettext("Prometheus is not in the repositories of RHEL, only in EPEL")
+    }
+}
+
+/// Everything the installation from the packages does, for its
+/// confirmation: packages, files, services.
+pub fn native_description(facts: &Facts) -> String {
+    let Some(plan) = Plan::new(facts) else {
+        return gettext("Installs Prometheus and Grafana from the packages of the system (Debian, Ubuntu, RHEL and derivatives).");
+    };
+    let tool = match plan.family {
+        Family::Debian => "apt-get",
+        Family::RedHat => "dnf",
+    };
+    let mut lines = vec![gettext_f(
+        "On {}, as administrator (through the elevation of this computer), with {}:",
+        &[
+            if facts.system.is_empty() {
+                "?"
+            } else {
+                &facts.system
+            },
+            tool,
+        ],
+    )];
+    if plan.packages.is_empty() {
+        lines.push(gettext(
+            "• Prometheus and Grafana are installed already: no package is added.",
+        ));
+    } else {
+        lines.push(gettext_f(
+            "• installs the packages {} (without their recommended packages);",
+            &[&plan.packages.join(", ")],
+        ));
+    }
+    for package in &plan.likely_missing {
+        lines.push(gettext_f("• {}, which is probably not configured here: {} is then left out, and the commands to add that repository yourself are given;", &[&elsewhere(package), package]));
+    }
+    lines.push(gettext(
+        "• no repository is added: only those already configured are used;",
+    ));
+    lines.push(gettext_f("• Prometheus: adds the job “{}” (the exporter on 127.0.0.1:9811) and the rules {} to {}, after saving a copy next to it; the change is checked with promtool and undone if rejected;", &[SCRAPE_JOB, PROMETHEUS_RULES, PROMETHEUS_CONFIG]));
+    lines.push(gettext_f("• Grafana: writes the data source {} and the ZFS Toolbox dashboard ({} and {}); existing files are kept, except the dashboard;", &[GRAFANA_DATASOURCE, GRAFANA_PROVIDER, GRAFANA_DASHBOARD_FILE]));
+    if plan.grafana_local_only {
+        lines.push(gettext_f("• Grafana, installed now, listens on 127.0.0.1:3000 only ({}); its first login is admin/admin, with a new password to choose;", &[GRAFANA_DROP_IN]));
+    }
+    if plan.start_exporter {
+        lines.push(gettext(
+            "• starts the exporter of ZFS Toolbox on 127.0.0.1:9811, now and at boot;",
+        ));
+    }
+    lines.push(gettext("• enables prometheus and grafana-server at boot and restarts them. Prometheus listens on port 9090 as its package sets it (on every interface on Debian and Ubuntu: keep it behind your firewall)."));
+    lines.push(gettext(
+        "Every step is written to the audit log of the helper.",
+    ));
+    lines.join("\n")
+}
+
+/// What the helper did, in the user's language.
+pub fn native_report_lines(output: &str) -> Vec<String> {
+    let Ok(report) = serde_json::from_str::<Report>(output.trim()) else {
+        return output.lines().map(str::to_owned).collect();
+    };
+    let mut lines = Vec::new();
+    if report.packages.is_empty() && report.left_out.is_empty() {
+        lines.push(gettext("No package installed: they were there already."));
+    } else if !report.packages.is_empty() {
+        lines.push(gettext_f("Installed: {}.", &[&report.packages.join(", ")]));
+    }
+    let family = Facts::gather().family;
+    for package in &report.left_out {
+        lines.push(gettext_f("Not installed: {} (no configured repository provides it; ZFS Toolbox adds none). To install it yourself:", &[package]));
+        lines.extend(package_commands(family, package).lines().map(str::to_owned));
+        lines.push(gettext(
+            "Then run “Install Prometheus and Grafana…” again to set it up.",
+        ));
+    }
+    for file in &report.files {
+        lines.push(gettext_f("Written: {}", &[file]));
+    }
+    if let Some(backup) = &report.backup {
+        lines.push(gettext_f(
+            "Previous configuration of Prometheus: {}",
+            &[backup],
+        ));
+    }
+    if report.grafana_local_only {
+        lines.push(gettext("Grafana listens on 127.0.0.1 only. First login: admin/admin, then choose a new password."));
+    }
+    if report.exporter_started {
+        lines.push(gettext("The exporter runs on 127.0.0.1:9811."));
+    }
+    if !report.services.is_empty() {
+        lines.push(gettext_f(
+            "Enabled at boot and restarted: {}.",
+            &[&report.services.join(", ")],
+        ));
+    }
+    if !report.left_out.iter().any(|p| p == "grafana") {
+        lines.push(gettext_f("Grafana: {} (dashboard in the folder ZFS). The first data points appear within a minute.", &[crate::grafana::EXAMPLE_URL]));
+    }
+    lines
+}
+
+/// Once installed: Grafana's address is set when none is, if Grafana was
+/// installed.
+pub fn after_native_install(output: &str) {
+    let has_grafana = serde_json::from_str::<Report>(output.trim())
+        .is_ok_and(|r| !r.left_out.iter().any(|p| p == "grafana"));
+    let config = GrafanaConfig::load();
+    if !has_grafana || config.url.is_some() {
+        return;
+    }
+    let edit = crate::grafana::Edit {
+        url: crate::grafana::EXAMPLE_URL.to_owned(),
+        instance: String::new(),
+        prometheus_url: config.prometheus_address(),
+        check_at_start: config.checks_at_start(),
+    };
+    if let Err(e) = crate::grafana::set("local", &edit) {
+        eprintln!("grafana.toml: {e}");
+    }
+}
+
+/// The commands that install one package by hand, with its repository
+/// when the distribution does not have it.
+fn package_commands(family: Option<Family>, package: &str) -> String {
+    let lines: Vec<String> = match (family, package) {
+        (Some(Family::Debian), "grafana") => vec![
+            gettext("# Grafana, from the repository of Grafana Labs:"),
+            "sudo mkdir -p /etc/apt/keyrings".to_owned(),
+            format!("wget -q -O - {GRAFANA_KEY_URL} | sudo tee {GRAFANA_KEY_FILE} > /dev/null"),
+            format!("echo \"deb [signed-by={GRAFANA_KEY_FILE}] https://apt.grafana.com stable main\" | sudo tee {GRAFANA_SOURCE_FILE}"),
+            "sudo apt-get update && sudo apt-get install --no-install-recommends grafana".to_owned(),
+        ],
+        (Some(Family::Debian), _) => vec![
+            gettext("# Prometheus, from the repositories of the system:"),
+            "sudo apt-get install --no-install-recommends prometheus".to_owned(),
+        ],
+        (Some(Family::RedHat), "prometheus") => vec![
+            gettext("# Prometheus, from EPEL:"),
+            "sudo dnf install epel-release".to_owned(),
+            "sudo dnf install prometheus".to_owned(),
+        ],
+        (Some(Family::RedHat), _) => vec![
+            gettext("# Grafana, from AppStream:"),
+            "sudo dnf install grafana".to_owned(),
+        ],
+        (None, _) => Vec::new(),
+    };
+    lines.join("\n")
+}
+
+/// The commands that install Prometheus and Grafana from the packages by
+/// hand, to copy.
+pub fn native_commands(facts: &Facts) -> String {
+    if facts.family.is_none() {
+        return String::new();
+    }
+    [
+        package_commands(facts.family, "prometheus"),
+        package_commands(facts.family, "grafana"),
+        "sudo systemctl enable --now prometheus grafana-server".to_owned(),
+    ]
+    .join("\n")
+}
+
+/// Every way to install them by hand: from the packages of the system,
+/// then in containers.
+pub fn manual_commands() -> String {
+    let native = native_commands(&Facts::gather());
+    let containers = install_commands(compose_tool().as_deref());
+    if native.is_empty() {
+        return containers;
+    }
+    format!(
+        "{native}\n\n{}\n{containers}",
+        gettext("# Or in containers, as your user:")
+    )
 }
 
 /// What [`install`] will do, for its confirmation.
