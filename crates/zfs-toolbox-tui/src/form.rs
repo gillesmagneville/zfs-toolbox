@@ -241,6 +241,14 @@ impl Form {
             .lines()
             .map(|l| Line::from(l.to_owned()))
             .collect();
+        // What changes in the installation of the system.
+        if let Some(warning) = self.action.system_warning() {
+            lines.insert(0, Line::from(""));
+            lines.insert(
+                0,
+                Line::from(format!("▲ {warning}")).fg(Color::Yellow).bold(),
+            );
+        }
         let class = self.action.class_for(&self.values);
         if class == OperationClass::Sensitive {
             lines.push(

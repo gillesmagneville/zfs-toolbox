@@ -6,6 +6,43 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Prometheus and Grafana are installed by ZFS Toolbox itself, two ways,
+  side by side in the dialog shown when they do not answer and in the
+  menu of the Grafana row of the Health page:
+  - *Install from the repositories…* (recommended): the packages of the
+    system, adding the repository that a package lacks (Grafana Labs on
+    Debian and Ubuntu, EPEL on RHEL) in the same step. It replaces
+    *Install Prometheus and Grafana…* and *Add the repository of Grafana
+    Labs and install…* (or *Add EPEL and install…*).
+  - *Install in containers…*: when no Compose tool is installed, the
+    helper installs Podman and podman-compose (with their recommended
+    packages, from EPEL on RHEL) and starts the exporter, as
+    administrator; then the example stack runs as the user, as before.
+  Both confirmations open with a warning that the installation of the
+  system changes (packages, repositories, configuration, services) and
+  that the administrator password will be asked, above the list of every
+  package and file. The commands to install them by hand are shown
+  separately for each way, each with its own *Copy* button, instead of
+  one *Copy the commands* that copied both. The terminal interface shows
+  the same warning in the form.
+
+### Fixed
+
+- The dialog shown at start-up when Prometheus or Grafana does not
+  answer could offer nothing but *Copy the commands*: it could open
+  before the pages of this computer were loaded, and then did not know
+  the installations it could offer. It now waits for them (at most ten
+  seconds).
+
+### Documentation
+
+- The README was rewritten with screenshots of the current version, the
+  download links and checksums, the features, a comparison and the
+  history of the versions, and now has a French version (README.fr.md),
+  reached from the flag at the top.
+
 ## [1.2.0] - 2026-12-04
 
 New feature: the choice of the language of the interface. Fixed windows

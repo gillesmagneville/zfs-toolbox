@@ -465,10 +465,15 @@ pub enum Request {
     /// sets them up for the exporter (see [`crate::monitoring`]). With
     /// `add_repository`, confirmed by the user, the repository of a
     /// package missing from the configured ones is added first (Grafana
-    /// Labs' or EPEL); otherwise that package is left out.
+    /// Labs' or EPEL); otherwise that package is left out. With
+    /// `containers`, installs a container tool (Podman and podman-compose)
+    /// instead, for the application to run Prometheus and Grafana in
+    /// containers as the user; EPEL is then the repository added on RHEL.
     MonitoringInstall {
         #[serde(default, skip_serializing_if = "is_false")]
         add_repository: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        containers: bool,
     },
 }
 
@@ -495,8 +500,12 @@ pub enum Step {
     /// Writes the exporter's configuration then enables and restarts it,
     /// or disables and stops it.
     ConfigureExporter(Option<String>),
-    /// Installs and sets up Prometheus and Grafana.
-    InstallMonitoring { add_repository: bool },
+    /// Installs and sets up Prometheus and Grafana, or the container
+    /// tool that runs them.
+    InstallMonitoring {
+        add_repository: bool,
+        containers: bool,
+    },
     /// Copies a stream from a source to a sink, reporting its progress;
     /// `estimate` gives the expected size first.
     Transfer {
@@ -958,7 +967,7 @@ impl Request {
             },
             // Packages from the configured repositories are a standard
             // change; trusting a new repository (and its key) is not.
-            Request::MonitoringInstall { add_repository } => {
+            Request::MonitoringInstall { add_repository, .. } => {
                 if *add_repository {
                     Sensitive
                 } else {
@@ -1105,6 +1114,9 @@ impl Request {
                 Vec::new()
             }
             Request::ExporterSet { listen } => listen.iter().cloned().collect(),
+            Request::MonitoringInstall {
+                containers: true, ..
+            } => vec!["podman".into(), "podman-compose".into()],
             Request::MonitoringInstall { .. } => vec!["prometheus".into(), "grafana".into()],
         }
     }
@@ -1850,8 +1862,12 @@ impl Request {
                 url.as_ref().map(|u| u.expose().to_owned()),
             )],
             Request::AutomationRun {} => vec![Step::StartAgent],
-            Request::MonitoringInstall { add_repository } => vec![Step::InstallMonitoring {
+            Request::MonitoringInstall {
+                add_repository,
+                containers,
+            } => vec![Step::InstallMonitoring {
                 add_repository: *add_repository,
+                containers: *containers,
             }],
             Request::NotifyTest {} => vec![Step::TestNotify],
             Request::ExporterSet { listen } => vec![Step::ConfigureExporter(listen.clone())],

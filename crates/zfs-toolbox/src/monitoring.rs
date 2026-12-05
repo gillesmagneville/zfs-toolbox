@@ -40,16 +40,37 @@ pub fn set_local(context: &ActionContext) {
     LOCAL.with(|l| *l.borrow_mut() = Some(context.clone()));
 }
 
-/// The installations from the packages, for this computer: from the
-/// configured repositories, and after adding the missing one when one
-/// is missing.
-fn native_actions() -> Option<(ActionContext, actions::Action, Option<actions::Action>)> {
+/// The two installations offered on this computer: from the
+/// repositories of the system, and in containers (through the helper
+/// when Podman is missing, otherwise as the user).
+struct Installs {
+    context: ActionContext,
+    packages: actions::Action,
+    containers: actions::Action,
+}
+
+fn installs() -> Option<Installs> {
     let context = LOCAL.with(|l| l.borrow().clone())?;
     let list = actions::actions(&Subject::grafana(&context.server), &context.caps);
-    let find = |id| list.iter().find(|a| a.id == id).cloned();
-    let packages = find(ActionId::MonitoringPackages)?;
-    let repository = find(ActionId::MonitoringRepository).filter(|a| a.is_available());
-    Some((context, packages, repository))
+    let find = |ids: &[ActionId]| list.iter().find(|a| ids.contains(&a.id)).cloned();
+    let packages = find(&[ActionId::MonitoringPackages])?;
+    let containers = find(&[ActionId::MonitoringContainers, ActionId::MonitoringInstall])?;
+    Some(Installs {
+        context,
+        packages,
+        containers,
+    })
+}
+
+/// Waits until the pages of this computer are loaded (the check at
+/// start-up can end first), for at most ten seconds.
+async fn local_loaded() {
+    for _ in 0..50 {
+        if LOCAL.with(|l| l.borrow().is_some()) {
+            return;
+        }
+        glib::timeout_future(std::time::Duration::from_millis(200)).await;
+    }
 }
 
 /// Why the check is shown.
@@ -86,6 +107,9 @@ fn run(window: &gtk::Window, purpose: Purpose) {
         let Ok(found) = gio::spawn_blocking(look).await else {
             return;
         };
+        if !found.check.ok() && found.check.install_helps() {
+            local_loaded().await;
+        }
         let Some(window) = window.upgrade() else {
             return;
         };
@@ -187,38 +211,90 @@ fn message(window: &gtk::Window, title: &str, body_text: &str) {
     dialog.present();
 }
 
+/// A block of commands to copy, with its button.
+fn commands_block(title: &str, commands: &str) -> gtk::Box {
+    let block = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    let head = gtk::Box::builder().spacing(8).build();
+    head.append(
+        &gtk::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .build(),
+    );
+    let copy = gtk::Button::with_label(&gettext("Copy"));
+    {
+        let commands = commands.to_owned();
+        copy.connect_clicked(move |button| button.clipboard().set_text(&commands));
+    }
+    head.append(&copy);
+    block.append(&head);
+    let code = gtk::Label::builder()
+        .label(commands)
+        .xalign(0.0)
+        .selectable(true)
+        .css_classes(["monospace"])
+        .margin_top(8)
+        .margin_bottom(8)
+        .margin_start(8)
+        .margin_end(8)
+        .build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .child(&code)
+        .build();
+    block.append(&gtk::Frame::builder().child(&scrolled).build());
+    block
+}
+
+/// One way to install them: what it is, and its button (or why it
+/// cannot be used here).
+fn install_row(
+    group: &adw::PreferencesGroup,
+    title: &str,
+    subtitle: &str,
+    action: Option<&actions::Action>,
+) -> Option<gtk::Button> {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(glib::markup_escape_text(subtitle).as_str())
+        .build();
+    let button = match action {
+        Some(action) if action.is_available() => {
+            let button = gtk::Button::builder()
+                .label(gettext("Install…"))
+                .valign(gtk::Align::Center)
+                .build();
+            row.add_suffix(&button);
+            Some(button)
+        }
+        Some(action) => {
+            if let Err(reason) = &action.availability {
+                row.set_subtitle(
+                    glib::markup_escape_text(&format!("{subtitle}\n{reason}")).as_str(),
+                );
+            }
+            None
+        }
+        None => None,
+    };
+    group.add(&row);
+    button
+}
+
 fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
     let Found { check, tool } = found;
     let (dialog, body) = dialog(window, &gettext("Prometheus and Grafana"));
     body.append(&text(&check.report()));
-    let commands = monitoring::manual_commands();
-    let native = native_actions().filter(|(_, a, _)| a.is_available());
+    let installs = installs();
+    let offer = !check.ok() && check.install_helps();
     if !check.ok() {
         body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
-        if check.install_helps() {
-            if let Some((_, _, repository)) = &native {
-                body.append(&text(&gettext("“Install…” installs them from the packages of this system, as administrator, from the repositories already configured, after a confirmation that lists every package and file.")));
-                if let Some(repository) = repository {
-                    body.append(&text(&zfs_toolbox_common::i18n::gettext_f("“{}” first adds the repository that provides the missing package, after a confirmation that says what is trusted (address, key) and which files are written. Refusing comes back here.", &[repository.label.trim_end_matches('…')])));
-                }
-            }
-            body.append(&text(&gettext("To install them by hand:")));
-            let code = gtk::Label::builder()
-                .label(&commands)
-                .xalign(0.0)
-                .css_classes(["monospace"])
-                .margin_top(8)
-                .margin_bottom(8)
-                .margin_start(8)
-                .margin_end(8)
-                .build();
-            let scrolled = gtk::ScrolledWindow::builder()
-                .vscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .child(&code)
-                .build();
-            body.append(&gtk::Frame::builder().child(&scrolled).build());
-        }
     }
     // For those who do without Prometheus and Grafana: no check at
     // start-up any more, so nothing is proposed again (it can be turned
@@ -228,8 +304,98 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         "Don't ask again: use ZFS Toolbox without Prometheus and Grafana",
     ));
     never.set_active(!asked);
+    let mut main: Option<gtk::Button> = None;
+    if offer {
+        let group = adw::PreferencesGroup::builder()
+            .title(gettext("Install them on this computer"))
+            .description(gettext("ZFS Toolbox does it for you, after a confirmation that lists every change. Changes to the system ask for the administrator password."))
+            .build();
+        let start = |button: Option<gtk::Button>, action: Option<actions::Action>| {
+            let (Some(button), Some(action), Some(installs)) = (button, action, installs.as_ref())
+            else {
+                return None;
+            };
+            let dialog = dialog.clone();
+            let context = installs.context.clone();
+            let window = window.clone();
+            let tool = tool.clone();
+            button.connect_clicked(move |_| {
+                FROM_EXPLANATION.with(|f| f.set(true));
+                dialog.close();
+                // As the user only, with a Compose tool found here: its
+                // own confirmation.
+                match (&action.id, &tool) {
+                    (ActionId::MonitoringInstall, Some(tool)) => {
+                        FROM_EXPLANATION.with(|f| f.set(false));
+                        confirm_install(&window, tool.clone());
+                    }
+                    _ => crate::actions::open(&context, action.clone()),
+                }
+            });
+            // Not while “Don't ask again” is ticked.
+            never
+                .bind_property("active", &button, "sensitive")
+                .invert_boolean()
+                .sync_create()
+                .build();
+            Some(button)
+        };
+        let packages = installs.as_ref().map(|i| i.packages.clone());
+        let containers = installs.as_ref().map(|i| i.containers.clone());
+        let repositories = install_row(
+            &group,
+            &gettext("From the repositories (recommended)"),
+            &gettext("The packages prometheus and grafana of the system, kept up to date with it. The repository that provides a missing one is added (Grafana Labs on Debian and Ubuntu, EPEL on RHEL)."),
+            packages.as_ref(),
+        );
+        let in_containers = install_row(
+            &group,
+            &gettext("In containers"),
+            &gettext("Podman is installed if needed, then Prometheus and Grafana run in two containers as your user. Their images (about 500 MB) come from Docker Hub."),
+            containers.as_ref(),
+        );
+        main = start(repositories, packages);
+        let other = start(in_containers, containers);
+        if main.is_none() {
+            main = other;
+        }
+        if installs.is_none() {
+            body.append(&text(&gettext(
+                "To install them from here, choose “This computer” in the list of servers first.",
+            )));
+        }
+        body.append(&group);
+        // By hand: each way on its own, to copy.
+        let by_hand = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .margin_top(6)
+            .build();
+        let native = monitoring::native_commands(&zfs_core::monitoring::Facts::gather());
+        if !native.is_empty() {
+            by_hand.append(&commands_block(&gettext("From the repositories"), &native));
+        }
+        by_hand.append(&commands_block(
+            &gettext("In containers, as your user"),
+            &monitoring::install_commands(tool.as_deref()),
+        ));
+        body.append(
+            &gtk::Expander::builder()
+                .label(gettext("Install them by hand"))
+                .child(&by_hand)
+                .build(),
+        );
+    }
+    // Below the scrolled text: the choice and the buttons stay in view.
+    let footer = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_bottom(18)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
     if !check.ok() {
-        body.append(&never);
+        footer.append(&never);
     }
     {
         let never = never.clone();
@@ -243,12 +409,6 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         });
     }
     let row = buttons();
-    if !check.ok() && check.install_helps() {
-        let copy = gtk::Button::with_label(&gettext("Copy the commands"));
-        let commands = commands.clone();
-        copy.connect_clicked(move |button| button.clipboard().set_text(&commands));
-        row.append(&copy);
-    }
     let close = gtk::Button::with_label(&gettext("Close"));
     {
         let dialog = dialog.clone();
@@ -266,61 +426,31 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         });
         row.append(&open);
     }
-    if let Some(tool) = tool.filter(|_| check.install_helps()) {
-        let containers = gtk::Button::with_label(&gettext("In containers…"));
-        never
-            .bind_property("active", &containers, "sensitive")
-            .invert_boolean()
-            .sync_create()
-            .build();
-        let dialog = dialog.clone();
-        let window = window.clone();
-        containers.connect_clicked(move |_| {
-            dialog.close();
-            confirm_install(&window, tool.clone());
-        });
-        row.append(&containers);
-    }
-    let main = match native.filter(|_| check.install_helps()) {
-        Some((context, action, repository)) => {
-            let install_button = |label: &str, action: actions::Action| {
-                let button = gtk::Button::with_label(label);
-                let dialog = dialog.clone();
-                let context = context.clone();
-                button.connect_clicked(move |_| {
-                    FROM_EXPLANATION.with(|f| f.set(true));
-                    dialog.close();
-                    crate::actions::open(&context, action.clone());
-                });
-                // Not while “Don't ask again” is ticked.
-                never
-                    .bind_property("active", &button, "sensitive")
-                    .invert_boolean()
-                    .sync_create()
-                    .build();
-                row.append(&button);
-                button
-            };
-            let install = install_button(&gettext("Install…"), action);
-            match repository {
-                Some(repository) => {
-                    let label = repository.label.clone();
-                    let with_repository = install_button(&label, repository);
-                    with_repository.add_css_class("suggested-action");
-                    with_repository
-                }
-                None => {
-                    install.add_css_class("suggested-action");
-                    install
-                }
-            }
+    footer.append(&row);
+    let main = match main {
+        Some(button) => {
+            button.add_css_class("suggested-action");
+            button
         }
         None => {
             close.add_css_class("suggested-action");
             close
         }
     };
-    body.append(&row);
+    // Long with the commands shown: scrolls rather than leave the
+    // screen.
+    dialog.set_content(None::<&gtk::Widget>);
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(640)
+        .vexpand(true)
+        .child(&body)
+        .build();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&scrolled);
+    content.append(&footer);
+    dialog.set_content(Some(&content));
     dialog.set_default_widget(Some(&main));
     dialog.present();
     main.grab_focus();

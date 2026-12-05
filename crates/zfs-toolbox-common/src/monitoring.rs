@@ -382,12 +382,14 @@ fn elsewhere(package: &str) -> String {
     }
 }
 
-/// The label of the action that adds this repository, then installs.
-pub fn repository_action_label(repository: Repository) -> String {
-    match repository {
-        Repository::GrafanaLabs => gettext("Add the repository of Grafana Labs and install…"),
-        Repository::Epel => gettext("Add EPEL and install…"),
-    }
+/// The warning about a repository added to the system, for the top of
+/// the confirmation.
+pub fn repository_warning(repository: Repository) -> String {
+    let name = match repository {
+        Repository::GrafanaLabs => "Grafana Labs (apt.grafana.com)",
+        Repository::Epel => "EPEL",
+    };
+    gettext_f("It also adds a package repository to the system, {}: the updates of the system then come from it too for the packages it provides.", &[name])
 }
 
 /// The fingerprint, in groups of four as gpg shows it.
@@ -480,6 +482,53 @@ pub fn native_description(facts: &Facts, add_repository: bool) -> String {
     lines.join("\n")
 }
 
+/// Everything the installation in containers does, for its
+/// confirmation: the container tool and the exporter as administrator,
+/// then the example stack as the user.
+pub fn containers_description(facts: &Facts) -> String {
+    let Some(plan) = Plan::containers(facts, true) else {
+        return gettext("Installs Podman, then runs Prometheus and Grafana in containers (Debian, Ubuntu, RHEL and derivatives).");
+    };
+    let tool = match plan.family {
+        Family::Debian => "apt-get",
+        Family::RedHat => "dnf",
+    };
+    let mut lines = vec![gettext_f(
+        "On {}, as administrator (through the elevation of this computer), with {}:",
+        &[
+            if facts.system.is_empty() {
+                "?"
+            } else {
+                &facts.system
+            },
+            tool,
+        ],
+    )];
+    for repository in &plan.repositories {
+        lines.extend(repository_lines(*repository));
+    }
+    if plan.packages.is_empty() {
+        lines.push(gettext(
+            "• a Compose tool is installed already: no package is added;",
+        ));
+    } else {
+        lines.push(gettext_f(
+            "• installs the packages {} with their recommended packages, which Podman needs to run containers as a user;",
+            &[&plan.packages.join(", ")],
+        ));
+    }
+    if plan.start_exporter {
+        lines.push(gettext(
+            "• starts the exporter of ZFS Toolbox on 127.0.0.1:9811, now and at boot;",
+        ));
+    }
+    lines.push(gettext_f("• then, as your user and without administrator rights: writes the example stack to ~/{} and starts it with Compose: Prometheus on 127.0.0.1:9090 and Grafana on 127.0.0.1:3000 (user admin, password admin, to change at the first login), with the ZFS Toolbox dashboard. Their images (about 500 MB) are downloaded from Docker Hub; the containers start again at every boot. Files already in that folder are kept.", &[STACK_DIR]));
+    lines.push(gettext(
+        "Every step is written to the audit log of the helper.",
+    ));
+    lines.join("\n")
+}
+
 /// What the helper did, in the user's language.
 pub fn native_report_lines(output: &str) -> Vec<String> {
     let Ok(report) = serde_json::from_str::<Report>(output.trim()) else {
@@ -502,11 +551,12 @@ pub fn native_report_lines(output: &str) -> Vec<String> {
     }
     let family = Facts::gather().family;
     for package in &report.left_out {
-        lines.push(gettext_f("Not installed: {} (no configured repository provides it; ZFS Toolbox adds none). To install it yourself:", &[package]));
-        lines.extend(package_commands(family, package).lines().map(str::to_owned));
-        lines.push(gettext(
-            "Then run “Install Prometheus and Grafana…” again to set it up.",
+        lines.push(gettext_f(
+            "Not installed: {} (no configured repository provides it). To install it yourself:",
+            &[package],
         ));
+        lines.extend(package_commands(family, package).lines().map(str::to_owned));
+        lines.push(gettext("Then run the installation again to set it up."));
     }
     for file in &report.files {
         lines.push(gettext_f("Written: {}", &[file]));
@@ -529,7 +579,7 @@ pub fn native_report_lines(output: &str) -> Vec<String> {
             &[&report.services.join(", ")],
         ));
     }
-    if !report.left_out.iter().any(|p| p == "grafana") {
+    if !report.containers && !report.left_out.iter().any(|p| p == "grafana") {
         lines.push(gettext_f("Grafana: {} (dashboard in the folder ZFS). The first data points appear within a minute.", &[crate::grafana::EXAMPLE_URL]));
     }
     lines
@@ -569,9 +619,16 @@ fn package_commands(family: Option<Family>, package: &str) -> String {
             "sudo apt-get update && sudo apt-get install --no-install-recommends grafana"
                 .to_owned(),
         ],
+        (Some(Family::Debian), "podman-compose") => {
+            vec!["sudo apt-get install podman podman-compose".to_owned()]
+        }
         (Some(Family::Debian), _) => vec![
             gettext("# Prometheus, from the repositories of the system:"),
             "sudo apt-get install --no-install-recommends prometheus".to_owned(),
+        ],
+        (Some(Family::RedHat), "podman-compose") => vec![
+            "sudo dnf install epel-release".to_owned(),
+            "sudo dnf install podman podman-compose".to_owned(),
         ],
         (Some(Family::RedHat), "prometheus") => vec![
             gettext("# Prometheus, from EPEL:"),
@@ -601,8 +658,8 @@ pub fn native_commands(facts: &Facts) -> String {
     .join("\n")
 }
 
-/// Every way to install them by hand: from the packages of the system,
-/// then in containers.
+/// Every way to install them by hand, as text: from the packages of the
+/// system, then in containers.
 pub fn manual_commands() -> String {
     let native = native_commands(&Facts::gather());
     let containers = install_commands(compose_tool().as_deref());
@@ -610,7 +667,8 @@ pub fn manual_commands() -> String {
         return containers;
     }
     format!(
-        "{native}\n\n{}\n{containers}",
+        "{}\n{native}\n\n{}\n{containers}",
+        gettext("# From the repositories:"),
         gettext("# Or in containers, as your user:")
     )
 }

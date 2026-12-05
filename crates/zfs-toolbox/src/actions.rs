@@ -562,6 +562,30 @@ fn dialog(context: &ActionContext, action: Action) {
         .css_classes(["error", "heading"])
         .visible(false)
         .build();
+    // What changes in the installation of the system, above the details.
+    if let Some(warning) = action.system_warning() {
+        let banner = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["system-warning"])
+            .build();
+        banner.append(
+            &gtk::Image::builder()
+                .icon_name("dialog-warning-symbolic")
+                .pixel_size(24)
+                .valign(gtk::Align::Start)
+                .build(),
+        );
+        banner.append(
+            &gtk::Label::builder()
+                .label(warning)
+                .wrap(true)
+                .xalign(0.0)
+                .hexpand(true)
+                .css_classes(["heading"])
+                .build(),
+        );
+        body.append(&banner);
+    }
     body.append(&sensitive);
     for group in groups.borrow().iter() {
         body.append(group);
@@ -910,24 +934,37 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
         let server = context.server.clone();
         let caps = Capabilities::clone(&context.caps);
         let request = envelope.request.clone();
-        let result =
-            gio::spawn_blocking(move || zfs_core::access::execute(&server, &caps, &envelope))
-                .await
-                .unwrap_or_else(|_| {
-                    Err(zfs_core::access::ActionError::Failed(gettext(
-                        "The administration helper crashed.",
-                    )))
-                });
+        // What follows the request (starting containers) runs here too:
+        // it can take minutes.
+        let result = gio::spawn_blocking(move || {
+            let result = zfs_core::access::execute(&server, &caps, &envelope);
+            let more = result
+                .as_ref()
+                .ok()
+                .and_then(|output| actions::after_success(&envelope.request, output));
+            (result, more)
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                Err(zfs_core::access::ActionError::Failed(gettext(
+                    "The administration helper crashed.",
+                ))),
+                None,
+            )
+        });
+        let (result, more) = result;
         progress.dismiss();
-        if let Ok(output) = &result {
-            actions::after_success(&request, output);
-        }
         match result {
-            Ok(output) if actions::shows_output(&request) => show_output(
-                &context,
-                &label,
-                &actions::output_lines(&request, &output).join("\n"),
-            ),
+            Ok(output) if actions::shows_output(&request) => {
+                let mut lines = actions::output_lines(&request, &output);
+                if let Some(more) = more {
+                    lines.push(String::new());
+                    lines.extend(more.lines().map(str::to_owned));
+                }
+                show_output(&context, &label, &lines.join("\n"));
+                (context.ui.reload)();
+            }
             Ok(_) => {
                 context
                     .ui

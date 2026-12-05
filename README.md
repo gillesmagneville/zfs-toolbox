@@ -1,28 +1,372 @@
-# ZFS Toolbox
+<p align="center">
+  <img src="data/icons/io.github.gillesmagneville.ZfsToolbox.svg" alt="ZFS Toolbox" width="160">
+</p>
 
-A native GTK4 desktop application to manage OpenZFS on Linux: pools, datasets,
-snapshots and retention, replication (send/receive), disk health and scrubs,
-mounting and native encryption keys.
+<h1 align="center">ZFS Toolbox</h1>
 
-Available in English, French, German and Spanish. The interface follows the
-system language and falls back to English for any other language.
+<p align="center">
+🇫🇷 <a href="README.fr.md">Version française</a>
+</p>
 
-> **Status:** version 1.2.0, see [CHANGELOG.md](CHANGELOG.md).
-> The application reads everything without administrator rights (pools and
-> their layout, datasets and volumes, encryption, snapshots and holds,
-> scrubs and device errors, the complete property lists, ARC figures and
-> module parameters) and makes changes: pools (create, import, export,
-> scrub, trim, initialize, checkpoint, add, attach, replace, split,
-> online/offline, upgrade, new identifier...), datasets and volumes
-> (create, encrypt, rename, promote, set and inherit any property, mount,
-> delegated permissions), snapshots and bookmarks (create, destroy, roll
-> back, clone, hold, compare), encryption keys and module parameters (now
-> or at every boot). It shows the history, I/O statistics and events of the
-> pools and the space used per user, group or project, automates scheduled
-> snapshots with retention, replication and notifications, exports the
-> state of a server to compare it or apply it again (YAML, Ansible), and
-> serves its metrics to Prometheus. [docs/coverage.md](docs/coverage.md)
-> lists which OpenZFS commands and settings are covered.
+<p align="center">
+<strong>A native desktop and terminal application to manage OpenZFS on Linux</strong>
+</p>
+
+<p align="center">
+
+![GitHub release](https://img.shields.io/github/v/release/gillesmagneville/zfs-toolbox)
+![GitHub stars](https://img.shields.io/github/stars/gillesmagneville/zfs-toolbox)
+![GitHub forks](https://img.shields.io/github/forks/gillesmagneville/zfs-toolbox)
+![GitHub issues](https://img.shields.io/github/issues/gillesmagneville/zfs-toolbox)
+[![CI](https://github.com/gillesmagneville/zfs-toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/gillesmagneville/zfs-toolbox/actions/workflows/ci.yml)
+
+</p>
+
+<p align="center">
+
+![License](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)
+![Platform](https://img.shields.io/badge/Linux-Debian%20%7C%20Ubuntu%20%7C%20RHEL-orange)
+![OpenZFS](https://img.shields.io/badge/OpenZFS-Linux-2A6DB2)
+![GTK](https://img.shields.io/badge/GTK-4%20%2B%20libadwaita-3584E4)
+![Rust](https://img.shields.io/badge/Rust-stable-B7410E)
+![Languages](https://img.shields.io/badge/Languages-EN%20%7C%20FR%20%7C%20DE%20%7C%20ES-informational)
+![Status](https://img.shields.io/badge/Status-Stable-success)
+
+</p>
+
+<p align="center">
+
+Manage pools, datasets, snapshots, replication, encryption keys and disk health from one window, on this computer or on servers reached over SSH, or from a terminal behind an administration bastion.
+
+Every OpenZFS setting is within reach, explained and checked — **without ever handing the desktop session root rights**.
+
+</p>
+
+---
+
+## Download
+
+**Latest stable release: [v1.2.0](https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.2.0)**
+
+ZFS Toolbox is available as ready-to-use packages for Linux. OpenZFS itself must be installed (`zfsutils-linux` on Debian and Ubuntu, `zfs` on Red Hat).
+
+**Debian 12+ / Ubuntu 22.04+ — 64-bit**
+
+[Download `zfs-toolbox_1.2.0_amd64.deb`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/zfs-toolbox_1.2.0_amd64.deb)
+
+```bash
+sudo apt install ./zfs-toolbox_1.2.0_amd64.deb
+```
+
+SHA-256:
+
+```text
+8880ccfb562d0e0fbcc6c08ebfea482e0d6c4b0f98e0b60354e1a276df031ade
+```
+
+**RHEL 9 / Rocky / Alma and derivatives — 64-bit**
+
+[Download `zfs-toolbox-1.2.0-1.x86_64.rpm`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/zfs-toolbox-1.2.0-1.x86_64.rpm)
+
+```bash
+sudo dnf install ./zfs-toolbox-1.2.0-1.x86_64.rpm
+```
+
+SHA-256:
+
+```text
+3290e005d414537e8b32a40930825dce726a5ea1bbc0099c53a84226faf1a702
+```
+
+**Any recent distribution — AppImage**
+
+[Download `ZFS_Toolbox-1.2.0-x86_64.AppImage`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/ZFS_Toolbox-1.2.0-x86_64.AppImage)
+
+```bash
+chmod +x ZFS_Toolbox-1.2.0-x86_64.AppImage
+./ZFS_Toolbox-1.2.0-x86_64.AppImage
+```
+
+SHA-256:
+
+```text
+7c6dd1372ffcf788d61e42898016223541b28030fbee15ed88163914f54f8437
+```
+
+The AppImage contains the application only: administrator actions need the helper and its polkit rule, which the `.deb` and `.rpm` packages install. See [Installation](#installation).
+
+If you simply want to use ZFS Toolbox, **you do not need to build it from source**.
+
+---
+
+## What makes ZFS Toolbox different?
+
+ZFS Toolbox is made for administrators who want the whole of OpenZFS in a clear interface, without giving up the safety and traceability of the command line.
+
+- **Native**: GTK 4 and libadwaita on the desktop, a full terminal interface for servers
+- **Complete**: every `zpool` and `zfs` command and property, with help and risks explained
+- **Local or remote**: this computer, or servers reached over SSH with your own keys
+- **Same features everywhere**: every action and every piece of information in the window and in the terminal
+- **Never root on the desktop**: changes go through a small privileged helper with a fixed list of operations
+- **Audited**: every change is logged (JSON Lines and syslog), with an optional change ticket number
+- **Automation**: scheduled snapshots with retention, replication and health alerts, run by a systemd agent
+- **Monitoring**: a Prometheus exporter, a Grafana dashboard, desktop notifications
+- **GitOps ready**: export a server as YAML or Ansible, compare it later, apply it elsewhere
+- **Multilingual**: English, French, German and Spanish
+
+---
+
+## Key Features
+
+### Pools and devices
+
+Create, import, export, scrub, trim, initialize, checkpoint, add, attach, replace, split, take devices online or offline, upgrade, give a new identifier. The space really usable by the datasets is shown first, next to the raw fill of the pool, with colours that follow the alert limits.
+
+### Datasets and volumes
+
+Create filesystems and volumes with every creation property in lists, each value marked green, orange or red according to its risk. Rename, promote, mount, set or inherit any property: an ⓘ button explains each property and a pencil changes it.
+
+### Snapshots and bookmarks
+
+Create, destroy, roll back, clone, hold, compare (`zfs diff`) and bookmark snapshots.
+
+### Replication
+
+`zfs send` and `zfs receive`, full, incremental or resumed, to another dataset, another server of the list, a host reached over SSH or a file, with progress, speed and time left.
+
+### Native encryption
+
+Load, unload and change keys; passphrases travel on standard input only and are never recorded.
+
+### Automation
+
+Scheduled snapshots with retention (latest, hourly, daily, weekly, monthly, yearly), replication with resume and holds, health checks (pool state, disk errors, usable space, scrub age), e-mail and webhook notifications. They keep running when no window is open.
+
+### Monitoring
+
+A Prometheus exporter, alerting rules and a Grafana dashboard. ZFS Toolbox checks that Prometheus and Grafana answer and offers to install them for you, from the repositories of the system or in containers.
+
+### Desktop notifications
+
+The servers you follow notify this desktop when a job fails or a health problem appears, even with the window closed; ZFS Toolbox stays in the notification area.
+
+### Declarative state
+
+Export a server as YAML (or an Ansible playbook), compare it with the server later to see what drifted, and apply the plan after review.
+
+### Security and audit
+
+A privileged helper with a fixed list of operations, three classes of operations (read, standard, sensitive), typed confirmation of destructive actions, optional change ticket numbers, an audit log, and the administrator password asked once per window.
+
+---
+
+<p align="center">
+<img src="docs/screenshots/en/overview.png" width="1100" alt="Main window">
+</p>
+
+---
+
+# Contents
+
+- [Why ZFS Toolbox?](#why-zfs-toolbox)
+- [Comparison](#comparison)
+- [Screenshots](#screenshots)
+- [What's new?](#whats-new)
+- [Supported systems](#supported-systems)
+- [Installation](#installation)
+- [User guide](#user-guide)
+- [Architecture and security](#architecture-and-security)
+- [Build from source](#build-from-source)
+- [Translations](#translations)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
+# Why ZFS Toolbox?
+
+OpenZFS is powerful, but its settings are many, some cannot be undone, and a mistake on a production pool is expensive. The command line gives everything without explaining anything; most graphical tools give only a part, often through a web interface running as root.
+
+ZFS Toolbox shows the whole state of a server at a glance, explains every property and its risks before you change it, asks for confirmation for what cannot be undone, and records who did what. It works the same on a workstation, on servers reached over SSH, and from a terminal behind an administration bastion, so that it also fits sites with strict security rules (ISO 27001, health data hosting).
+
+---
+
+# Comparison
+
+| Capability | ZFS Toolbox | `zfs` / `zpool` by hand | Web NAS interface |
+|:-----------|:---------------:|:----------------------:|:----------------------:|
+| Every OpenZFS command and property | ✅ | ✅ | ⚠️ |
+| Help and risks of each property | ✅ | ❌ | ⚠️ |
+| Native desktop application | ✅ | ❌ | ❌ |
+| Terminal interface (SSH, bastion) | ✅ | ✅ | ❌ |
+| Several servers over SSH | ✅ | ⚠️ | ⚠️ |
+| No web server running as root | ✅ | ✅ | ❌ |
+| Audit log and change tickets | ✅ | ❌ | ⚠️ |
+| Snapshots, retention, replication | ✅ | ⚠️ (scripts) | ✅ |
+| Prometheus metrics and Grafana | ✅ | ❌ | ⚠️ |
+| YAML / Ansible export and drift | ✅ | ❌ | ❌ |
+| Works on an existing Linux install | ✅ | ✅ | ❌ (dedicated system) |
+| Free & Open Source (GPL-3.0) | ✅ | ✅ | varies |
+
+---
+
+# Screenshots
+
+<table>
+<tr>
+
+<td align="center" width="50%">
+
+<b>Pools: usable space, health, layout</b><br><br>
+
+<img src="docs/screenshots/en/pools.png" alt="Pools">
+
+</td>
+
+<td align="center" width="50%">
+
+<b>Datasets and volumes</b><br><br>
+
+<img src="docs/screenshots/en/datasets.png" alt="Datasets">
+
+</td>
+
+</tr>
+
+<tr>
+
+<td align="center" width="50%">
+
+<b>Health, with Grafana (dark theme)</b><br><br>
+
+<img src="docs/screenshots/en/health-dark.png" alt="Health">
+
+</td>
+
+<td align="center" width="50%">
+
+<b>Automation: snapshots, replication, alerts</b><br><br>
+
+<img src="docs/screenshots/en/automation.png" alt="Automation">
+
+</td>
+
+</tr>
+
+<tr>
+
+<td align="center" width="50%">
+
+<b>Creating a dataset, every property explained</b><br><br>
+
+<img src="docs/screenshots/en/create-dataset.png" alt="Create a dataset">
+
+</td>
+
+<td align="center" width="50%">
+
+<b>Installing Prometheus and Grafana</b><br><br>
+
+<img src="docs/screenshots/en/monitoring-install.png" alt="Prometheus and Grafana">
+
+</td>
+
+</tr>
+
+<tr>
+
+<td align="center" colspan="2">
+
+<b>Terminal interface (SSH, bastion)</b><br><br>
+
+<img src="docs/screenshots/en/terminal.png" width="900" alt="Terminal interface">
+
+</td>
+
+</tr>
+</table>
+
+---
+
+## How it works
+
+```text
+          GTK window  ·  terminal interface (zfs-toolbox-tui)
+                              │
+          reads as you ───────┼─────── changes through
+          (zfs/zpool -H -p)   │        zfs-toolbox-helper
+                              │        (polkit, sudo, forced SSH command…)
+              ┌───────────────┴────────────────┐
+              ▼                                ▼
+        This computer                  Servers over SSH
+              │                                │
+              ├──► zfs-toolbox-agent   (snapshots, retention, replication, alerts)
+              ├──► zfs-toolbox-exporter ──► Prometheus ──► Grafana
+              └──► audit log  (/var/log/zfs-toolbox/audit.log, syslog)
+```
+
+Reading never needs administrator rights. Every change goes through the helper, which only knows a fixed list of operations, validates every name and runs `zfs` and `zpool` without a shell.
+
+---
+
+# What's new?
+
+**Next version** (not released yet): Prometheus and Grafana are installed by ZFS Toolbox itself, **from the repositories** of the system (adding Grafana Labs' repository or EPEL when needed) or **in containers** (Podman installed when missing), after a warning that the installation of the system changes; the commands to do it by hand are given for each way separately.
+
+Version **1.2.0** adds the **choice of the language** of the interface (*Language…* in the main menu, `L` in the terminal) and fixes windows shown in English because of older translation catalogues.
+
+Version **1.1.0** brings:
+
+- the **administrator password asked once per window**, given back when the window closes, the screen locks or after 30 minutes;
+- **Grafana** from the Health page and the notification area;
+- the **check of Prometheus and Grafana**, and their installation from the packages of the system;
+- **staying in the notification area** when the window is closed, and starting there.
+
+Version **1.0** was the first public release: pools, datasets, snapshots, send/receive, encryption, automation agent, declarative export, Prometheus exporter, colours of states and help for every property.
+
+See the [CHANGELOG](CHANGELOG.md) and the [release notes](https://github.com/gillesmagneville/zfs-toolbox/releases) for the full list of changes of each version.
+
+---
+
+# Supported systems
+
+| Family | Minimum version | Package |
+| --- | --- | --- |
+| Debian, Ubuntu and derivatives | Debian 12, Ubuntu 22.04 | `.deb` |
+| Red Hat, Rocky, Alma and derivatives | 9 (with EPEL) | `.rpm` |
+| Any recent distribution | glibc 2.35 | AppImage |
+
+OpenZFS itself must be installed (`zfsutils-linux` on Debian and Ubuntu,
+`zfs` on Red Hat). The minimum versions are GTK 4.4, libadwaita 1.1 and
+Pango 1.46.
+
+---
+
+# Installation
+
+Download the package of your system from the **Releases** page, then:
+
+```bash
+sudo apt install ./zfs-toolbox_<version>_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./zfs-toolbox-<version>-1.x86_64.rpm     # RHEL 9 and derivatives
+```
+
+The packages install the window (`zfs-toolbox`), the terminal interface
+(`zfs-toolbox-tui`), the helper and its polkit rule, the automation agent
+and its timer (`zfs-toolbox-agent.timer`, enabled), and the exporter
+(installed but off).
+
+The AppImage contains the application only:
+
+```bash
+chmod +x ZFS_Toolbox-<version>-x86_64.AppImage
+./ZFS_Toolbox-<version>-x86_64.AppImage
+```
+
+---
+
+# User guide
 
 ## Ways of working
 
@@ -237,62 +581,46 @@ nas = "nas.example.org:9811"
 
 When the window opens, and before opening Grafana, ZFS Toolbox checks
 that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
-If not, it says that the metrics cannot be viewed, gives the commands to
-install them by hand, and offers to install them for you
-(*Install Prometheus and Grafana…*), from the packages of the system and
-as administrator through the helper:
+If not, it says that the metrics cannot be viewed and offers to install
+them on this computer, two ways:
 
-- Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
-  Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in AppStream,
-  but Prometheus is only in EPEL. *Install…* uses only the repositories
-  already configured: without that repository, the package is left out
-  and the commands to add it yourself are shown (for APT, a
-  `/etc/apt/sources.list.d/grafana.sources` file in the deb822 format,
-  not the old one-line `.list` format).
-- When that repository is missing, *Add the repository of Grafana Labs
-  and install…* (or *Add EPEL and install…*) adds it first, after a
-  confirmation that gives its address, the files written and, for
-  Grafana Labs, the fingerprint of its key
-  (`B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`): the key is
-  downloaded over HTTPS and refused if its fingerprint differs, and the
-  deb822 source trusts only this key. It is a sensitive operation (a
-  site policy can require a ticket). Refusing the confirmation comes
-  back to the explanation and the commands to install by hand.
-- Then: a `zfs-toolbox` scrape job and the alerting rules in
-  `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
-  the data source and dashboard provisioned in Grafana, Grafana listening
-  on 127.0.0.1 when installed now, the exporter started if needed, and
-  the services enabled.
+- **From the repositories** (recommended): the `prometheus` and
+  `grafana` packages of the system, kept up to date with it, installed
+  as administrator through the helper (`apt-get` on Debian and Ubuntu,
+  `dnf` on RHEL 9 and derivatives). Grafana is only in Grafana Labs'
+  repository on Debian and Ubuntu, and Prometheus only in EPEL on RHEL:
+  the missing repository is added first. For Grafana Labs, the key is
+  downloaded over HTTPS and refused unless its fingerprint is
+  `B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`, and the source is
+  written in the deb822 format (`/etc/apt/sources.list.d/grafana.sources`),
+  trusting only this key. Then: a `zfs-toolbox` scrape job and the
+  alerting rules in `/etc/prometheus/prometheus.yml` (saved first,
+  checked with `promtool`), the data source and dashboard provisioned in
+  Grafana, Grafana listening on 127.0.0.1 when installed now, the
+  exporter started if needed, and the services enabled.
+- **In containers**: Podman and podman-compose are installed as
+  administrator when no Compose tool is there (from EPEL on RHEL), the
+  exporter is started, then the example stack below runs as your user
+  (`~/zfs-monitoring`, images from Docker Hub).
 
-The confirmation lists every package and file first. Who does not want
-Prometheus and Grafana ticks *Don't ask again* in that dialog: ZFS
-Toolbox no longer checks or proposes them at start-up (turn it back on
-in *Grafana address…*). To use
-containers instead, *Install in containers instead…* runs the stack below
-as your user, with Podman or Docker Compose.
+Either way, a confirmation first warns that the installation of the
+system changes (packages, repositories added, configuration, services)
+and lists every package and file; the administrator password is then
+asked. Adding a repository is a sensitive operation (a site policy can
+require a ticket). Refusing comes back to the explanation, which also
+gives the commands to do it by hand, for each way separately. Who does
+not want Prometheus and Grafana ticks *Don't ask again*: ZFS Toolbox no
+longer checks or proposes them at start-up (turn it back on in *Grafana
+address…*).
 
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana
 with the data source and dashboard provisioned), listening on 127.0.0.1;
 see its README.
 
-## Supported systems
+---
 
-| Family | Minimum version | Package |
-| --- | --- | --- |
-| Debian, Ubuntu and derivatives | Debian 12, Ubuntu 22.04 | `.deb` |
-| Red Hat, Rocky, Alma and derivatives | 9 (with EPEL) | `.rpm` |
-| Any recent distribution | glibc 2.35 | AppImage |
-
-OpenZFS itself must be installed (`zfsutils-linux` on Debian and Ubuntu,
-`zfs` on Red Hat). The minimum versions are GTK 4.4, libadwaita 1.1 and
-Pango 1.46.
-
-The AppImage contains the application only. Administrator actions need the
-helper and its polkit rule, which are installed by the `.deb` and `.rpm`
-packages.
-
-## Architecture
+# Architecture and security
 
 ```
 crates/
@@ -360,7 +688,9 @@ checked and audited as before (channel `pkexec-session`), and sensitive
 operations keep their confirmation. A site can turn sessions off with
 `admin_session = false` in `/etc/zfs-toolbox/helper.toml`.
 
-## Building
+---
+
+# Build from source
 
 Dependencies on Debian and Ubuntu:
 
@@ -399,7 +729,7 @@ packaging/appimage/build.sh
 
 Pushing a `v*` tag publishes the three packages as a GitHub release.
 
-### When the window is slow
+## When the window is slow
 
 Quit the application first (Ctrl+Q, or Quit in the notification area:
 otherwise the command only brings the running window forward), then:
@@ -412,7 +742,9 @@ The log gives the duration of each step (reading the server, building
 each page, building and showing each actions menu) and every time the
 window stopped answering for more than 0.3 s, with what it was doing.
 
-## Translations
+---
+
+# Translations
 
 Source strings are in English, in the code and in `data/*.in`.
 
@@ -438,7 +770,40 @@ To add a language, add its code to `po/LINGUAS`, run
 `scripts/i18n.sh update`, translate the new `po/<code>.po` and add the `.mo`
 file to the package lists in `crates/zfs-toolbox/Cargo.toml`.
 
-## License
+---
 
-ZFS Toolbox is free software, released under the
-[GNU General Public License v3.0 only](LICENSE).
+# Documentation
+
+| File | Description |
+|------|-------------|
+| [README.md](README.md) · [🇫🇷](README.fr.md) | Project overview and user guide |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [docs/coverage.md](docs/coverage.md) | Which OpenZFS commands and settings are covered, and what is left |
+| [data/examples/](data/examples/) | Example configuration files: servers, automation, helper policy, declarative state, Prometheus alerts, monitoring stack |
+| [data/grafana/](data/grafana/) | The Grafana dashboard |
+| [LICENSE](LICENSE) | GNU GPL v3 |
+
+---
+
+# Contributing
+
+Contributions are welcome.
+
+Whether you want to report a bug, suggest a feature, improve a translation or the documentation, or submit code, your help is appreciated: open an [Issue](https://github.com/gillesmagneville/zfs-toolbox/issues) or a Pull Request.
+
+---
+
+# License
+
+ZFS Toolbox is developed by **Gilles MAGNEVILLE**, with the help of
+[Claude.ai](https://claude.ai) (Anthropic).
+
+Distributed under the terms of the **GNU General Public License v3.0 only** (GPL-3.0-only), see [LICENSE](LICENSE).
+
+---
+
+<p align="center">
+
+⭐ <strong>If ZFS Toolbox is useful to you, please consider giving the project a Star.</strong>
+
+</p>
