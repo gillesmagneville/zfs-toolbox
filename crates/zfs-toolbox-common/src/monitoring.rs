@@ -328,17 +328,33 @@ pub fn compose_tool() -> Option<Vec<String>> {
     })
 }
 
-/// The commands that install the example stack by hand, to copy.
-pub fn install_commands(tool: Option<&[String]>) -> String {
+/// The commands that install the example stack by hand, to copy: the
+/// container tool first when `tool` is `None` (Podman, from the packages
+/// of `family`), then the stack, as the user.
+pub fn install_commands(family: Option<Family>, tool: Option<&[String]>) -> String {
     let mut lines = Vec::new();
     if tool.is_none() {
-        lines.push(gettext(
-            "# 1. A container tool (one of these lines, as administrator):",
-        ));
-        lines.push("sudo apt install podman podman-compose   # Debian, Ubuntu".to_owned());
-        lines.push(
-            "sudo dnf install podman podman-compose   # RHEL 9 and derivatives (EPEL)".to_owned(),
-        );
+        lines.push(gettext("# 1. Podman, as administrator:"));
+        match family {
+            Some(Family::RedHat) => {
+                lines.push("sudo dnf install epel-release   # podman-compose".to_owned());
+                lines.push("sudo dnf install podman podman-compose".to_owned());
+            }
+            Some(Family::Debian) => lines.push(
+                "sudo apt-get install --no-install-recommends podman uidmap podman-compose"
+                    .to_owned(),
+            ),
+            None => {
+                lines.push(
+                    "sudo apt-get install --no-install-recommends podman uidmap podman-compose   # Debian, Ubuntu"
+                        .to_owned(),
+                );
+                lines.push(
+                    "sudo dnf install epel-release && sudo dnf install podman podman-compose   # RHEL 9"
+                        .to_owned(),
+                );
+            }
+        }
         lines.push(gettext("# 2. Prometheus and Grafana, as your own user:"));
     }
     let up = tool.map_or_else(|| "podman-compose".to_owned(), |t| t.join(" "));
@@ -354,7 +370,126 @@ pub fn install_commands(tool: Option<&[String]>) -> String {
             .to_owned(),
     );
     lines.push(format!("cd ~/zfs-monitoring && {up} up -d"));
+    if tool.is_none_or(|t| t.first().is_some_and(|p| p.starts_with("podman"))) {
+        lines.push(gettext(
+            "# With Podman: start the containers again at each login",
+        ));
+        lines.push("systemctl --user enable podman-restart.service".to_owned());
+    }
     lines.join("\n")
+}
+
+/// The commands of the installation in containers, for this computer.
+pub fn container_commands() -> String {
+    install_commands(Facts::gather().family, compose_tool().as_deref())
+}
+
+/// The title of the installation from the repositories.
+pub fn repositories_title() -> String {
+    gettext("Installation from the repositories (recommended): the packages of the system, run as services.")
+}
+
+/// The title of the installation in containers.
+pub fn containers_title() -> String {
+    gettext("Installation in containers: Podman runs Prometheus and Grafana as your user.")
+}
+
+/// The name of a repository, in confirmations.
+fn repository_name(repository: Repository) -> String {
+    match repository {
+        Repository::GrafanaLabs => "Grafana Labs (apt.grafana.com)".to_owned(),
+        Repository::Epel => "EPEL".to_owned(),
+    }
+}
+
+/// The warning that opens the confirmation of the installation from the
+/// repositories: what it changes in the system, in one sentence.
+pub fn native_warning(facts: &Facts) -> String {
+    match Plan::repository_needed(facts) {
+        Some(repository) => gettext_f("Warning: ZFS Toolbox is going to change this system, as administrator: add the repository {} and its key, install packages, change configuration files (a copy is kept) and enable services. Your administrator password is asked.", &[&repository_name(repository)]),
+        None => gettext("Warning: ZFS Toolbox is going to change this system, as administrator: install packages, change configuration files (a copy is kept) and enable services. Your administrator password is asked."),
+    }
+}
+
+/// The warning that opens the confirmation of the installation in
+/// containers.
+pub fn container_warning(facts: &Facts) -> String {
+    if facts.compose_installed {
+        return gettext_f(
+            "Nothing changes in the system: everything runs as your user, in ~/{}.",
+            &[STACK_DIR],
+        );
+    }
+    match Plan::container_repository_needed(facts) {
+        Some(repository) => gettext_f("Warning: ZFS Toolbox is going to change this system, as administrator: add the repository {} and install Podman. Then, as your user, it downloads two images and starts two containers. Your administrator password is asked.", &[&repository_name(repository)]),
+        None => gettext("Warning: ZFS Toolbox is going to change this system, as administrator: install Podman. Then, as your user, it downloads two images and starts two containers. Your administrator password is asked."),
+    }
+}
+
+/// Everything the installation in containers does, for its confirmation:
+/// Podman first when no Compose tool is installed, then the stack.
+pub fn container_description(facts: &Facts) -> String {
+    let mut lines = Vec::new();
+    if !facts.compose_installed {
+        if let Some(plan) = Plan::containers(facts, true) {
+            let tool = match plan.family {
+                Family::Debian => "apt-get",
+                Family::RedHat => "dnf",
+            };
+            lines.push(gettext_f(
+                "On {}, as administrator (through the elevation of this computer), with {}:",
+                &[
+                    if facts.system.is_empty() {
+                        "?"
+                    } else {
+                        &facts.system
+                    },
+                    tool,
+                ],
+            ));
+            if plan.repositories.contains(&Repository::Epel) {
+                lines.push(gettext("• adds EPEL (Extra Packages for Enterprise Linux), which provides podman-compose: installs the package epel-release from the repositories of the system (on RHEL itself, EPEL also needs the CodeReady Builder repository); the updates of the system then also come from EPEL for the packages it provides;"));
+            }
+            if !plan.packages.is_empty() {
+                lines.push(gettext_f(
+                    "• installs the packages {} (without their recommended packages);",
+                    &[&plan.packages.join(", ")],
+                ));
+            }
+            lines.push(gettext("Then, as your user:"));
+        }
+    }
+    lines.push(gettext_f(
+        "• writes the example stack to ~/{} (files already there are kept);",
+        &[STACK_DIR],
+    ));
+    lines.push(gettext("• downloads the images of Prometheus and Grafana from Docker Hub (about 500 MB) and starts two containers: Prometheus on 127.0.0.1:9090 and Grafana on 127.0.0.1:3000 (user admin, password admin, to change at the first login), with the ZFS Toolbox dashboard;"));
+    lines.push(gettext("• the containers start again by themselves (with Podman: at each login of your session, through podman-restart.service of your user)."));
+    lines.push(gettext(
+        "The exporter must run on the servers to collect (Automation page, Metrics group).",
+    ));
+    lines.join("\n")
+}
+
+/// What the helper did when it installed Podman, in the user's language.
+pub fn container_tool_report_lines(output: &str) -> Vec<String> {
+    let Ok(report) = serde_json::from_str::<Report>(output.trim()) else {
+        return output.lines().map(str::to_owned).collect();
+    };
+    let mut lines = Vec::new();
+    if report.repositories.contains(&Repository::Epel) {
+        lines.push(gettext("Repository added: EPEL."));
+    }
+    if !report.packages.is_empty() {
+        lines.push(gettext_f("Installed: {}.", &[&report.packages.join(", ")]));
+    }
+    for package in &report.left_out {
+        lines.push(gettext_f(
+            "Not installed: {} (no configured repository provides it).",
+            &[package],
+        ));
+    }
+    lines
 }
 
 // ----- From the packages of the system -------------------------------------
@@ -379,14 +514,6 @@ fn elsewhere(package: &str) -> String {
         gettext("Grafana is not in the repositories of Debian and Ubuntu, only in the repository of Grafana Labs (apt.grafana.com)")
     } else {
         gettext("Prometheus is not in the repositories of RHEL, only in EPEL")
-    }
-}
-
-/// The label of the action that adds this repository, then installs.
-pub fn repository_action_label(repository: Repository) -> String {
-    match repository {
-        Repository::GrafanaLabs => gettext("Add the repository of Grafana Labs and install…"),
-        Repository::Epel => gettext("Add EPEL and install…"),
     }
 }
 
@@ -601,26 +728,10 @@ pub fn native_commands(facts: &Facts) -> String {
     .join("\n")
 }
 
-/// Every way to install them by hand: from the packages of the system,
-/// then in containers.
-pub fn manual_commands() -> String {
-    let native = native_commands(&Facts::gather());
-    let containers = install_commands(compose_tool().as_deref());
-    if native.is_empty() {
-        return containers;
-    }
-    format!(
-        "{native}\n\n{}\n{containers}",
-        gettext("# Or in containers, as your user:")
-    )
-}
-
-/// What [`install`] will do, for its confirmation.
-pub fn install_description(tool: &[String]) -> String {
-    gettext_f(
-        "Writes the example stack to ~/{} and starts it with “{} up -d”, as your user (no administrator rights): Prometheus on 127.0.0.1:9090 and Grafana on 127.0.0.1:3000 (user admin, password admin, to change at the first login), with the ZFS Toolbox dashboard. Their images are downloaded from Docker Hub (about 500 MB) and the containers start again at every boot. Files already in that folder are kept. The exporter must run on the servers to collect (Automation page, Metrics group).",
-        &[STACK_DIR, &tool.join(" ")],
-    )
+/// The commands of the installation from the repositories, for this
+/// computer.
+pub fn repository_commands() -> String {
+    native_commands(&Facts::gather())
 }
 
 /// Writes the files of the stack that are missing in `dir`.
@@ -645,29 +756,44 @@ fn write_stack(dir: &Path) -> Result<(), String> {
 pub fn install(tool: &[String], show: bool) -> Result<String, String> {
     let dir = stack_dir().ok_or_else(|| gettext("HOME is not set."))?;
     write_stack(&dir)?;
-    let mut command = Command::new(&tool[0]);
-    command
-        .args(&tool[1..])
-        .args(["up", "-d"])
-        .current_dir(&dir)
-        .stdin(Stdio::null());
-    let (success, output) = if show {
-        let status = command.status().map_err(|e| format!("{}: {e}", tool[0]))?;
-        (status.success(), String::new())
-    } else {
-        let out = command.output().map_err(|e| format!("{}: {e}", tool[0]))?;
-        let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-        text.push_str(&String::from_utf8_lossy(&out.stderr));
-        // The download progress is long: keep the end.
-        let lines: Vec<&str> = text.lines().collect();
-        let tail = lines[lines.len().saturating_sub(15)..].join("\n");
-        (out.status.success(), tail)
+    let up = || -> Result<String, String> {
+        let mut command = Command::new(&tool[0]);
+        command
+            .args(&tool[1..])
+            .args(["up", "-d"])
+            .current_dir(&dir)
+            .stdin(Stdio::null());
+        let (success, output) = if show {
+            let status = command.status().map_err(|e| format!("{}: {e}", tool[0]))?;
+            (status.success(), String::new())
+        } else {
+            let out = command.output().map_err(|e| format!("{}: {e}", tool[0]))?;
+            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+            text.push_str(&String::from_utf8_lossy(&out.stderr));
+            // The download progress is long: keep the end.
+            let lines: Vec<&str> = text.lines().collect();
+            let tail = lines[lines.len().saturating_sub(15)..].join("\n");
+            (out.status.success(), tail)
+        };
+        if success {
+            Ok(output)
+        } else {
+            Err(gettext_f(
+                "“{} up -d” failed in {}. With Docker, your user must be in the docker group; Podman needs no rights.\n{}",
+                &[&tool.join(" "), &dir.display().to_string(), &output],
+            ))
+        }
     };
-    if !success {
-        return Err(gettext_f(
-            "“{} up -d” failed in {}. With Docker, your user must be in the docker group; Podman needs no rights.\n{}",
-            &[&tool.join(" "), &dir.display().to_string(), &output],
-        ));
+    let mut output = up()?;
+    // Podman restarts the containers with the policy “always” when the
+    // session starts, through this unit of the user: best effort.
+    if tool[0].starts_with("podman") {
+        let _ = Command::new("systemctl")
+            .args(["--user", "enable", "podman-restart.service"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let config = GrafanaConfig::load();
     if config.url.is_none() {
@@ -679,10 +805,42 @@ pub fn install(tool: &[String], show: bool) -> Result<String, String> {
         };
         crate::grafana::set("local", &edit)?;
     }
+    // podman-compose says it succeeded even when a container could not
+    // start (an image whose download failed): both must answer. Once
+    // more when one does not.
+    let mut check = wait_for_both(Duration::from_secs(60));
+    if !check.ok() {
+        output = up()?;
+        check = wait_for_both(Duration::from_secs(90));
+    }
+    if !check.ok() {
+        return Err(format!(
+            "{}\n\n{}\n\n{}",
+            gettext_f(
+                "“{} up -d” ended, but Prometheus and Grafana do not both answer. Run it again in {}, or look at the containers (podman ps -a, docker ps -a).",
+                &[&tool.join(" "), &dir.display().to_string()],
+            ),
+            check.report(),
+            output
+        ));
+    }
     Ok(gettext_f(
-        "Prometheus and Grafana are starting from {}. Grafana: {} (user admin, password admin at the first login).",
+        "Prometheus and Grafana run from {}. Grafana: {} (user admin, password admin at the first login).",
         &[&dir.display().to_string(), crate::grafana::EXAMPLE_URL],
     ))
+}
+
+/// Looks for Prometheus and Grafana until both answer, for at most
+/// `limit`.
+fn wait_for_both(limit: Duration) -> Check {
+    let start = std::time::Instant::now();
+    loop {
+        let check = check(&GrafanaConfig::load());
+        if check.ok() || start.elapsed() >= limit {
+            return check;
+        }
+        std::thread::sleep(Duration::from_secs(3));
+    }
 }
 
 /// Turns the start-up check off or on.
@@ -783,10 +941,15 @@ mod tests {
     #[test]
     fn commands_name_the_tool() {
         let tool = vec!["docker".to_owned(), "compose".to_owned()];
-        let text = install_commands(Some(&tool));
+        let text = install_commands(Some(Family::Debian), Some(&tool));
         assert!(text.ends_with("cd ~/zfs-monitoring && docker compose up -d"));
-        assert!(!text.contains("apt install"));
-        assert!(install_commands(None).contains("sudo apt install podman podman-compose"));
+        assert!(!text.contains("apt-get install"));
+        let debian = install_commands(Some(Family::Debian), None);
+        assert!(debian.contains("podman uidmap podman-compose"));
+        assert!(!debian.contains("dnf"));
+        assert!(debian.ends_with("systemctl --user enable podman-restart.service"));
+        let red_hat = install_commands(Some(Family::RedHat), None);
+        assert!(red_hat.contains("epel-release") && !red_hat.contains("apt-get"));
     }
 
     #[test]

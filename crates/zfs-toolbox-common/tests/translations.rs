@@ -229,13 +229,13 @@ fn recent_windows_are_in_the_catalogues() {
     for id in [
         // Prometheus and Grafana: check, installation, repositories.
         "Prometheus and Grafana",
-        "Install Prometheus and Grafana?",
         "Install…",
-        "In containers…",
+        "Install from the repositories…",
+        "Install in containers…",
         "Copy the commands",
+        "Copied",
         "Don't ask again: use ZFS Toolbox without Prometheus and Grafana",
-        "Add the repository of Grafana Labs and install…",
-        "Add EPEL and install…",
+        "The same by hand, with these commands:",
         "Every step is written to the audit log of the helper.",
         "Open Grafana anyway",
         // Administrator rights once per window.

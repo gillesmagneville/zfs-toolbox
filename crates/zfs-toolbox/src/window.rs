@@ -345,11 +345,15 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
     {
         let reload_pages = Rc::clone(&pages);
         let reload_state = Rc::clone(&state);
-        state.borrow_mut().ui = Some(Rc::new(Ui {
+        let ui = Rc::new(Ui {
             window: window.downgrade(),
             toasts: toasts.clone(),
             reload: Box::new(move || reload(&reload_pages, &reload_state)),
-        }));
+        });
+        // The installations of Prometheus and Grafana can be offered
+        // before this computer's pages are loaded.
+        crate::monitoring::set_ui(&ui, &state.borrow().servers);
+        state.borrow_mut().ui = Some(ui);
     }
     {
         let pages = Rc::clone(&pages);

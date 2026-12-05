@@ -137,6 +137,16 @@ pub struct Facts {
     pub epel: bool,
     /// The exporter has a configuration (it was started once).
     pub exporter_configured: bool,
+    /// Podman is installed.
+    #[serde(default)]
+    pub podman_installed: bool,
+    /// Podman Compose (`podman-compose`) is installed.
+    #[serde(default)]
+    pub podman_compose_installed: bool,
+    /// A tool that runs a Compose file is installed: Podman Compose,
+    /// Docker Compose (plug-in or program).
+    #[serde(default)]
+    pub compose_installed: bool,
 }
 
 impl Facts {
@@ -178,6 +188,17 @@ impl Facts {
         };
         let epel = family == Some(Family::RedHat)
             && any(&["/etc/yum.repos.d/epel.repo", "/etc/yum.repos.d/epel9.repo"]);
+        let podman_installed = any(&["/usr/bin/podman", "/usr/local/bin/podman"]);
+        let podman_compose_installed =
+            any(&["/usr/bin/podman-compose", "/usr/local/bin/podman-compose"]);
+        let compose_installed = podman_compose_installed
+            || any(&[
+                "/usr/bin/docker-compose",
+                "/usr/local/bin/docker-compose",
+                "/usr/libexec/docker/cli-plugins/docker-compose",
+                "/usr/lib/docker/cli-plugins/docker-compose",
+                "/usr/local/lib/docker/cli-plugins/docker-compose",
+            ]);
         Facts {
             family,
             system,
@@ -186,6 +207,9 @@ impl Facts {
             grafana_repository,
             epel,
             exporter_configured: exists(crate::metrics::EXPORTER_FILE),
+            podman_installed,
+            podman_compose_installed,
+            compose_installed,
         }
     }
 }
@@ -314,6 +338,44 @@ impl Plan {
     /// is most likely in no configured repository.
     pub fn repository_needed(facts: &Facts) -> Option<Repository> {
         Plan::new(facts, true)?.repositories.first().copied()
+    }
+
+    /// Installing Podman and Podman Compose, for Prometheus and Grafana in
+    /// containers: `podman` and `podman-compose` (with `uidmap` on Debian
+    /// and Ubuntu, which Podman needs to run as a user). On RHEL,
+    /// podman-compose is in EPEL. `None` when the system is not handled.
+    pub fn containers(facts: &Facts, add_repository: bool) -> Option<Self> {
+        let family = facts.family?;
+        let mut plan = Plan {
+            family,
+            repositories: Vec::new(),
+            packages: Vec::new(),
+            likely_missing: Vec::new(),
+            grafana_local_only: false,
+            start_exporter: false,
+        };
+        if !facts.podman_installed {
+            plan.packages.push("podman");
+            if family == Family::Debian {
+                plan.packages.push("uidmap");
+            }
+        }
+        if !facts.podman_compose_installed {
+            plan.packages.push("podman-compose");
+            if family == Family::RedHat && !facts.epel {
+                if add_repository {
+                    plan.repositories.push(Repository::Epel);
+                } else {
+                    plan.likely_missing.push("podman-compose");
+                }
+            }
+        }
+        Some(plan)
+    }
+
+    /// The repository that installing Podman Compose needs, if any.
+    pub fn container_repository_needed(facts: &Facts) -> Option<Repository> {
+        Plan::containers(facts, true)?.repositories.first().copied()
     }
 }
 
@@ -637,6 +699,46 @@ scrape_configs:
             ..facts(Family::Debian)
         };
         assert_eq!(Plan::repository_needed(&installed), None);
+    }
+
+    #[test]
+    fn plans_the_container_tool() {
+        let plan = Plan::containers(&facts(Family::Debian), false).unwrap();
+        assert_eq!(plan.packages, vec!["podman", "uidmap", "podman-compose"]);
+        assert!(plan.repositories.is_empty() && plan.likely_missing.is_empty());
+        assert!(!plan.start_exporter && !plan.grafana_local_only);
+        let red_hat = facts(Family::RedHat);
+        assert_eq!(
+            Plan::containers(&red_hat, false).unwrap().likely_missing,
+            vec!["podman-compose"]
+        );
+        assert_eq!(
+            Plan::container_repository_needed(&red_hat),
+            Some(Repository::Epel)
+        );
+        let ready = Facts {
+            podman_installed: true,
+            podman_compose_installed: true,
+            ..facts(Family::RedHat)
+        };
+        assert!(Plan::containers(&ready, true).unwrap().packages.is_empty());
+        assert_eq!(Plan::container_repository_needed(&ready), None);
+        use crate::ops::{OperationClass, Request};
+        let request: Request = serde_json::from_str(r#"{"op":"container-tool-install"}"#).unwrap();
+        assert_eq!(
+            request,
+            Request::ContainerToolInstall {
+                add_repository: false
+            }
+        );
+        assert_eq!(request.class(), OperationClass::Standard);
+        assert_eq!(
+            Request::ContainerToolInstall {
+                add_repository: true
+            }
+            .class(),
+            OperationClass::Sensitive
+        );
     }
 
     #[test]

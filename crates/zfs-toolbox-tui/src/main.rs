@@ -23,7 +23,7 @@ use zfs_core::declarative::{Actual, Change, Plan};
 use zfs_core::helper::validate_ticket;
 use zfs_core::helper::Envelope;
 use zfs_core::inventory::Inventory;
-use zfs_core::ops::OperationClass;
+use zfs_core::ops::{OperationClass, Request};
 use zfs_core::propinfo::Level;
 use zfs_core::server::{self, Server};
 use zfs_toolbox_common::actions::{self, Action, ActionId, Subject, Values};
@@ -306,11 +306,30 @@ impl App {
         if let Ok(output) = &result {
             actions::after_success(&envelope.request, output);
         }
+        // Podman is installed: the containers follow, as the user, with
+        // the progress of the download on the terminal.
+        let mut lines_after = Vec::new();
+        if let (Ok(_), Request::ContainerToolInstall { .. }) = (&result, &envelope.request) {
+            println!(
+                "{}",
+                gettext("Downloading and starting the containers… This can take a few minutes.")
+            );
+            lines_after.push(match zfs_toolbox_common::monitoring::compose_tool() {
+                Some(tool) => match zfs_toolbox_common::monitoring::install(&tool, true) {
+                    Ok(done) | Err(done) => done,
+                },
+                None => gettext("Podman Compose was not found after its installation: run the commands of the installation in containers by hand."),
+            });
+        }
         *terminal = ratatui::init();
         self.popup = match &result {
             Ok(output) if shows_output => Popup::Output {
                 title: label,
-                lines: actions::output_lines(&envelope.request, output),
+                lines: {
+                    let mut lines = actions::output_lines(&envelope.request, output);
+                    lines.extend(lines_after);
+                    lines
+                },
                 scroll: (0, 0),
             },
             Ok(_) => Popup::Message {
