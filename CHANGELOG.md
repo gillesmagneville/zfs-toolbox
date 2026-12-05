@@ -34,6 +34,14 @@ uses [semantic versioning](https://semver.org/).
   now always offered (greyed with the reason when this computer cannot
   install them, for example without the helper).
 
+### Documentation
+
+- The README was rewritten in the layout of Planche-Contact (icon,
+  badges, download links and checksums, features, comparison,
+  screenshots of the current version, history of the versions, then the
+  user guide), and now has a French version (README.fr.md), reached from
+  the flag at the top.
+
 ## [1.2.0] - 2026-12-04
 
 New feature: the choice of the language of the interface. Fixed windows
