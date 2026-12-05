@@ -317,7 +317,7 @@ This makes ZFS Toolbox particularly useful when you want to **see, change and au
 
 # What's new?
 
-**Next version** (not released yet): Prometheus and Grafana are installed by ZFS Toolbox itself, **from the repositories** of the system (adding Grafana Labs' repository or EPEL when needed) or **in containers** (Podman installed when missing), after a warning that the installation of the system changes; the commands to do it by hand are given for each way separately.
+Version **1.3.0**: Prometheus and Grafana are installed by ZFS Toolbox itself, **from the repositories** of the system (adding Grafana Labs' repository or EPEL when needed) or **in containers** (Podman installed when missing), after a warning that the installation of the system changes; the commands to do it by hand are given for each way separately.
 
 Version **1.2.0** adds the **choice of the language** of the interface (*Language…* in the main menu, `L` in the terminal) and fixes windows shown in English because of older translation catalogues.
 

@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.3.0" date="2026-12-05">
+      <description translatable="no">
+        <p>New features: Prometheus and Grafana can be installed from the repositories of the system (Grafana Labs' repository or EPEL added when needed) or in containers (Podman installed when missing), each choice with a warning of what changes in the system and its own commands to copy; with Podman the containers start again at each login. Fixed: the window shown at start-up when Prometheus or Grafana is missing now always offers the installations. The README was rewritten, in English and French.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-04">
       <description translatable="no">
         <p>New feature: the language of the interface can be chosen (Automatic, Français, English, Deutsch, Español), from the main menu of the window or with L in the terminal interface. Fixed: windows added lately (installation of Prometheus and Grafana, repositories, administrator rights) could show in English with older translation catalogues; errors of reading a server are translated.</p>
