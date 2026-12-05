@@ -6,6 +6,13 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
+New features: Prometheus and Grafana are installed from the repositories
+or in containers, each choice with its warning and its own commands;
+Podman is installed when missing. Fixed the installations not offered by
+the start-up check. The README was rewritten, in English and French.
+
 ### Changed
 
 - Installation of Prometheus and Grafana: two clear choices, *Install
@@ -24,7 +31,8 @@ uses [semantic versioning](https://semver.org/).
   Podman, the containers start again at each login
   (`podman-restart.service` of the user, `restart: always`), and the
   images are named in full (`docker.io/…`) so that Podman never asks
-  which registry to use.
+  which registry to use. The helper keeps protocol 4: the new operation
+  only goes to the helper of this computer.
 
 ### Fixed
 
@@ -309,7 +317,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1

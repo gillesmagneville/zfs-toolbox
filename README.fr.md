@@ -317,7 +317,7 @@ ZFS Toolbox est donc particulièrement utile quand vous voulez **voir, modifier 
 
 # Quoi de neuf ?
 
-**Prochaine version** (pas encore publiée) : Prometheus et Grafana sont installés par ZFS Toolbox lui-même, **depuis les dépôts** du système (en ajoutant le dépôt de Grafana Labs ou EPEL si besoin) ou **en conteneurs** (Podman installé s'il manque), après un avertissement indiquant que l'installation du système va être modifiée ; les commandes pour le faire à la main sont données pour chaque façon séparément.
+La version **1.3.0** : Prometheus et Grafana sont installés par ZFS Toolbox lui-même, **depuis les dépôts** du système (en ajoutant le dépôt de Grafana Labs ou EPEL si besoin) ou **en conteneurs** (Podman installé s'il manque), après un avertissement indiquant que l'installation du système va être modifiée ; les commandes pour le faire à la main sont données pour chaque façon séparément.
 
 La version **1.2.0** ajoute le **choix de la langue** de l'interface (*Langue…* dans le menu principal, `L` dans le terminal) et corrige des fenêtres affichées en anglais à cause de catalogues de traduction plus anciens.
 
