@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.2.0" date="2026-12-04">
+      <description translatable="no">
+        <p>New feature: the language of the interface can be chosen (Automatic, Français, English, Deutsch, Español), from the main menu of the window or with L in the terminal interface. Fixed: windows added lately (installation of Prometheus and Grafana, repositories, administrator rights) could show in English with older translation catalogues; errors of reading a server are translated.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-04">
       <description translatable="no">
         <p>New features: the administrator password is asked once per window; an Open Grafana button on the Health page and in the notification area menu; Prometheus and Grafana are checked and can be installed from the packages of the system (apt or dnf; Grafana Labs' repository or EPEL added after a confirmation with the key fingerprint), with containers as a secondary option; closing the window offers to stay in the notification area; ZFS Toolbox can start in the notification area only. Fixed escaped characters in full-page message titles.</p>

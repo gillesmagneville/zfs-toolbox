@@ -2828,7 +2828,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64",
  "libc",
@@ -2842,7 +2842,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "async-channel",
  "gettext-rs",
@@ -2856,7 +2856,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox-agent"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "gettext-rs",
  "serde_json",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox-common"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "gettext-rs",
  "libc",
@@ -2878,7 +2878,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox-exporter"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "gettext-rs",
  "zfs-core",
@@ -2887,7 +2887,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox-helper"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -2896,7 +2896,7 @@ dependencies = [
 
 [[package]]
 name = "zfs-toolbox-tui"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "gettext-rs",
  "libc",

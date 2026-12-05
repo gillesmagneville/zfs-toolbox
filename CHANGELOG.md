@@ -6,6 +6,31 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+New feature: the choice of the language of the interface. Fixed windows
+shown in English because of older translation catalogues.
+
+### Added
+
+- Choice of the language: *Language…* in the main menu of the window, `L`
+  in the terminal interface. Automatic (the language of the system,
+  English when it is not translated), Français, English, Deutsch or
+  Español, kept per user in `~/.config/zfs-toolbox/language.toml` and
+  applied at the next start (also to the desktop notifications), even
+  when the system runs in the C locale.
+
+### Fixed
+
+- Windows added since the last translation build (installation of
+  Prometheus and Grafana, repositories, administrator rights) showed in
+  English: a build run from `target/`, or packaged without running
+  `scripts/i18n.sh build` again, used older catalogues. Every build now
+  compiles the translations and a program run from `target/` reads them.
+  Errors of reading a server (OpenZFS missing, SSH connection failed…)
+  are translated too. `cargo test` checks that every string is translated
+  in every language.
+
 ## [1.1.0] - 2026-12-04
 
 New features: the administrator password asked once per window,
@@ -16,12 +41,6 @@ starting in the notification area only.
 
 ### Added
 
-- Choice of the language: *Language…* in the main menu of the window, `L`
-  in the terminal interface. Automatic (the language of the system,
-  English when it is not translated), Français, English, Deutsch or
-  Español, kept per user in `~/.config/zfs-toolbox/language.toml` and
-  applied at the next start (also to the desktop notifications), even
-  when the system runs in the C locale.
 - The administrator password is asked once per window: the first change
   on this computer starts an administrator session
   (`zfs-toolbox-helper --session`, through `pkexec`), which then starts
@@ -92,14 +111,6 @@ starting in the notification area only.
 
 ### Fixed
 
-- Windows added since the last translation build (installation of
-  Prometheus and Grafana, repositories, administrator rights) showed in
-  English: a build run from `target/`, or packaged without running
-  `scripts/i18n.sh build` again, used older catalogues. Every build now
-  compiles the translations and a program run from `target/` reads them.
-  Errors of reading a server (OpenZFS missing, SSH connection failed…)
-  are translated too. `cargo test` checks that every string is translated
-  in every language.
 - Full-page messages no longer show escaped characters in their title
   (“OpenZFS n&apos;est pas installé” in French).
 
@@ -262,7 +273,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.0.0
