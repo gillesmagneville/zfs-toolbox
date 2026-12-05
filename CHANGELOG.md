@@ -8,40 +8,39 @@ uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- Prometheus and Grafana are installed by ZFS Toolbox itself, two ways,
-  side by side in the dialog shown when they do not answer and in the
-  menu of the Grafana row of the Health page:
-  - *Install from the repositories…* (recommended): the packages of the
-    system, adding the repository that a package lacks (Grafana Labs on
-    Debian and Ubuntu, EPEL on RHEL) in the same step. It replaces
-    *Install Prometheus and Grafana…* and *Add the repository of Grafana
-    Labs and install…* (or *Add EPEL and install…*).
-  - *Install in containers…*: when no Compose tool is installed, the
-    helper installs Podman and podman-compose (with their recommended
-    packages, from EPEL on RHEL) and starts the exporter, as
-    administrator; then the example stack runs as the user, as before.
-  Both confirmations open with a warning that the installation of the
-  system changes (packages, repositories, configuration, services) and
-  that the administrator password will be asked, above the list of every
-  package and file. The commands to install them by hand are shown
-  separately for each way, each with its own *Copy* button, instead of
-  one *Copy the commands* that copied both. The terminal interface shows
-  the same warning in the form.
+- Installation of Prometheus and Grafana: two clear choices, *Install
+  from the repositories…* and *Install in containers…*. Each opens with a
+  one-sentence warning of what changes in the system (repository and key
+  added, packages, configuration files with a copy kept, services), then
+  the details, to confirm, and has its own *Copy the commands* (the
+  commands of that choice only, no longer both mixed). The installation
+  from the repositories adds the missing repository (Grafana Labs or
+  EPEL) itself, as listed in its confirmation, instead of a separate
+  action.
+- Installation in containers without a Compose tool: Podman is installed
+  first, as administrator through the helper (new operation
+  `container-tool-install`; `podman`, `uidmap`, `podman-compose`, EPEL on
+  RHEL after confirmation), then the stack starts as the user. With
+  Podman, the containers start again at each login
+  (`podman-restart.service` of the user, `restart: always`), and the
+  images are named in full (`docker.io/…`) so that Podman never asks
+  which registry to use.
 
 ### Fixed
 
-- The dialog shown at start-up when Prometheus or Grafana does not
-  answer could offer nothing but *Copy the commands*: it could open
-  before the pages of this computer were loaded, and then did not know
-  the installations it could offer. It now waits for them (at most ten
-  seconds).
+- The window shown at start-up when Prometheus or Grafana is missing only
+  offered to copy commands: the check ended before the pages of this
+  computer were loaded, so the installations were not offered. They are
+  now always offered (greyed with the reason when this computer cannot
+  install them, for example without the helper).
 
 ### Documentation
 
-- The README was rewritten with screenshots of the current version, the
-  download links and checksums, the features, a comparison and the
-  history of the versions, and now has a French version (README.fr.md),
-  reached from the flag at the top.
+- The README was rewritten in the layout of Planche-Contact (icon,
+  badges, download links and checksums, features, comparison,
+  screenshots of the current version, history of the versions, then the
+  user guide), and now has a French version (README.fr.md), reached from
+  the flag at the top.
 
 ## [1.2.0] - 2026-12-04
 

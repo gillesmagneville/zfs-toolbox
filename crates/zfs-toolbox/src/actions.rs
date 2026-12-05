@@ -16,7 +16,7 @@ use gettextrs::gettext;
 use gtk::{gio, glib};
 use zfs_core::access::Capabilities;
 use zfs_core::helper::{validate_ticket, Envelope};
-use zfs_core::ops::OperationClass;
+use zfs_core::ops::{OperationClass, Request};
 use zfs_core::propinfo::Level;
 use zfs_core::server::Server;
 use zfs_toolbox_common::actions::{self, confirm_key, Action, FieldKind, Subject, Values};
@@ -233,7 +233,7 @@ pub fn open(context: &ActionContext, action: Action) {
         }
         _ => {}
     }
-    if action.id.is_local() && action.fields.is_empty() {
+    if action.id.is_local() && action.fields.is_empty() && !action.asks_first() {
         run_local(context, action, Values::new());
         return;
     }
@@ -544,6 +544,10 @@ fn dialog(context: &ActionContext, action: Action) {
         .spacing(12)
         .halign(gtk::Align::End)
         .build();
+    // The installations of Prometheus and Grafana: the same, by hand.
+    if let Some(commands) = action.asks_first().then(|| action.commands()).flatten() {
+        buttons.append(&copy_button(&commands));
+    }
     buttons.append(&cancel);
     buttons.append(&confirm);
 
@@ -562,29 +566,38 @@ fn dialog(context: &ActionContext, action: Action) {
         .css_classes(["error", "heading"])
         .visible(false)
         .build();
-    // What changes in the installation of the system, above the details.
-    if let Some(warning) = action.system_warning() {
-        let banner = gtk::Box::builder()
-            .spacing(12)
-            .css_classes(["system-warning"])
-            .build();
-        banner.append(
+    // What an installation of Prometheus and Grafana changes in the
+    // system, before its details.
+    if let Some(warning) = action.warning() {
+        let row = gtk::Box::builder().spacing(12).build();
+        // Only the containers of the user change nothing in the system.
+        let changes_system = action.id != actions::ActionId::MonitoringInstall;
+        row.append(
             &gtk::Image::builder()
-                .icon_name("dialog-warning-symbolic")
+                .icon_name(if changes_system {
+                    "dialog-warning-symbolic"
+                } else {
+                    "dialog-information-symbolic"
+                })
                 .pixel_size(24)
                 .valign(gtk::Align::Start)
+                .css_classes(if changes_system {
+                    vec!["warning"]
+                } else {
+                    vec![]
+                })
                 .build(),
         );
-        banner.append(
+        row.append(
             &gtk::Label::builder()
-                .label(warning)
+                .label(&warning)
                 .wrap(true)
                 .xalign(0.0)
                 .hexpand(true)
                 .css_classes(["heading"])
                 .build(),
         );
-        body.append(&banner);
+        body.append(&row);
     }
     body.append(&sensitive);
     for group in groups.borrow().iter() {
@@ -934,37 +947,28 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
         let server = context.server.clone();
         let caps = Capabilities::clone(&context.caps);
         let request = envelope.request.clone();
-        // What follows the request (starting containers) runs here too:
-        // it can take minutes.
-        let result = gio::spawn_blocking(move || {
-            let result = zfs_core::access::execute(&server, &caps, &envelope);
-            let more = result
-                .as_ref()
-                .ok()
-                .and_then(|output| actions::after_success(&envelope.request, output));
-            (result, more)
-        })
-        .await
-        .unwrap_or_else(|_| {
-            (
-                Err(zfs_core::access::ActionError::Failed(gettext(
-                    "The administration helper crashed.",
-                ))),
-                None,
-            )
-        });
-        let (result, more) = result;
+        let result =
+            gio::spawn_blocking(move || zfs_core::access::execute(&server, &caps, &envelope))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(zfs_core::access::ActionError::Failed(gettext(
+                        "The administration helper crashed.",
+                    )))
+                });
         progress.dismiss();
+        if let Ok(output) = &result {
+            actions::after_success(&request, output);
+        }
         match result {
-            Ok(output) if actions::shows_output(&request) => {
-                let mut lines = actions::output_lines(&request, &output);
-                if let Some(more) = more {
-                    lines.push(String::new());
-                    lines.extend(more.lines().map(str::to_owned));
-                }
-                show_output(&context, &label, &lines.join("\n"));
-                (context.ui.reload)();
+            // Podman is installed: the containers follow, as the user.
+            Ok(output) if matches!(request, Request::ContainerToolInstall { .. }) => {
+                crate::monitoring::after_container_tool(&context, &output);
             }
+            Ok(output) if actions::shows_output(&request) => show_output(
+                &context,
+                &label,
+                &actions::output_lines(&request, &output).join("\n"),
+            ),
             Ok(_) => {
                 context
                     .ui
@@ -975,6 +979,26 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
             Err(error) => show_message(&context, &label, &labels::action_error(&error)),
         }
     });
+}
+
+/// “Copy the commands”: puts them in the clipboard and says so for a
+/// moment.
+pub fn copy_button(commands: &str) -> gtk::Button {
+    let label = gettext("Copy the commands");
+    let button = gtk::Button::with_label(&label);
+    let commands = commands.to_owned();
+    button.connect_clicked(move |button| {
+        button.clipboard().set_text(&commands);
+        button.set_label(&gettext("Copied"));
+        let button = button.downgrade();
+        let label = label.clone();
+        glib::timeout_add_seconds_local_once(2, move || {
+            if let Some(button) = button.upgrade() {
+                button.set_label(&label);
+            }
+        });
+    });
+    button
 }
 
 /// A small window with a message (errors can be long, toasts are not).

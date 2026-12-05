@@ -1,28 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Prometheus and Grafana, seen from the window: the check made at
-//! start-up and before opening Grafana, and their installation: from the
-//! packages of the system, through the helper of this computer (the same
-//! action as in the menu of the Grafana row), or in containers (see
-//! `zfs_toolbox_common::monitoring`).
+//! start-up and before opening Grafana, and their installation, offered
+//! two ways, each after a warning and a confirmation that say what
+//! changes (see `zfs_toolbox_common::monitoring`):
+//! - from the repositories: the packages of the system, by the helper of
+//!   this computer (the administrator password is asked);
+//! - in containers: Podman first when no Compose tool is installed (by
+//!   the helper too), then the example stack as the user.
+//!
+//! Each also gives its own commands, to copy.
 //!
 //! Every check runs away from the window's thread: it connects to two
 //! addresses, which can take a few seconds.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use zfs_core::access::Capabilities;
+use zfs_core::server::Server;
 use zfs_toolbox_common::actions::{self, ActionId, Subject};
 use zfs_toolbox_common::grafana::GrafanaConfig;
 use zfs_toolbox_common::monitoring::{self, Check, State};
 
-use crate::actions::ActionContext;
+use crate::actions::{ActionContext, Ui};
+
+/// The window, and the servers of its list.
+type WindowAndServers = (Rc<Ui>, Rc<Vec<Server>>);
 
 thread_local! {
-    /// This computer, as last loaded in the window: the installation from
-    /// the packages goes through its helper.
+    /// This computer, as last loaded in the window: the installations go
+    /// through its helper.
     static LOCAL: RefCell<Option<ActionContext>> = const { RefCell::new(None) };
+    /// The window and its list of servers, known before any page is
+    /// loaded: at start-up, the check is usually done first.
+    static WINDOW: RefCell<Option<WindowAndServers>> = const { RefCell::new(None) };
     /// An installation was chosen from the explanation: refusing its
     /// confirmation shows the explanation again.
     static FROM_EXPLANATION: Cell<bool> = const { Cell::new(false) };
@@ -40,37 +54,50 @@ pub fn set_local(context: &ActionContext) {
     LOCAL.with(|l| *l.borrow_mut() = Some(context.clone()));
 }
 
-/// The two installations offered on this computer: from the
-/// repositories of the system, and in containers (through the helper
-/// when Podman is missing, otherwise as the user).
-struct Installs {
-    context: ActionContext,
-    packages: actions::Action,
-    containers: actions::Action,
+/// Remembers the window, once it is built.
+pub fn set_ui(ui: &Rc<Ui>, servers: &[Server]) {
+    WINDOW.with(|w| *w.borrow_mut() = Some((Rc::clone(ui), Rc::new(servers.to_vec()))));
 }
 
-fn installs() -> Option<Installs> {
-    let context = LOCAL.with(|l| l.borrow().clone())?;
-    let list = actions::actions(&Subject::grafana(&context.server), &context.caps);
-    let find = |ids: &[ActionId]| list.iter().find(|a| ids.contains(&a.id)).cloned();
-    let packages = find(&[ActionId::MonitoringPackages])?;
-    let containers = find(&[ActionId::MonitoringContainers, ActionId::MonitoringInstall])?;
-    Some(Installs {
-        context,
-        packages,
-        containers,
+/// This computer as listed (or the default local server).
+fn local_server(servers: &[Server]) -> Server {
+    servers
+        .iter()
+        .find(|s| s.is_local())
+        .cloned()
+        .unwrap_or_else(Server::local)
+}
+
+/// This computer, to install through its helper: as loaded in the
+/// window, or else with the capabilities read with the check.
+fn local_context(probed: Option<Capabilities>) -> Option<ActionContext> {
+    if let Some(context) = LOCAL.with(|l| l.borrow().clone()) {
+        return Some(context);
+    }
+    let caps = probed?;
+    let (ui, servers) = WINDOW.with(|w| w.borrow().clone())?;
+    Some(ActionContext {
+        server: local_server(&servers),
+        caps: Rc::new(caps),
+        servers,
+        ui,
     })
 }
 
-/// Waits until the pages of this computer are loaded (the check at
-/// start-up can end first), for at most ten seconds.
-async fn local_loaded() {
-    for _ in 0..50 {
-        if LOCAL.with(|l| l.borrow().is_some()) {
-            return;
-        }
-        glib::timeout_future(std::time::Duration::from_millis(200)).await;
-    }
+/// The two installations offered on this computer: from the
+/// repositories, and in containers.
+fn install_actions(context: &ActionContext) -> (actions::Action, actions::Action) {
+    let list = actions::actions(&Subject::grafana(&context.server), &context.caps);
+    let find = |wanted: &[ActionId]| {
+        list.iter()
+            .find(|a| wanted.contains(&a.id))
+            .cloned()
+            .expect("the Grafana row offers both installations")
+    };
+    (
+        find(&[ActionId::MonitoringPackages]),
+        find(&[ActionId::ContainerTool, ActionId::MonitoringInstall]),
+    )
 }
 
 /// Why the check is shown.
@@ -87,29 +114,38 @@ enum Purpose {
 /// What the background check found.
 struct Found {
     check: Check,
-    /// `docker compose`, `podman compose`…, when one exists.
-    tool: Option<Vec<String>>,
+    /// The capabilities of this computer, read when something is
+    /// missing and its pages are not loaded yet.
+    caps: Option<Capabilities>,
 }
 
-fn look() -> Found {
-    let check = monitoring::check(&GrafanaConfig::load());
-    let tool = if check.ok() {
-        None
-    } else {
-        monitoring::compose_tool()
-    };
-    Found { check, tool }
+fn look(servers: Option<Rc<Vec<Server>>>) -> impl FnOnce() -> Found + Send + 'static {
+    // `Rc` stays on the window's thread: only the server goes.
+    let server = servers.map(|s| local_server(&s));
+    move || {
+        let check = monitoring::check(&GrafanaConfig::load());
+        let caps = match server {
+            Some(server) if !check.ok() => {
+                let runner = server.runner();
+                Some(Capabilities::probe(&server, runner.as_ref(), &[]))
+            }
+            _ => None,
+        };
+        Found { check, caps }
+    }
 }
 
 fn run(window: &gtk::Window, purpose: Purpose) {
     let window = window.downgrade();
+    let servers = LOCAL
+        .with(|l| l.borrow().is_none())
+        .then(|| WINDOW.with(|w| w.borrow().as_ref().map(|(_, s)| Rc::clone(s))))
+        .flatten();
+    let task = look(servers);
     glib::spawn_future_local(async move {
-        let Ok(found) = gio::spawn_blocking(look).await else {
+        let Ok(found) = gio::spawn_blocking(task).await else {
             return;
         };
-        if !found.check.ok() && found.check.install_helps() {
-            local_loaded().await;
-        }
         let Some(window) = window.upgrade() else {
             return;
         };
@@ -211,91 +247,66 @@ fn message(window: &gtk::Window, title: &str, body_text: &str) {
     dialog.present();
 }
 
-/// A block of commands to copy, with its button.
-fn commands_block(title: &str, commands: &str) -> gtk::Box {
-    let block = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-    let head = gtk::Box::builder().spacing(8).build();
-    head.append(
-        &gtk::Label::builder()
-            .label(title)
-            .xalign(0.0)
-            .hexpand(true)
-            .css_classes(["heading"])
-            .build(),
-    );
-    let copy = gtk::Button::with_label(&gettext("Copy"));
-    {
-        let commands = commands.to_owned();
-        copy.connect_clicked(move |button| button.clipboard().set_text(&commands));
-    }
-    head.append(&copy);
-    block.append(&head);
-    let code = gtk::Label::builder()
-        .label(commands)
-        .xalign(0.0)
-        .selectable(true)
-        .css_classes(["monospace"])
-        .margin_top(8)
-        .margin_bottom(8)
-        .margin_start(8)
-        .margin_end(8)
-        .build();
-    let scrolled = gtk::ScrolledWindow::builder()
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .child(&code)
-        .build();
-    block.append(&gtk::Frame::builder().child(&scrolled).build());
-    block
-}
-
-/// One way to install them: what it is, and its button (or why it
-/// cannot be used here).
-fn install_row(
-    group: &adw::PreferencesGroup,
+/// One way to install: what it is, its commands to copy, and the button
+/// that opens its warning and confirmation (or why it is not possible).
+fn way(
     title: &str,
-    subtitle: &str,
-    action: Option<&actions::Action>,
-) -> Option<gtk::Button> {
-    let row = adw::ActionRow::builder()
+    action: &actions::Action,
+    context: &ActionContext,
+    dialog: &adw::Window,
+    never: &gtk::CheckButton,
+    suggested: bool,
+) -> gtk::Widget {
+    let group = adw::PreferencesGroup::builder()
         .title(title)
-        .subtitle(glib::markup_escape_text(subtitle).as_str())
+        .description(action.warning().unwrap_or_default())
         .build();
-    let button = match action {
-        Some(action) if action.is_available() => {
-            let button = gtk::Button::builder()
-                .label(gettext("Install…"))
-                .valign(gtk::Align::Center)
+    let row = buttons();
+    if let Some(commands) = action.commands() {
+        row.append(&crate::actions::copy_button(&commands));
+    }
+    let install = gtk::Button::with_label(&gettext("Install…"));
+    if suggested {
+        install.add_css_class("suggested-action");
+    }
+    match &action.availability {
+        Ok(()) => {
+            // Not while “Don't ask again” is ticked.
+            never
+                .bind_property("active", &install, "sensitive")
+                .invert_boolean()
+                .sync_create()
                 .build();
-            row.add_suffix(&button);
-            Some(button)
         }
-        Some(action) => {
-            if let Err(reason) = &action.availability {
-                row.set_subtitle(
-                    glib::markup_escape_text(&format!("{subtitle}\n{reason}")).as_str(),
-                );
-            }
-            None
+        Err(reason) => {
+            install.set_sensitive(false);
+            install.set_tooltip_text(Some(reason));
+            group.set_description(Some(&format!(
+                "{}\n{}",
+                action.warning().unwrap_or_default(),
+                reason
+            )));
         }
-        None => None,
-    };
+    }
+    {
+        let dialog = dialog.clone();
+        let context = context.clone();
+        let action = action.clone();
+        install.connect_clicked(move |_| {
+            FROM_EXPLANATION.with(|f| f.set(true));
+            dialog.close();
+            crate::actions::open(&context, action.clone());
+        });
+    }
+    row.append(&install);
     group.add(&row);
-    button
+    group.upcast()
 }
 
 fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
-    let Found { check, tool } = found;
+    let Found { check, caps } = found;
     let (dialog, body) = dialog(window, &gettext("Prometheus and Grafana"));
     body.append(&text(&check.report()));
-    let installs = installs();
-    let offer = !check.ok() && check.install_helps();
-    if !check.ok() {
-        body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
-    }
     // For those who do without Prometheus and Grafana: no check at
     // start-up any more, so nothing is proposed again (it can be turned
     // back on here or in “Grafana address…”).
@@ -304,98 +315,59 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         "Don't ask again: use ZFS Toolbox without Prometheus and Grafana",
     ));
     never.set_active(!asked);
-    let mut main: Option<gtk::Button> = None;
-    if offer {
-        let group = adw::PreferencesGroup::builder()
-            .title(gettext("Install them on this computer"))
-            .description(gettext("ZFS Toolbox does it for you, after a confirmation that lists every change. Changes to the system ask for the administrator password."))
-            .build();
-        let start = |button: Option<gtk::Button>, action: Option<actions::Action>| {
-            let (Some(button), Some(action), Some(installs)) = (button, action, installs.as_ref())
-            else {
-                return None;
-            };
-            let dialog = dialog.clone();
-            let context = installs.context.clone();
-            let window = window.clone();
-            let tool = tool.clone();
-            button.connect_clicked(move |_| {
-                FROM_EXPLANATION.with(|f| f.set(true));
-                dialog.close();
-                // As the user only, with a Compose tool found here: its
-                // own confirmation.
-                match (&action.id, &tool) {
-                    (ActionId::MonitoringInstall, Some(tool)) => {
-                        FROM_EXPLANATION.with(|f| f.set(false));
-                        confirm_install(&window, tool.clone());
-                    }
-                    _ => crate::actions::open(&context, action.clone()),
-                }
-            });
-            // Not while “Don't ask again” is ticked.
-            never
-                .bind_property("active", &button, "sensitive")
-                .invert_boolean()
-                .sync_create()
-                .build();
-            Some(button)
-        };
-        let packages = installs.as_ref().map(|i| i.packages.clone());
-        let containers = installs.as_ref().map(|i| i.containers.clone());
-        let repositories = install_row(
-            &group,
-            &gettext("From the repositories (recommended)"),
-            &gettext("The packages prometheus and grafana of the system, kept up to date with it. The repository that provides a missing one is added (Grafana Labs on Debian and Ubuntu, EPEL on RHEL)."),
-            packages.as_ref(),
-        );
-        let in_containers = install_row(
-            &group,
-            &gettext("In containers"),
-            &gettext("Podman is installed if needed, then Prometheus and Grafana run in two containers as your user. Their images (about 500 MB) come from Docker Hub."),
-            containers.as_ref(),
-        );
-        main = start(repositories, packages);
-        let other = start(in_containers, containers);
-        if main.is_none() {
-            main = other;
-        }
-        if installs.is_none() {
-            body.append(&text(&gettext(
-                "To install them from here, choose “This computer” in the list of servers first.",
-            )));
-        }
-        body.append(&group);
-        // By hand: each way on its own, to copy.
-        let by_hand = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .margin_top(6)
-            .build();
-        let native = monitoring::native_commands(&zfs_core::monitoring::Facts::gather());
-        if !native.is_empty() {
-            by_hand.append(&commands_block(&gettext("From the repositories"), &native));
-        }
-        by_hand.append(&commands_block(
-            &gettext("In containers, as your user"),
-            &monitoring::install_commands(tool.as_deref()),
-        ));
-        body.append(
-            &gtk::Expander::builder()
-                .label(gettext("Install them by hand"))
-                .child(&by_hand)
-                .build(),
-        );
-    }
-    // Below the scrolled text: the choice and the buttons stay in view.
-    let footer = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
-        .build();
+    let mut first_install: Option<gtk::Widget> = None;
     if !check.ok() {
-        footer.append(&never);
+        body.append(&text(&zfs_toolbox_common::grafana::setup_help()));
+        if check.install_helps() {
+            match local_context(caps) {
+                Some(context) => {
+                    body.append(&text(&gettext("ZFS Toolbox can install them on this computer, in one of two ways. Each first says what it changes and asks for your confirmation.")));
+                    let (packages, containers) = install_actions(&context);
+                    let native = way(
+                        &monitoring::repositories_title(),
+                        &packages,
+                        &context,
+                        &dialog,
+                        &never,
+                        true,
+                    );
+                    body.append(&native);
+                    body.append(&way(
+                        &monitoring::containers_title(),
+                        &containers,
+                        &context,
+                        &dialog,
+                        &never,
+                        false,
+                    ));
+                    first_install = packages.is_available().then_some(native);
+                }
+                // No window to install from (should not happen): the
+                // commands, each way apart.
+                None => {
+                    for (title, commands) in [
+                        (
+                            monitoring::repositories_title(),
+                            monitoring::repository_commands(),
+                        ),
+                        (
+                            monitoring::containers_title(),
+                            monitoring::container_commands(),
+                        ),
+                    ] {
+                        if commands.is_empty() {
+                            continue;
+                        }
+                        let group = adw::PreferencesGroup::builder().title(title).build();
+                        let row = buttons();
+                        row.append(&crate::actions::copy_button(&commands));
+                        group.add(&row);
+                        body.append(&group);
+                    }
+                }
+            }
+        }
+        body.append(&never);
     }
     {
         let never = never.clone();
@@ -415,6 +387,7 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         close.connect_clicked(move |_| dialog.close());
     }
     row.append(&close);
+    let mut main = close.clone();
     if let (Purpose::Open(link), State::Answers) = (&purpose, check.grafana.state) {
         let open = gtk::Button::with_label(&gettext("Open Grafana anyway"));
         let dialog = dialog.clone();
@@ -425,83 +398,44 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
             launch(&window, &link);
         });
         row.append(&open);
+        main = open;
     }
-    footer.append(&row);
-    let main = match main {
-        Some(button) => {
-            button.add_css_class("suggested-action");
-            button
-        }
-        None => {
-            close.add_css_class("suggested-action");
-            close
-        }
-    };
-    // Long with the commands shown: scrolls rather than leave the
-    // screen.
-    dialog.set_content(None::<&gtk::Widget>);
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(640)
-        .vexpand(true)
-        .child(&body)
-        .build();
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    content.append(&scrolled);
-    content.append(&footer);
-    dialog.set_content(Some(&content));
+    if first_install.is_none() {
+        main.add_css_class("suggested-action");
+    }
+    body.append(&row);
     dialog.set_default_widget(Some(&main));
     dialog.present();
     main.grab_focus();
 }
 
-/// Asks before installing: what is downloaded, where, and how it runs.
-fn confirm_install(window: &gtk::Window, tool: Vec<String>) {
-    let (dialog, body) = dialog(window, &gettext("Install Prometheus and Grafana?"));
-    body.append(&text(&monitoring::install_description(&tool)));
-    let row = buttons();
-    let cancel = gtk::Button::with_label(&gettext("Cancel"));
-    {
-        let dialog = dialog.clone();
-        cancel.connect_clicked(move |_| dialog.close());
-    }
-    let install = gtk::Button::builder()
-        .label(gettext("Install"))
-        .css_classes(["suggested-action"])
+/// Podman was installed by the helper: the containers follow, as the
+/// user, then everything that was done is said.
+pub fn after_container_tool(context: &ActionContext, output: &str) {
+    let mut lines = monitoring::container_tool_report_lines(output);
+    let context = context.clone();
+    let label = gettext("Install in containers…")
+        .trim_end_matches('…')
+        .to_owned();
+    let progress = adw::Toast::builder()
+        .title(gettext(
+            "Downloading and starting the containers… This can take a few minutes.",
+        ))
+        .timeout(0)
         .build();
-    row.append(&cancel);
-    row.append(&install);
-    body.append(&row);
-    {
-        let dialog = dialog.clone();
-        let body = body.clone();
-        let row = row.clone();
-        let window = window.clone();
-        install.connect_clicked(move |_| {
-            body.remove(&row);
-            let spinner = gtk::Spinner::builder().spinning(true).build();
-            let progress = gtk::Box::builder().spacing(12).build();
-            progress.append(&spinner);
-            progress.append(&text(&gettext(
-                "Downloading and starting the containers… This can take a few minutes.",
-            )));
-            body.append(&progress);
-            dialog.set_deletable(false);
-            let tool = tool.clone();
-            let dialog = dialog.clone();
-            let window = window.clone();
-            glib::spawn_future_local(async move {
-                let result = gio::spawn_blocking(move || monitoring::install(&tool, false))
-                    .await
-                    .unwrap_or_else(|_| Err(gettext("The action crashed.")));
-                dialog.close();
-                match result {
-                    Ok(done) => message(&window, &gettext("Prometheus and Grafana"), &done),
-                    Err(e) => message(&window, &gettext("Prometheus and Grafana"), &e),
-                }
-            });
-        });
-    }
-    dialog.present();
+    context.ui.toasts.add_toast(progress.clone());
+    glib::spawn_future_local(async move {
+        let result = gio::spawn_blocking(|| match monitoring::compose_tool() {
+            Some(tool) => monitoring::install(&tool, false),
+            None => Err(gettext("Podman Compose was not found after its installation: run the commands of the installation in containers by hand.")),
+        })
+        .await
+        .unwrap_or_else(|_| Err(gettext("The action crashed.")));
+        progress.dismiss();
+        match result {
+            Ok(done) | Err(done) => lines.push(done),
+        }
+        crate::actions::show_message(&context, &label, &lines.join("\n"));
+        (context.ui.reload)();
+    });
 }

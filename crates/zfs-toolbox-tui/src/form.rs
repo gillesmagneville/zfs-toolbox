@@ -9,7 +9,7 @@ use zfs_core::access::Capabilities;
 use zfs_core::helper::{validate_ticket, Envelope};
 use zfs_core::ops::OperationClass;
 use zfs_core::propinfo::Level;
-use zfs_toolbox_common::actions::{confirm_key, Action, FieldKind, Values};
+use zfs_toolbox_common::actions::{confirm_key, Action, ActionId, FieldKind, Values};
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
 use zfs_toolbox_common::propinfo;
@@ -235,20 +235,24 @@ impl Form {
     pub fn lines(&self) -> (Vec<Line<'static>>, usize) {
         let mut focus_line = 0;
         let mut section: Option<String> = None;
-        let mut lines: Vec<Line<'static>> = self
-            .action
-            .description
-            .lines()
-            .map(|l| Line::from(l.to_owned()))
-            .collect();
-        // What changes in the installation of the system.
-        if let Some(warning) = self.action.system_warning() {
-            lines.insert(0, Line::from(""));
-            lines.insert(
-                0,
-                Line::from(format!("▲ {warning}")).fg(Color::Yellow).bold(),
-            );
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        // The installations of Prometheus and Grafana: what changes in
+        // the system first, then the details.
+        if let Some(warning) = self.action.warning() {
+            let color = if self.action.id == ActionId::MonitoringInstall {
+                Color::Reset
+            } else {
+                Color::Yellow
+            };
+            lines.push(Line::from(warning).fg(color).bold());
+            lines.push(Line::from(""));
         }
+        lines.extend(
+            self.action
+                .description
+                .lines()
+                .map(|l| Line::from(l.to_owned())),
+        );
         let class = self.action.class_for(&self.values);
         if class == OperationClass::Sensitive {
             lines.push(
@@ -402,6 +406,12 @@ impl Form {
         if let Some(error) = &self.error {
             lines.push(Line::from(""));
             lines.push(Line::from(error.clone()).fg(Color::Red));
+        }
+        // … and the same by hand, after the buttons.
+        if let Some(commands) = self.action.commands() {
+            lines.push(Line::from(""));
+            lines.push(Line::from(gettext("The same by hand, with these commands:")).bold());
+            lines.extend(commands.lines().map(|l| Line::from(l.to_owned()).dim()));
         }
         lines.push(Line::from(""));
         lines.push(

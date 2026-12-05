@@ -200,16 +200,6 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
         return Ok(());
     }
     let mut args = match plan.family {
-        // Podman needs its recommended packages (uidmap, slirp4netns,
-        // fuse-overlayfs…) to run containers as a user.
-        Family::Debian if plan.containers => vec![
-            "install",
-            "-y",
-            "-o",
-            "Dpkg::Options::=--force-confdef",
-            "-o",
-            "Dpkg::Options::=--force-confold",
-        ],
         Family::Debian => vec![
             "install",
             "-y",
@@ -293,16 +283,11 @@ fn set_up_grafana(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     Ok(())
 }
 
-/// Installs and sets up Prometheus and Grafana, or with `containers` the
-/// container tool that runs them; returns the [`Report`] as JSON.
-pub fn install(add_repository: bool, containers: bool) -> Result<String, Response> {
+/// Installs and sets up Prometheus and Grafana; returns the [`Report`] as
+/// JSON.
+pub fn install(add_repository: bool) -> Result<String, Response> {
     let facts = Facts::gather();
-    let plan = if containers {
-        Plan::containers(&facts, add_repository)
-    } else {
-        Plan::new(&facts, add_repository)
-    };
-    let plan = plan.ok_or_else(|| {
+    let plan = Plan::new(&facts, add_repository).ok_or_else(|| {
         failed(format!(
             "{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf)",
             if facts.system.is_empty() {
@@ -312,18 +297,8 @@ pub fn install(add_repository: bool, containers: bool) -> Result<String, Respons
             }
         ))
     })?;
-    let mut report = Report {
-        containers,
-        ..Report::default()
-    };
+    let mut report = Report::default();
     install_packages(&plan, &mut report)?;
-    if containers {
-        if plan.start_exporter {
-            configure_exporter(Some(DEFAULT_LISTEN))?;
-            report.exporter_started = true;
-        }
-        return serde_json::to_string(&report).map_err(|e| failed(e.to_string()));
-    }
     let after = Facts::gather();
     let mut services = Vec::new();
     if after.prometheus_installed {
@@ -348,5 +323,25 @@ pub fn install(add_repository: bool, containers: bool) -> Result<String, Respons
         systemctl(&restart)?;
         report.services = services.iter().map(|s| (*s).to_owned()).collect();
     }
+    serde_json::to_string(&report).map_err(|e| failed(e.to_string()))
+}
+
+/// Installs Podman and Podman Compose, for Prometheus and Grafana in
+/// containers run by the user; returns the [`Report`] as JSON (only its
+/// repositories, packages and left-out packages are set).
+pub fn install_container_tool(add_repository: bool) -> Result<String, Response> {
+    let facts = Facts::gather();
+    let plan = Plan::containers(&facts, add_repository).ok_or_else(|| {
+        failed(format!(
+            "{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf)",
+            if facts.system.is_empty() {
+                "this system"
+            } else {
+                &facts.system
+            }
+        ))
+    })?;
+    let mut report = Report::default();
+    install_packages(&plan, &mut report)?;
     serde_json::to_string(&report).map_err(|e| failed(e.to_string()))
 }

@@ -229,15 +229,13 @@ fn recent_windows_are_in_the_catalogues() {
     for id in [
         // Prometheus and Grafana: check, installation, repositories.
         "Prometheus and Grafana",
-        "Install Prometheus and Grafana?",
         "Install…",
         "Install from the repositories…",
         "Install in containers…",
-        "From the repositories (recommended)",
-        "In containers",
-        "Install them by hand",
+        "Copy the commands",
+        "Copied",
         "Don't ask again: use ZFS Toolbox without Prometheus and Grafana",
-        "This changes the installation of the system, as administrator (your password will be asked): ZFS Toolbox installs packages, changes their configuration and starts services.",
+        "The same by hand, with these commands:",
         "Every step is written to the audit log of the helper.",
         "Open Grafana anyway",
         // Administrator rights once per window.

@@ -170,6 +170,7 @@ A privileged helper with a fixed list of operations, three classes of operations
 
 - [Why ZFS Toolbox?](#why-zfs-toolbox)
 - [Comparison](#comparison)
+- [Why use ZFS Toolbox?](#why-use-zfs-toolbox)
 - [Screenshots](#screenshots)
 - [What's new?](#whats-new)
 - [Supported systems](#supported-systems)
@@ -289,7 +290,9 @@ ZFS Toolbox shows the whole state of a server at a glance, explains every proper
 
 ---
 
-## How it works
+## Why use ZFS Toolbox?
+
+The way it works is simple:
 
 ```text
           GTK window  ·  terminal interface (zfs-toolbox-tui)
@@ -307,6 +310,8 @@ ZFS Toolbox shows the whole state of a server at a glance, explains every proper
 ```
 
 Reading never needs administrator rights. Every change goes through the helper, which only knows a fixed list of operations, validates every name and runs `zfs` and `zpool` without a shell.
+
+This makes ZFS Toolbox particularly useful when you want to **see, change and automate** OpenZFS on one or many servers with confidence, without giving a web interface root rights and without losing track of who changed what.
 
 ---
 
@@ -582,36 +587,39 @@ nas = "nas.example.org:9811"
 When the window opens, and before opening Grafana, ZFS Toolbox checks
 that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
 If not, it says that the metrics cannot be viewed and offers to install
-them on this computer, two ways:
+them on this computer, two ways. Each has its own *Copy the commands*
+button (the commands of that way only), and *Install…* opens a warning
+that says in one sentence what changes in the system, then the details,
+to confirm. The administrator password is asked once per window.
 
-- **From the repositories** (recommended): the `prometheus` and
-  `grafana` packages of the system, kept up to date with it, installed
-  as administrator through the helper (`apt-get` on Debian and Ubuntu,
-  `dnf` on RHEL 9 and derivatives). Grafana is only in Grafana Labs'
-  repository on Debian and Ubuntu, and Prometheus only in EPEL on RHEL:
-  the missing repository is added first. For Grafana Labs, the key is
-  downloaded over HTTPS and refused unless its fingerprint is
-  `B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`, and the source is
-  written in the deb822 format (`/etc/apt/sources.list.d/grafana.sources`),
-  trusting only this key. Then: a `zfs-toolbox` scrape job and the
-  alerting rules in `/etc/prometheus/prometheus.yml` (saved first,
-  checked with `promtool`), the data source and dashboard provisioned in
-  Grafana, Grafana listening on 127.0.0.1 when installed now, the
-  exporter started if needed, and the services enabled.
-- **In containers**: Podman and podman-compose are installed as
-  administrator when no Compose tool is there (from EPEL on RHEL), the
-  exporter is started, then the example stack below runs as your user
-  (`~/zfs-monitoring`, images from Docker Hub).
+- **From the repositories** (recommended): the packages `prometheus` and
+  `grafana`, installed as administrator through the helper and run as
+  services. Debian and Ubuntu have `prometheus`, but Grafana is only in
+  Grafana Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in
+  AppStream, but Prometheus is only in EPEL. When that repository is
+  missing, the installation adds it first, and its confirmation gives its
+  address, the files written and, for Grafana Labs, the fingerprint of
+  its key (`B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`): the key
+  is downloaded over HTTPS and refused if its fingerprint differs, and
+  the source `/etc/apt/sources.list.d/grafana.sources` (deb822 format,
+  never the old one-line `.list`) trusts only this key. Adding a
+  repository is a sensitive operation (a site policy can require a
+  ticket). Then: a `zfs-toolbox` scrape job and the alerting rules in
+  `/etc/prometheus/prometheus.yml` (saved first, checked with
+  `promtool`), the data source and dashboard provisioned in Grafana,
+  Grafana listening on 127.0.0.1 when installed now, the exporter started
+  if needed, and the services enabled.
+- **In containers**: the stack below, run as your user in
+  `~/zfs-monitoring`. When no Compose tool is installed, Podman is
+  installed first as administrator (`podman`, `uidmap` and
+  `podman-compose` on Debian and Ubuntu; on RHEL, `podman-compose` comes
+  from EPEL, added after the same confirmation).
 
-Either way, a confirmation first warns that the installation of the
-system changes (packages, repositories added, configuration, services)
-and lists every package and file; the administrator password is then
-asked. Adding a repository is a sensitive operation (a site policy can
-require a ticket). Refusing comes back to the explanation, which also
-gives the commands to do it by hand, for each way separately. Who does
-not want Prometheus and Grafana ticks *Don't ask again*: ZFS Toolbox no
-longer checks or proposes them at start-up (turn it back on in *Grafana
-address…*).
+Refusing a confirmation comes back to the explanation. Who does not want
+Prometheus and Grafana ticks *Don't ask again* in that dialog: ZFS
+Toolbox no longer checks or proposes them at start-up (turn it back on
+in *Grafana address…*). The same installations are in the menu of the
+Grafana row (Health page), and in the terminal interface.
 
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana

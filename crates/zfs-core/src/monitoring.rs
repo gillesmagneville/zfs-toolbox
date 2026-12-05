@@ -25,11 +25,6 @@
 //!
 //! Files that already exist are kept, except the dashboard (ZFS Toolbox's
 //! own) and the configuration of Prometheus (where a job is added).
-//!
-//! For an installation in containers ([`Plan::containers`]), the helper
-//! only installs Podman and podman-compose (EPEL provides podman-compose
-//! on RHEL) and starts the exporter; the application then runs the
-//! example stack as the user.
 
 use std::path::Path;
 
@@ -142,10 +137,16 @@ pub struct Facts {
     pub epel: bool,
     /// The exporter has a configuration (it was started once).
     pub exporter_configured: bool,
-    /// A Compose tool is installed: podman-compose, or Docker's compose
-    /// (plugin or `docker-compose`).
+    /// Podman is installed.
     #[serde(default)]
-    pub container_tool: bool,
+    pub podman_installed: bool,
+    /// Podman Compose (`podman-compose`) is installed.
+    #[serde(default)]
+    pub podman_compose_installed: bool,
+    /// A tool that runs a Compose file is installed: Podman Compose,
+    /// Docker Compose (plug-in or program).
+    #[serde(default)]
+    pub compose_installed: bool,
 }
 
 impl Facts {
@@ -187,7 +188,10 @@ impl Facts {
         };
         let epel = family == Some(Family::RedHat)
             && any(&["/etc/yum.repos.d/epel.repo", "/etc/yum.repos.d/epel9.repo"]);
-        let container_tool = any(&["/usr/bin/podman-compose", "/usr/local/bin/podman-compose"])
+        let podman_installed = any(&["/usr/bin/podman", "/usr/local/bin/podman"]);
+        let podman_compose_installed =
+            any(&["/usr/bin/podman-compose", "/usr/local/bin/podman-compose"]);
+        let compose_installed = podman_compose_installed
             || any(&[
                 "/usr/bin/docker-compose",
                 "/usr/local/bin/docker-compose",
@@ -203,7 +207,9 @@ impl Facts {
             grafana_repository,
             epel,
             exporter_configured: exists(crate::metrics::EXPORTER_FILE),
-            container_tool,
+            podman_installed,
+            podman_compose_installed,
+            compose_installed,
         }
     }
 }
@@ -292,9 +298,6 @@ pub struct Plan {
     pub grafana_local_only: bool,
     /// The exporter is started on 127.0.0.1:9811.
     pub start_exporter: bool,
-    /// Installs the container tool rather than Prometheus and Grafana
-    /// ([`Plan::containers`]).
-    pub containers: bool,
 }
 
 impl Plan {
@@ -310,7 +313,6 @@ impl Plan {
             likely_missing: Vec::new(),
             grafana_local_only: false,
             start_exporter: !facts.exporter_configured,
-            containers: false,
         };
         for (package, installed) in [
             ("prometheus", facts.prometheus_installed),
@@ -338,10 +340,10 @@ impl Plan {
         Plan::new(facts, true)?.repositories.first().copied()
     }
 
-    /// For Prometheus and Grafana in containers: Podman and
-    /// podman-compose when no Compose tool is installed (podman-compose
-    /// comes from EPEL on RHEL), and the exporter. `None` when the
-    /// system is not handled.
+    /// Installing Podman and Podman Compose, for Prometheus and Grafana in
+    /// containers: `podman` and `podman-compose` (with `uidmap` on Debian
+    /// and Ubuntu, which Podman needs to run as a user). On RHEL,
+    /// podman-compose is in EPEL. `None` when the system is not handled.
     pub fn containers(facts: &Facts, add_repository: bool) -> Option<Self> {
         let family = facts.family?;
         let mut plan = Plan {
@@ -350,11 +352,16 @@ impl Plan {
             packages: Vec::new(),
             likely_missing: Vec::new(),
             grafana_local_only: false,
-            start_exporter: !facts.exporter_configured,
-            containers: true,
+            start_exporter: false,
         };
-        if !facts.container_tool {
-            plan.packages = vec!["podman", "podman-compose"];
+        if !facts.podman_installed {
+            plan.packages.push("podman");
+            if family == Family::Debian {
+                plan.packages.push("uidmap");
+            }
+        }
+        if !facts.podman_compose_installed {
+            plan.packages.push("podman-compose");
             if family == Family::RedHat && !facts.epel {
                 if add_repository {
                     plan.repositories.push(Repository::Epel);
@@ -366,15 +373,9 @@ impl Plan {
         Some(plan)
     }
 
-    /// The repository that the installation in containers needs.
-    pub fn containers_repository_needed(facts: &Facts) -> Option<Repository> {
+    /// The repository that installing Podman Compose needs, if any.
+    pub fn container_repository_needed(facts: &Facts) -> Option<Repository> {
         Plan::containers(facts, true)?.repositories.first().copied()
-    }
-
-    /// Whether the plan changes anything on the system (packages,
-    /// repositories, exporter).
-    pub fn changes_system(&self) -> bool {
-        !self.packages.is_empty() || !self.repositories.is_empty() || self.start_exporter
     }
 }
 
@@ -516,9 +517,6 @@ pub struct Report {
     pub grafana_local_only: bool,
     /// Services enabled and restarted.
     pub services: Vec<String>,
-    /// The container tool was installed, not Prometheus and Grafana.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub containers: bool,
 }
 
 // ----- The configuration of Prometheus --------------------------------------
@@ -706,39 +704,40 @@ scrape_configs:
     #[test]
     fn plans_the_container_tool() {
         let plan = Plan::containers(&facts(Family::Debian), false).unwrap();
-        assert!(plan.containers && plan.start_exporter);
-        assert_eq!(plan.packages, vec!["podman", "podman-compose"]);
+        assert_eq!(plan.packages, vec!["podman", "uidmap", "podman-compose"]);
         assert!(plan.repositories.is_empty() && plan.likely_missing.is_empty());
+        assert!(!plan.start_exporter && !plan.grafana_local_only);
+        let red_hat = facts(Family::RedHat);
         assert_eq!(
-            Plan::containers_repository_needed(&facts(Family::Debian)),
-            None
-        );
-        // podman-compose is in EPEL on RHEL.
-        let f = facts(Family::RedHat);
-        assert_eq!(
-            Plan::containers_repository_needed(&f),
-            Some(Repository::Epel)
-        );
-        assert_eq!(
-            Plan::containers(&f, false).unwrap().likely_missing,
+            Plan::containers(&red_hat, false).unwrap().likely_missing,
             vec!["podman-compose"]
         );
-        // A Compose tool and the exporter already there: nothing to do as
-        // administrator.
+        assert_eq!(
+            Plan::container_repository_needed(&red_hat),
+            Some(Repository::Epel)
+        );
         let ready = Facts {
-            container_tool: true,
-            exporter_configured: true,
+            podman_installed: true,
+            podman_compose_installed: true,
             ..facts(Family::RedHat)
         };
-        let plan = Plan::containers(&ready, true).unwrap();
-        assert!(!plan.changes_system());
-        let request = crate::ops::Request::MonitoringInstall {
-            add_repository: false,
-            containers: true,
-        };
+        assert!(Plan::containers(&ready, true).unwrap().packages.is_empty());
+        assert_eq!(Plan::container_repository_needed(&ready), None);
+        use crate::ops::{OperationClass, Request};
+        let request: Request = serde_json::from_str(r#"{"op":"container-tool-install"}"#).unwrap();
         assert_eq!(
-            serde_json::to_string(&request).unwrap(),
-            r#"{"op":"monitoring-install","containers":true}"#
+            request,
+            Request::ContainerToolInstall {
+                add_repository: false
+            }
+        );
+        assert_eq!(request.class(), OperationClass::Standard);
+        assert_eq!(
+            Request::ContainerToolInstall {
+                add_repository: true
+            }
+            .class(),
+            OperationClass::Sensitive
         );
     }
 
@@ -749,8 +748,7 @@ scrape_configs:
         assert_eq!(
             plain,
             Request::MonitoringInstall {
-                add_repository: false,
-                containers: false,
+                add_repository: false
             }
         );
         assert_eq!(
@@ -760,7 +758,6 @@ scrape_configs:
         assert_eq!(plain.class(), OperationClass::Standard);
         let with = Request::MonitoringInstall {
             add_repository: true,
-            containers: false,
         };
         assert_eq!(
             serde_json::to_string(&with).unwrap(),
