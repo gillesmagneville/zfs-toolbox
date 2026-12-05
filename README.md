@@ -237,39 +237,40 @@ nas = "nas.example.org:9811"
 
 When the window opens, and before opening Grafana, ZFS Toolbox checks
 that Prometheus (`http://127.0.0.1:9090` by default) and Grafana answer.
-If not, it says that the metrics cannot be viewed, gives the commands to
-install them by hand, and offers to install them for you
-(*Install Prometheus and Grafana…*), from the packages of the system and
-as administrator through the helper:
+If not, it says that the metrics cannot be viewed and offers to install
+them on this computer, two ways. Each has its own *Copy the commands*
+button (the commands of that way only), and *Install…* opens a warning
+that says in one sentence what changes in the system, then the details,
+to confirm. The administrator password is asked once per window.
 
-- Debian and Ubuntu have `prometheus`, but Grafana is only in Grafana
-  Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in AppStream,
-  but Prometheus is only in EPEL. *Install…* uses only the repositories
-  already configured: without that repository, the package is left out
-  and the commands to add it yourself are shown (for APT, a
-  `/etc/apt/sources.list.d/grafana.sources` file in the deb822 format,
-  not the old one-line `.list` format).
-- When that repository is missing, *Add the repository of Grafana Labs
-  and install…* (or *Add EPEL and install…*) adds it first, after a
-  confirmation that gives its address, the files written and, for
-  Grafana Labs, the fingerprint of its key
-  (`B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`): the key is
-  downloaded over HTTPS and refused if its fingerprint differs, and the
-  deb822 source trusts only this key. It is a sensitive operation (a
-  site policy can require a ticket). Refusing the confirmation comes
-  back to the explanation and the commands to install by hand.
-- Then: a `zfs-toolbox` scrape job and the alerting rules in
-  `/etc/prometheus/prometheus.yml` (saved first, checked with `promtool`),
-  the data source and dashboard provisioned in Grafana, Grafana listening
-  on 127.0.0.1 when installed now, the exporter started if needed, and
-  the services enabled.
+- **From the repositories** (recommended): the packages `prometheus` and
+  `grafana`, installed as administrator through the helper and run as
+  services. Debian and Ubuntu have `prometheus`, but Grafana is only in
+  Grafana Labs' repository (apt.grafana.com); RHEL 9 has `grafana` in
+  AppStream, but Prometheus is only in EPEL. When that repository is
+  missing, the installation adds it first, and its confirmation gives its
+  address, the files written and, for Grafana Labs, the fingerprint of
+  its key (`B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545`): the key
+  is downloaded over HTTPS and refused if its fingerprint differs, and
+  the source `/etc/apt/sources.list.d/grafana.sources` (deb822 format,
+  never the old one-line `.list`) trusts only this key. Adding a
+  repository is a sensitive operation (a site policy can require a
+  ticket). Then: a `zfs-toolbox` scrape job and the alerting rules in
+  `/etc/prometheus/prometheus.yml` (saved first, checked with
+  `promtool`), the data source and dashboard provisioned in Grafana,
+  Grafana listening on 127.0.0.1 when installed now, the exporter started
+  if needed, and the services enabled.
+- **In containers**: the stack below, run as your user in
+  `~/zfs-monitoring`. When no Compose tool is installed, Podman is
+  installed first as administrator (`podman`, `uidmap` and
+  `podman-compose` on Debian and Ubuntu; on RHEL, `podman-compose` comes
+  from EPEL, added after the same confirmation).
 
-The confirmation lists every package and file first. Who does not want
+Refusing a confirmation comes back to the explanation. Who does not want
 Prometheus and Grafana ticks *Don't ask again* in that dialog: ZFS
 Toolbox no longer checks or proposes them at start-up (turn it back on
-in *Grafana address…*). To use
-containers instead, *Install in containers instead…* runs the stack below
-as your user, with Podman or Docker Compose.
+in *Grafana address…*). The same installations are in the menu of the
+Grafana row (Health page), and in the terminal interface.
 
 [`data/examples/monitoring/`](data/examples/monitoring/) is a ready
 Docker/Podman Compose stack (Prometheus with the alerting rules, Grafana

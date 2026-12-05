@@ -4,7 +4,7 @@
 # behind a reverse proxy with authentication to open them to the network.
 services:
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: docker.io/prom/prometheus:v3.5.0
     # The host network lets Prometheus reach the exporter on 127.0.0.1:9811.
     network_mode: host
     command:
@@ -15,10 +15,10 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
       - prometheus:/prometheus
-    restart: unless-stopped
+    restart: always
 
   grafana:
-    image: grafana/grafana-oss:11.6.0
+    image: docker.io/grafana/grafana-oss:11.6.0
     network_mode: host
     environment:
       GF_SERVER_HTTP_ADDR: 127.0.0.1
@@ -29,7 +29,7 @@ services:
       - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
       - grafana:/var/lib/grafana
-    restart: unless-stopped
+    restart: always
 
 volumes:
   prometheus:

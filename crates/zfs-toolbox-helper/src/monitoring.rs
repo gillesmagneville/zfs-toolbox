@@ -325,3 +325,23 @@ pub fn install(add_repository: bool) -> Result<String, Response> {
     }
     serde_json::to_string(&report).map_err(|e| failed(e.to_string()))
 }
+
+/// Installs Podman and Podman Compose, for Prometheus and Grafana in
+/// containers run by the user; returns the [`Report`] as JSON (only its
+/// repositories, packages and left-out packages are set).
+pub fn install_container_tool(add_repository: bool) -> Result<String, Response> {
+    let facts = Facts::gather();
+    let plan = Plan::containers(&facts, add_repository).ok_or_else(|| {
+        failed(format!(
+            "{}: only Debian, Ubuntu, RHEL and their derivatives are handled (apt-get or dnf)",
+            if facts.system.is_empty() {
+                "this system"
+            } else {
+                &facts.system
+            }
+        ))
+    })?;
+    let mut report = Report::default();
+    install_packages(&plan, &mut report)?;
+    serde_json::to_string(&report).map_err(|e| failed(e.to_string()))
+}

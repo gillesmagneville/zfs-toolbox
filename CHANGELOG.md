@@ -6,6 +6,34 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Installation of Prometheus and Grafana: two clear choices, *Install
+  from the repositories…* and *Install in containers…*. Each opens with a
+  one-sentence warning of what changes in the system (repository and key
+  added, packages, configuration files with a copy kept, services), then
+  the details, to confirm, and has its own *Copy the commands* (the
+  commands of that choice only, no longer both mixed). The installation
+  from the repositories adds the missing repository (Grafana Labs or
+  EPEL) itself, as listed in its confirmation, instead of a separate
+  action.
+- Installation in containers without a Compose tool: Podman is installed
+  first, as administrator through the helper (new operation
+  `container-tool-install`; `podman`, `uidmap`, `podman-compose`, EPEL on
+  RHEL after confirmation), then the stack starts as the user. With
+  Podman, the containers start again at each login
+  (`podman-restart.service` of the user, `restart: always`), and the
+  images are named in full (`docker.io/…`) so that Podman never asks
+  which registry to use.
+
+### Fixed
+
+- The window shown at start-up when Prometheus or Grafana is missing only
+  offered to copy commands: the check ended before the pages of this
+  computer were loaded, so the installations were not offered. They are
+  now always offered (greyed with the reason when this computer cannot
+  install them, for example without the helper).
+
 ## [1.2.0] - 2026-12-04
 
 New feature: the choice of the language of the interface. Fixed windows

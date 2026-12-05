@@ -240,13 +240,14 @@ pub enum ActionId {
     GrafanaSet,
     MonitoringCheck,
     /// Prometheus and Grafana from the packages of the system, by the
-    /// helper of this computer.
+    /// helper of this computer, after adding the repository of the
+    /// package that the configured ones lack (Grafana Labs' or EPEL).
     MonitoringPackages,
-    /// The same, after adding the repository of the package that the
-    /// configured ones lack (Grafana Labs' or EPEL), once confirmed.
-    MonitoringRepository,
     /// The example stack in containers, as the user.
     MonitoringInstall,
+    /// The same, when no Compose tool is installed: Podman first, by the
+    /// helper of this computer, then the stack as the user.
+    ContainerTool,
     DesktopStartHidden,
     Language,
     DesktopFollow,
@@ -394,13 +395,44 @@ pub struct Action {
 
 impl Action {
     /// Always shown for confirmation first, even without a field: the
-    /// installation of Prometheus and Grafana changes the packages of the
-    /// system.
+    /// installations of Prometheus and Grafana, which change the system
+    /// or download images.
     pub fn asks_first(&self) -> bool {
         matches!(
             self.id,
-            ActionId::MonitoringPackages | ActionId::MonitoringRepository
+            ActionId::MonitoringPackages | ActionId::MonitoringInstall | ActionId::ContainerTool
         )
+    }
+
+    /// The warning that opens the confirmation of an installation of
+    /// Prometheus and Grafana: what changes in the system, in one sentence.
+    pub fn warning(&self) -> Option<String> {
+        let Subject::Grafana { facts, .. } = &self.subject else {
+            return None;
+        };
+        match self.id {
+            ActionId::MonitoringPackages => Some(crate::monitoring::native_warning(facts)),
+            ActionId::MonitoringInstall | ActionId::ContainerTool => Some(
+                crate::monitoring::container_warning(&container_facts(self.id, facts)),
+            ),
+            _ => None,
+        }
+    }
+
+    /// The commands that do the same installation by hand, to copy.
+    pub fn commands(&self) -> Option<String> {
+        let Subject::Grafana { facts, .. } = &self.subject else {
+            return None;
+        };
+        match self.id {
+            ActionId::MonitoringPackages => {
+                Some(crate::monitoring::native_commands(facts)).filter(|c| !c.is_empty())
+            }
+            ActionId::MonitoringInstall | ActionId::ContainerTool => {
+                Some(crate::monitoring::container_commands())
+            }
+            _ => None,
+        }
     }
 
     pub fn is_available(&self) -> bool {
@@ -1111,7 +1143,7 @@ fn build(
             listen: Some(required(values, "listen", &gettext("Address and port"))?),
         },
         ExporterStop => Request::ExporterSet { listen: None },
-        MonitoringPackages | MonitoringRepository => {
+        MonitoringPackages | ContainerTool => {
             let (local, facts) = match subject {
                 Subject::Grafana { local, facts, .. } => (*local, facts.as_ref()),
                 _ => return Err(gettext("This action runs on this computer.")),
@@ -1119,13 +1151,16 @@ fn build(
             if let Some(reason) = crate::monitoring::native_unavailable(local, facts) {
                 return Err(reason);
             }
-            let add_repository = id == MonitoringRepository;
-            if add_repository && zfs_core::monitoring::Plan::repository_needed(facts).is_none() {
-                return Err(gettext(
-                    "No repository is missing for Prometheus and Grafana here.",
-                ));
+            if id == ContainerTool {
+                Request::ContainerToolInstall {
+                    add_repository: zfs_core::monitoring::Plan::container_repository_needed(facts)
+                        .is_some(),
+                }
+            } else {
+                Request::MonitoringInstall {
+                    add_repository: zfs_core::monitoring::Plan::repository_needed(facts).is_some(),
+                }
             }
-            Request::MonitoringInstall { add_repository }
         }
         AlertsSet => {
             let capacity = parse_number(
@@ -1283,10 +1318,36 @@ pub fn monitoring_explanation() -> String {
     if !check.ok() {
         text.push_str("\n\n");
         text.push_str(&crate::grafana::setup_help());
-        text.push_str("\n\n");
-        text.push_str(&crate::monitoring::manual_commands());
+        if check.install_helps() {
+            text.push_str("\n\n");
+            text.push_str(&gettext("Two ways to install them on this computer: the actions of the Grafana row, each after a confirmation that says what changes, or by hand with the commands below."));
+            let native = crate::monitoring::repository_commands();
+            if !native.is_empty() {
+                text.push_str("\n\n");
+                text.push_str(&crate::monitoring::repositories_title());
+                text.push('\n');
+                text.push_str(&native);
+            }
+            text.push_str("\n\n");
+            text.push_str(&crate::monitoring::containers_title());
+            text.push('\n');
+            text.push_str(&crate::monitoring::container_commands());
+        }
     }
     text
+}
+
+/// The facts that describe an installation in containers: on a remote
+/// server, the facts of this computer are not read, and the Compose tool
+/// is looked for when it runs.
+fn container_facts(
+    id: ActionId,
+    facts: &zfs_core::monitoring::Facts,
+) -> zfs_core::monitoring::Facts {
+    zfs_core::monitoring::Facts {
+        compose_installed: facts.compose_installed || id == ActionId::MonitoringInstall,
+        ..facts.clone()
+    }
 }
 
 /// Where the Grafana dashboard is saved by default.
@@ -1350,7 +1411,7 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
             None => Err(format!(
                 "{}\n\n{}",
                 gettext("No container tool (Podman or Docker with Compose) was found. Install one, then try again, or run these commands:"),
-                crate::monitoring::install_commands(None)
+                crate::monitoring::container_commands()
             )),
         },
         (_, ActionId::DesktopStartHidden) => crate::desktop::set_start_hidden(value(values, "start_hidden") == "true"),
@@ -2029,7 +2090,7 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
             ]),
         ],
         Subject::Grafana { url, instance, prometheus_url, check_at_start, local, facts, .. } => {
-            let mut list = vec![
+            let list = vec![
             draft(GrafanaOpen, gettext("Open Grafana"), gettext("Opens the ZFS Toolbox dashboard of this server in the browser of this computer: the history of its pools, disks, scrubs, space, snapshots, ARC and jobs.")),
             draft(GrafanaSet, gettext("Grafana address…"), gettext("Where this computer opens Grafana, for every server, and which instance of the dashboard shows this one. Stored for the user of this session.")).fields(vec![
                 with_help(text("url", gettext("Address of Grafana"), if url.is_empty() { crate::grafana::EXAMPLE_URL.to_owned() } else { url.clone() }), gettext_f("For example {} (the example stack), or the address of the dashboard itself. Empty: removes the link.", &[crate::grafana::EXAMPLE_URL])),
@@ -2038,20 +2099,17 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 with_help(toggle("check_at_start", gettext("Check Prometheus and Grafana at start-up"), *check_at_start), gettext("When ZFS Toolbox opens its window, says if one of them does not answer, and offers to install them.")),
             ]),
             draft(MonitoringCheck, gettext("Check Prometheus and Grafana"), gettext("Says whether Prometheus and Grafana answer at their addresses, and how to install or start them otherwise.")),
-            draft(MonitoringPackages, gettext("Install Prometheus and Grafana…"), crate::monitoring::native_description(facts, false)),
-            draft(MonitoringInstall, gettext("Install in containers instead…"), gettext("Installs the example stack on this computer, as your user, without administrator rights: Prometheus and Grafana in two containers, with Podman or Docker Compose, in ~/zfs-monitoring. Their images (about 500 MB) are downloaded from Docker Hub; the containers start again at every boot.")).confirm("zfs-monitoring"),
+            draft(MonitoringPackages, gettext("Install from the repositories…"), crate::monitoring::native_description(facts, zfs_core::monitoring::Plan::repository_needed(facts).is_some())),
+            {
+                // Podman is installed first, by the helper, when no
+                // Compose tool is found on this computer.
+                let id = if *local && !facts.compose_installed { ContainerTool } else { MonitoringInstall };
+                draft(id, gettext("Install in containers…"), crate::monitoring::container_description(&container_facts(id, facts)))
+            },
             draft(GrafanaSave, gettext("Save the Grafana dashboard…"), gettext("Writes the ZFS Toolbox dashboard for Grafana on this computer: import it in Grafana (Dashboards, New, Import) and choose the Prometheus data source that collects this exporter.")).fields(vec![
                 text("path", gettext("File"), default_dashboard_path()),
             ]),
             ];
-            // Only offered when a package is missing from the configured
-            // repositories, right after the installation without it.
-            if let Some(repository) =
-                zfs_core::monitoring::Plan::repository_needed(facts).filter(|_| *local)
-            {
-                let at = list.iter().position(|d| d.id == MonitoringPackages).map_or(list.len(), |i| i + 1);
-                list.insert(at, draft(MonitoringRepository, crate::monitoring::repository_action_label(repository), crate::monitoring::native_description(facts, true)));
-            }
             list
         }
         Subject::Desktop { followed, active, start_hidden, .. } => {
@@ -2519,7 +2577,10 @@ pub const MAX_OUTPUT_LINES: usize = 2000;
 pub fn shows_output(request: &Request) -> bool {
     match request {
         Request::Ping {} => false,
-        Request::NotifyTest {} | Request::Diff { .. } | Request::MonitoringInstall { .. } => true,
+        Request::NotifyTest {}
+        | Request::Diff { .. }
+        | Request::MonitoringInstall { .. }
+        | Request::ContainerToolInstall { .. } => true,
         other => other.class() == OperationClass::Read,
     }
 }
@@ -2543,6 +2604,9 @@ pub fn output_lines(request: &Request, output: &str) -> Vec<String> {
     }
     if matches!(request, Request::MonitoringInstall { .. }) {
         return crate::monitoring::native_report_lines(output);
+    }
+    if matches!(request, Request::ContainerToolInstall { .. }) {
+        return crate::monitoring::container_tool_report_lines(output);
     }
     let mut lines: Vec<String> = output
         .trim_end()
@@ -2812,29 +2876,13 @@ mod tests {
                 .find(|a| a.id == ActionId::MonitoringPackages)
                 .unwrap()
         };
+        // One installation from the repositories: on Debian it adds
+        // Grafana Labs' repository, so it is sensitive and says what it
+        // trusts.
         let action = find(&subject(true, true));
-        assert!(action.is_available());
-        // No repository is ever added: nothing to choose.
+        assert!(action.is_available() && action.asks_first());
         assert!(action.fields.is_empty());
-        assert_eq!(action.class, OperationClass::Standard);
-        assert_eq!(
-            action.request(&action.defaults()).unwrap(),
-            Request::MonitoringInstall {
-                add_repository: false
-            }
-        );
-        assert!(action.description.contains("prometheus, grafana"));
-        assert!(action.description.contains("apt.grafana.com"));
-        assert!(!find(&subject(false, true)).is_available());
-        assert!(!find(&subject(true, false)).is_available());
-        // Adding Grafana Labs' repository: a separate action, sensitive,
-        // that says what it trusts.
-        let repository = actions(&subject(true, true), &caps)
-            .into_iter()
-            .find(|a| a.id == ActionId::MonitoringRepository)
-            .unwrap();
-        assert!(repository.is_available() && repository.asks_first());
-        let request = repository.request(&repository.defaults()).unwrap();
+        let request = action.request(&action.defaults()).unwrap();
         assert_eq!(
             request,
             Request::MonitoringInstall {
@@ -2842,18 +2890,87 @@ mod tests {
             }
         );
         assert_eq!(request.class(), OperationClass::Sensitive);
+        assert!(action.description.contains("prometheus, grafana"));
         for part in [
             "B53A E77B ADB6 30A6 8304  6005 963F A277 1045 8545",
             "/etc/apt/sources.list.d/grafana.sources",
             "Signed-By: /etc/apt/keyrings/grafana.asc",
         ] {
             let part = part.replace("  ", " ");
-            assert!(repository.description.contains(&part), "{part}");
+            assert!(action.description.contains(&part), "{part}");
         }
-        // Not offered on a remote server, nor when nothing is missing.
-        assert!(!actions(&subject(false, true), &caps)
-            .iter()
-            .any(|a| a.id == ActionId::MonitoringRepository));
+        assert!(action.warning().unwrap().contains("Grafana Labs"));
+        let commands = action.commands().unwrap();
+        assert!(commands.contains("apt-get install") && !commands.contains("podman"));
+        assert!(!find(&subject(false, true)).is_available());
+        assert!(!find(&subject(true, false)).is_available());
+        // With Grafana Labs' repository already there: nothing added.
+        let with_repository = Subject::Grafana {
+            server: "local".into(),
+            url: String::new(),
+            instance: String::new(),
+            link: None,
+            prometheus_url: String::new(),
+            check_at_start: true,
+            local: true,
+            facts: Box::new(zfs_core::monitoring::Facts {
+                family: Some(zfs_core::monitoring::Family::Debian),
+                grafana_repository: true,
+                ..Default::default()
+            }),
+        };
+        let action = find(&with_repository);
+        assert_eq!(
+            action.request(&action.defaults()).unwrap(),
+            Request::MonitoringInstall {
+                add_repository: false
+            }
+        );
+        assert!(!action.warning().unwrap().contains("Grafana Labs"));
+        // In containers: Podman first, by the helper, when no Compose
+        // tool is installed here; otherwise only as the user.
+        let containers = |subject: &Subject| {
+            actions(subject, &caps)
+                .into_iter()
+                .find(|a| matches!(a.id, ActionId::ContainerTool | ActionId::MonitoringInstall))
+                .unwrap()
+        };
+        let tool = containers(&subject(true, true));
+        assert_eq!(tool.id, ActionId::ContainerTool);
+        assert!(tool.is_available() && tool.asks_first());
+        assert_eq!(
+            tool.request(&tool.defaults()).unwrap(),
+            Request::ContainerToolInstall {
+                add_repository: false
+            }
+        );
+        assert!(tool.description.contains("podman, uidmap, podman-compose"));
+        assert!(tool.warning().unwrap().contains("Podman"));
+        let mut facts = zfs_core::monitoring::Facts {
+            family: Some(zfs_core::monitoring::Family::Debian),
+            compose_installed: true,
+            ..Default::default()
+        };
+        let ready = Subject::Grafana {
+            server: "local".into(),
+            url: String::new(),
+            instance: String::new(),
+            link: None,
+            prometheus_url: String::new(),
+            check_at_start: true,
+            local: true,
+            facts: Box::new(facts.clone()),
+        };
+        let stack = containers(&ready);
+        assert_eq!(stack.id, ActionId::MonitoringInstall);
+        assert!(stack.asks_first() && stack.confirm_name.is_none());
+        assert!(!stack.description.contains("apt-get"));
+        // A remote server: the stack goes on this computer, as the user.
+        facts.compose_installed = false;
+        assert_eq!(
+            containers(&subject(false, true)).id,
+            ActionId::MonitoringInstall
+        );
     }
 
     #[test]

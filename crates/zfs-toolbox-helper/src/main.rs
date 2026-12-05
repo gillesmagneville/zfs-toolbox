@@ -243,6 +243,9 @@ fn handle(envelope: &Envelope, policy: &HelperPolicy) -> Response {
             Step::TestNotify => test_notify(),
             Step::ConfigureExporter(listen) => configure_exporter(listen.as_deref()),
             Step::InstallMonitoring { add_repository } => monitoring::install(add_repository),
+            Step::InstallContainerTool { add_repository } => {
+                monitoring::install_container_tool(add_repository)
+            }
             Step::Transfer {
                 source,
                 sink,
