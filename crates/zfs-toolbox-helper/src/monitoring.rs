@@ -11,11 +11,12 @@ use std::path::Path;
 use zfs_core::helper::Response;
 use zfs_core::metrics::DEFAULT_LISTEN;
 use zfs_core::monitoring::{
-    armored_key_fingerprint, configure_prometheus, Facts, Family, Plan, Report, Repository,
-    DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE,
-    GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT,
-    GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SERVICE, GRAFANA_SOURCE, GRAFANA_SOURCE_FILE,
-    PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE, PROVIDER_YAML,
+    apt_update_failures, armored_key_fingerprint, configure_prometheus, find_source_file, Facts,
+    Family, Plan, Report, Repository, DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR,
+    GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT,
+    GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT, GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SERVICE,
+    GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE,
+    PROVIDER_YAML,
 };
 
 use super::{configure_exporter, failed, systemctl, write_atomically};
@@ -63,6 +64,57 @@ fn run(program: &str, args: &[&str]) -> Result<String, Response> {
             tail(&output)
         )))
     }
+}
+
+/// Updates the package lists. A repository that cannot be read (a
+/// third-party PPA without a release for this system, a server that is
+/// down) does not stop the installation: APT has updated the others, the
+/// packages are looked for in them, and the repositories it could not
+/// read are named in the report, with the file that declares them, which
+/// is left as it is. Any other failure (APT locked, no network at all…)
+/// stops it as before.
+fn update_apt(apt: &str, report: &mut Report) -> Result<(), Response> {
+    let output = std::process::Command::new(apt)
+        .arg("update")
+        .env_clear()
+        .env("PATH", PATH)
+        .env("LC_ALL", "C")
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| failed(format!("{apt}: {e}")))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push('\n');
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    let mut failures = apt_update_failures(&text);
+    if !output.status.success() && failures.is_empty() {
+        return Err(failed(format!("{apt} update failed:\n{}", tail(&output))));
+    }
+    for failure in &mut failures {
+        failure.file = find_source_file(&failure.uri, &failure.suite);
+    }
+    report.unreachable = failures;
+    Ok(())
+}
+
+/// The repositories that could not be read, for an error message.
+fn unreachable_note(report: &Report) -> String {
+    if report.unreachable.is_empty() {
+        return String::new();
+    }
+    let names: Vec<String> = report
+        .unreachable
+        .iter()
+        .map(|u| {
+            format!(
+                "{} {} ({})",
+                u.uri,
+                u.suite,
+                u.file.as_deref().unwrap_or("?")
+            )
+        })
+        .collect();
+    format!("\napt-get update could not read: {}", names.join(", "))
 }
 
 /// Writes a file unless it exists. Returns whether it was written.
@@ -183,7 +235,7 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     let tool = match plan.family {
         Family::Debian => {
             let apt = program(&["apt-get"]).ok_or_else(|| failed("apt-get was not found"))?;
-            run(&apt, &["update"])?;
+            update_apt(&apt, report)?;
             apt
         }
         Family::RedHat => program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?,
@@ -212,7 +264,14 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
         Family::RedHat => vec!["install", "-y"],
     };
     args.extend(packages.iter().copied());
-    run(&tool, &args)?;
+    run(&tool, &args).map_err(|e| {
+        let note = unreachable_note(report);
+        if note.is_empty() {
+            e
+        } else {
+            failed(format!("{}{note}", zfs_core_detail(&e)))
+        }
+    })?;
     report.packages = packages.iter().map(|p| (*p).to_owned()).collect();
     Ok(())
 }

@@ -373,7 +373,7 @@ pub fn action_error(error: &ActionError) -> String {
                 ErrorCode::InvalidName => gettext("The name is not valid."),
                 ErrorCode::NotAuthorized => gettext("Administrator rights are required."),
                 ErrorCode::ToolNotFound => gettext("OpenZFS is not installed."),
-                ErrorCode::CommandFailed => gettext("The ZFS command failed."),
+                ErrorCode::CommandFailed => gettext("The command failed."),
                 ErrorCode::TicketRequired => {
                     gettext("This operation requires a valid ticket number.")
                 }
