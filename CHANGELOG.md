@@ -18,6 +18,18 @@ uses [semantic versioning](https://semver.org/).
   (`0.0.0.0` and `[::]` are read on the loopback) instead of always
   127.0.0.1:9811. The confirmation and the result say what happens to the
   exporter.
+- Installing Prometheus and Grafana (or Podman) from the repositories no
+  longer stops when `apt-get update` cannot read a third-party repository
+  that has nothing to do with them (for example a PPA without a release for
+  this version of Ubuntu, answering 404). APT updates the other
+  repositories, the installation goes on with them, and the result names
+  each repository that could not be read, the file that declares it and the
+  command that disables it; ZFS Toolbox does not change it. When Grafana
+  Labs' repository is the one that cannot be read, Grafana is left out and
+  this is said. Any other failure of `apt-get update` still stops the
+  installation.
+- A failed administrator command now says “The command failed.” instead of
+  “The ZFS command failed.”, which was wrong for APT, DNF or systemctl.
 
 ## [1.3.0] - 2026-12-05
 

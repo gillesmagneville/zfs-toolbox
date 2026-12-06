@@ -555,6 +555,149 @@ pub struct Report {
     pub grafana_local_only: bool,
     /// Services enabled and restarted.
     pub services: Vec<String>,
+    /// Repositories that `apt-get update` could not read: the installation
+    /// went on with the others, and these were left as they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreachable: Vec<Unreachable>,
+}
+
+// ----- Repositories that APT could not read ---------------------------------
+
+/// A repository that `apt-get update` could not read (a third-party PPA
+/// that does not exist for this release, a server that is down…).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unreachable {
+    /// Its address, as APT gives it.
+    pub uri: String,
+    /// Its suite (distribution).
+    pub suite: String,
+    /// Why, as APT gives it (“404  Not Found”).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    /// The APT source file that declares it, when it was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+impl Unreachable {
+    /// Whether it is Grafana Labs' repository.
+    pub fn is_grafana_labs(&self) -> bool {
+        self.uri.contains("apt.grafana.com") || self.uri.contains("packages.grafana.com")
+    }
+
+    /// The command that disables it without deleting anything, when it is
+    /// declared in a file of its own (APT ignores files with another
+    /// extension than `.list` or `.sources`).
+    pub fn disable_command(&self) -> Option<String> {
+        let file = self.file.as_deref()?;
+        if !file.starts_with("/etc/apt/sources.list.d/") || file.contains(char::is_whitespace) {
+            return None;
+        }
+        Some(format!("sudo mv {file} {file}.disabled"))
+    }
+}
+
+/// The repositories that `apt-get update` (run with `LC_ALL=C`) reports
+/// it could not read: its `Err:` lines, each followed by the reason.
+pub fn apt_update_failures(output: &str) -> Vec<Unreachable> {
+    let mut found: Vec<Unreachable> = Vec::new();
+    let mut lines = output.lines().peekable();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix("Err:") else {
+            continue;
+        };
+        let mut words = rest.split_whitespace().skip(1);
+        let (Some(uri), Some(suite)) = (words.next(), words.next()) else {
+            continue;
+        };
+        let reason = match lines.peek() {
+            Some(next) if next.starts_with(char::is_whitespace) => {
+                let next = next.trim();
+                next.split(" [IP:").next().unwrap_or(next).trim().to_owned()
+            }
+            _ => String::new(),
+        };
+        let uri = uri.trim_end_matches('/').to_owned();
+        if found.iter().any(|u| u.uri == uri && u.suite == suite) {
+            continue;
+        }
+        found.push(Unreachable {
+            uri,
+            suite: suite.to_owned(),
+            reason,
+            file: None,
+        });
+    }
+    found
+}
+
+/// Whether an APT source file declares this repository (address and
+/// suite), enabled, in the deb822 format (`.sources`) or the one-line
+/// format (`.list`).
+pub fn source_declares(text: &str, uri: &str, suite: &str) -> bool {
+    let uri = uri.trim_end_matches('/');
+    let same_uri = |u: &str| u.trim_end_matches('/') == uri;
+    // One-line format: deb [options] uri suite components
+    for line in text.lines().map(str::trim) {
+        let Some(rest) = line
+            .strip_prefix("deb ")
+            .or_else(|| line.strip_prefix("deb-src "))
+        else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        let rest = match rest.strip_prefix('[') {
+            Some(options) => options.split_once(']').map_or("", |(_, r)| r),
+            None => rest,
+        };
+        let mut words = rest.split_whitespace();
+        if words.next().is_some_and(same_uri) && words.next() == Some(suite) {
+            return true;
+        }
+    }
+    // deb822 format: stanzas separated by empty lines.
+    for stanza in text.split("\n\n") {
+        let mut uris = false;
+        let mut suites = false;
+        let mut enabled = true;
+        for line in stanza
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.starts_with('#'))
+        {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            match key.trim().to_ascii_lowercase().as_str() {
+                "uris" => uris = value.split_whitespace().any(same_uri),
+                "suites" => suites = value.split_whitespace().any(|s| s == suite),
+                "enabled" => enabled = !value.trim().eq_ignore_ascii_case("no"),
+                _ => {}
+            }
+        }
+        if uris && suites && enabled {
+            return true;
+        }
+    }
+    false
+}
+
+/// The APT source file that declares this repository, among
+/// `/etc/apt/sources.list` and `/etc/apt/sources.list.d/*.{list,sources}`.
+pub fn find_source_file(uri: &str, suite: &str) -> Option<String> {
+    let mut files = vec!["/etc/apt/sources.list".to_owned()];
+    if let Ok(entries) = std::fs::read_dir("/etc/apt/sources.list.d") {
+        let mut names: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path().to_string_lossy().into_owned())
+            .filter(|p| p.ends_with(".list") || p.ends_with(".sources"))
+            .collect();
+        names.sort();
+        files.extend(names);
+    }
+    files.into_iter().find(|file| {
+        std::fs::read_to_string(file).is_ok_and(|text| source_declares(&text, uri, suite))
+    })
 }
 
 // ----- The configuration of Prometheus --------------------------------------
@@ -670,6 +813,72 @@ pub fn configure_prometheus(text: &str, target: &str) -> Result<Option<String>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const UPDATE: &str = "\
+Hit:13 https://repo.protonvpn.com/debian stable InRelease
+Hit:15 https://ppa.launchpadcontent.net/mozillateam/ppa/ubuntu resolute InRelease
+Err:16 https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute Release
+  404  Not Found [IP: 185.125.189.187 443]
+Hit:17 http://archive.ubuntu.com/ubuntu resolute-backports InRelease
+Err:18 https://apt.grafana.com stable InRelease
+  Could not resolve 'apt.grafana.com'
+Reading package lists...
+E: The repository 'https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute Release' does not have a Release file.
+";
+
+    #[test]
+    fn finds_the_repositories_apt_could_not_read() {
+        let failures = apt_update_failures(UPDATE);
+        assert_eq!(failures.len(), 2);
+        assert_eq!(
+            failures[0].uri,
+            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu"
+        );
+        assert_eq!(failures[0].suite, "resolute");
+        assert_eq!(failures[0].reason, "404  Not Found");
+        assert!(!failures[0].is_grafana_labs());
+        assert!(failures[1].is_grafana_labs());
+        assert_eq!(failures[1].reason, "Could not resolve 'apt.grafana.com'");
+        assert!(apt_update_failures("Hit:1 http://x stable InRelease\n").is_empty());
+    }
+
+    #[test]
+    fn finds_the_source_of_a_repository() {
+        let uri = "https://ppa.launchpadcontent.net/dhor/myway/ubuntu";
+        let deb822 = "Types: deb\nURIs: https://ppa.launchpadcontent.net/dhor/myway/ubuntu/\nSuites: resolute\nComponents: main\n";
+        assert!(source_declares(deb822, uri, "resolute"));
+        assert!(!source_declares(deb822, uri, "noble"));
+        assert!(!source_declares(
+            &format!("{deb822}Enabled: no\n"),
+            uri,
+            "resolute"
+        ));
+        let list = "# deb http://old stable main\ndeb [signed-by=/etc/apt/keyrings/x.gpg arch=amd64] https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute main\n";
+        assert!(source_declares(list, uri, "resolute"));
+        assert!(!source_declares(
+            "# deb https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute main\n",
+            uri,
+            "resolute"
+        ));
+        assert!(source_declares(
+            GRAFANA_SOURCE,
+            "https://apt.grafana.com",
+            "stable"
+        ));
+    }
+
+    #[test]
+    fn disables_a_repository_by_renaming_its_file() {
+        let mut failure = apt_update_failures(UPDATE).remove(0);
+        assert_eq!(failure.disable_command(), None);
+        failure.file = Some("/etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources".into());
+        assert_eq!(
+            failure.disable_command().as_deref(),
+            Some("sudo mv /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources.disabled")
+        );
+        failure.file = Some("/etc/apt/sources.list".into());
+        assert_eq!(failure.disable_command(), None);
+    }
 
     const DEBIAN_DEFAULT: &str = "\
 # Sample config for Prometheus.
