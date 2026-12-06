@@ -238,9 +238,16 @@ pub enum Report {
     Progress(u64),
     /// The final answer.
     Response(Response),
+    /// An installation starts this step (Prometheus and Grafana, Podman).
+    Stage(crate::monitoring::Stage),
+    /// A line written by a command that the helper runs (apt-get, dnf),
+    /// shown as it comes.
+    Log(String),
 }
 
 const SIZE_PREFIX: &str = "ZTB-SIZE ";
+const STAGE_PREFIX: &str = "ZTB-STAGE ";
+const LOG_PREFIX: &str = "ZTB-LOG ";
 const PROGRESS_PREFIX: &str = "ZTB-PROGRESS ";
 const RESPONSE_PREFIX: &str = "ZTB-RESPONSE ";
 
@@ -254,6 +261,13 @@ impl Report {
                 "{RESPONSE_PREFIX}{}",
                 serde_json::to_string(response).unwrap_or_default()
             ),
+            Report::Stage(stage) => format!("{STAGE_PREFIX}{}", stage.name()),
+            // One line: control characters (carriage returns of progress
+            // bars, escape sequences) are dropped.
+            Report::Log(text) => format!(
+                "{LOG_PREFIX}{}",
+                text.chars().filter(|c| !c.is_control()).collect::<String>()
+            ),
         }
     }
 
@@ -266,6 +280,12 @@ impl Report {
         }
         if let Some(n) = line.strip_prefix(PROGRESS_PREFIX) {
             return n.trim().parse().ok().map(Report::Progress);
+        }
+        if let Some(name) = line.strip_prefix(STAGE_PREFIX) {
+            return crate::monitoring::Stage::from_name(name.trim()).map(Report::Stage);
+        }
+        if let Some(text) = line.strip_prefix(LOG_PREFIX) {
+            return Some(Report::Log(text.to_owned()));
         }
         line.strip_prefix(RESPONSE_PREFIX)
             .and_then(|json| serde_json::from_str(json).ok())
@@ -335,6 +355,8 @@ mod tests {
             Report::Progress(3),
             Report::Response(Response::Ok { output: "x".into() }),
             Report::Response(Response::error(ErrorCode::CommandFailed, "no")),
+            Report::Stage(crate::monitoring::Stage::Update),
+            Report::Log("Get:1 http://deb.debian.org/debian stable InRelease".into()),
         ] {
             assert_eq!(Report::parse(&report.line()), Some(report));
         }

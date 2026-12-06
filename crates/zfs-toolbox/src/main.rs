@@ -4,6 +4,7 @@
 mod actions;
 mod config;
 mod declarative;
+mod install;
 mod monitoring;
 mod overview;
 mod pages;

@@ -408,34 +408,3 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
     dialog.present();
     main.grab_focus();
 }
-
-/// Podman was installed by the helper: the containers follow, as the
-/// user, then everything that was done is said.
-pub fn after_container_tool(context: &ActionContext, output: &str) {
-    let mut lines = monitoring::container_tool_report_lines(output);
-    let context = context.clone();
-    let label = gettext("Install in containers…")
-        .trim_end_matches('…')
-        .to_owned();
-    let progress = adw::Toast::builder()
-        .title(gettext(
-            "Downloading and starting the containers… This can take a few minutes.",
-        ))
-        .timeout(0)
-        .build();
-    context.ui.toasts.add_toast(progress.clone());
-    glib::spawn_future_local(async move {
-        let result = gio::spawn_blocking(|| match monitoring::compose_tool() {
-            Some(tool) => monitoring::install(&tool, false),
-            None => Err(gettext("Podman Compose was not found after its installation: run the commands of the installation in containers by hand.")),
-        })
-        .await
-        .unwrap_or_else(|_| Err(gettext("The action crashed.")));
-        progress.dismiss();
-        match result {
-            Ok(done) | Err(done) => lines.push(done),
-        }
-        crate::actions::show_message(&context, &label, &lines.join("\n"));
-        (context.ui.reload)();
-    });
-}

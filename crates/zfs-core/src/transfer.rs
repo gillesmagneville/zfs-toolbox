@@ -692,7 +692,7 @@ fn read_reports(stderr: impl Read, state: &Mutex<SideState>, helper: bool) {
             Some(Report::Size(size)) => state.size = Some(size),
             Some(Report::Progress(bytes)) => state.copied = bytes,
             Some(Report::Response(response)) => state.response = Some(response),
-            None => {
+            Some(Report::Stage(_) | Report::Log(_)) | None => {
                 if state.other.len() < 16 * 1024 {
                     state.other.push_str(&line);
                     state.other.push('\n');

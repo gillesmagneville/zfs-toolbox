@@ -26,11 +26,13 @@ use std::time::Duration;
 use gettextrs::gettext;
 
 use zfs_core::monitoring::{
-    Facts, Family, Plan, Report, Repository, Unreachable, GRAFANA_DASHBOARD_FILE,
+    Facts, Family, Plan, Report, Repository, Stage, Unreachable, GRAFANA_DASHBOARD_FILE,
     GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT,
     GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG,
     PROMETHEUS_RULES, SCRAPE_JOB,
 };
+
+use zfs_core::ops::Request;
 
 use crate::grafana::GrafanaConfig;
 use crate::i18n::gettext_f;
@@ -528,6 +530,154 @@ fn unreachable_lines(report: &Report) -> Vec<String> {
     lines
 }
 
+// ----- Progress of an installation -----------------------------------------
+
+/// Where a step of an installation is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageState {
+    Waiting,
+    Running,
+    Done,
+    /// Not needed here (Prometheus already set up, no package to add…).
+    Skipped,
+    Failed,
+}
+
+/// The steps of an installation and where each one is, from what the
+/// helper reports (see [`zfs_core::monitoring::Stage`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Progress {
+    pub stages: Vec<(Stage, StageState)>,
+}
+
+impl Progress {
+    /// The steps of the installation that this request starts, when it is
+    /// one, with the containers after Podman. Reads the system: not on
+    /// the thread of a user interface.
+    pub fn for_request(request: &Request) -> Option<Progress> {
+        let stages = match request {
+            Request::MonitoringInstall { add_repository } => {
+                let facts = Facts::gather();
+                Plan::new(&facts, *add_repository).map_or_else(Vec::new, |p| p.stages(true))
+            }
+            Request::ContainerToolInstall { add_repository } => {
+                let facts = Facts::gather();
+                let mut stages = Plan::containers(&facts, *add_repository)
+                    .map_or_else(Vec::new, |p| p.stages(false));
+                stages.push(Stage::Containers);
+                stages
+            }
+            _ => return None,
+        };
+        Some(Progress::new(stages))
+    }
+
+    pub fn new(stages: Vec<Stage>) -> Progress {
+        Progress {
+            stages: stages
+                .into_iter()
+                .map(|s| (s, StageState::Waiting))
+                .collect(),
+        }
+    }
+
+    /// A step starts: the one running is done, those before it that never
+    /// started were not needed.
+    pub fn start(&mut self, stage: Stage) {
+        if !self.stages.iter().any(|(s, _)| *s == stage) {
+            // Not foreseen: shown after the last one that started.
+            let at = self
+                .stages
+                .iter()
+                .rposition(|(_, state)| *state != StageState::Waiting)
+                .map_or(0, |i| i + 1);
+            self.stages.insert(at, (stage, StageState::Waiting));
+        }
+        let position = self
+            .stages
+            .iter()
+            .position(|(s, _)| *s == stage)
+            .unwrap_or(0);
+        for (i, (_, state)) in self.stages.iter_mut().enumerate() {
+            match (*state, i.cmp(&position)) {
+                (StageState::Running, std::cmp::Ordering::Less) => *state = StageState::Done,
+                (StageState::Waiting, std::cmp::Ordering::Less) => *state = StageState::Skipped,
+                (_, std::cmp::Ordering::Equal) => *state = StageState::Running,
+                _ => {}
+            }
+        }
+    }
+
+    /// The end: with success, the running step is done and those that
+    /// never started were not needed; otherwise the running step failed
+    /// (the first one waiting when none was running).
+    pub fn finish(&mut self, ok: bool) {
+        if ok {
+            for (_, state) in &mut self.stages {
+                *state = match *state {
+                    StageState::Running => StageState::Done,
+                    StageState::Waiting => StageState::Skipped,
+                    other => other,
+                };
+            }
+            return;
+        }
+        let failed = self
+            .stages
+            .iter()
+            .position(|(_, s)| *s == StageState::Running)
+            .or_else(|| {
+                self.stages
+                    .iter()
+                    .position(|(_, s)| *s == StageState::Waiting)
+            });
+        if let Some(i) = failed {
+            self.stages[i].1 = StageState::Failed;
+        }
+    }
+
+    /// The step running now.
+    pub fn running(&self) -> Option<Stage> {
+        self.stages
+            .iter()
+            .find(|(_, s)| *s == StageState::Running)
+            .map(|(stage, _)| *stage)
+    }
+}
+
+/// The name of a step, in the user's language.
+pub fn stage_label(stage: Stage) -> String {
+    match stage {
+        Stage::Repositories => gettext("Add the repositories"),
+        Stage::Update => gettext("Update the lists of packages"),
+        Stage::Packages => gettext("Download and install the packages"),
+        Stage::Prometheus => gettext("Set up Prometheus"),
+        Stage::Grafana => gettext("Set up Grafana"),
+        Stage::Exporter => gettext("Start the exporter of ZFS Toolbox"),
+        Stage::Services => gettext("Enable and start the services"),
+        Stage::Containers => gettext("Download and start the containers"),
+    }
+}
+
+/// A step as a line of the terminal: its mark and its name.
+pub fn stage_line(stage: Stage, state: StageState) -> String {
+    let mark = match state {
+        StageState::Waiting => "·",
+        StageState::Running => "▶",
+        StageState::Done => "✔",
+        StageState::Skipped => "–",
+        StageState::Failed => "✖",
+    };
+    let mut line = format!("{mark} {}", stage_label(stage));
+    match state {
+        StageState::Running => line.push('…'),
+        StageState::Skipped => line.push_str(&format!(" ({})", gettext("not needed"))),
+        StageState::Failed => line.push_str(&format!(" ({})", gettext("failed"))),
+        _ => {}
+    }
+    line
+}
+
 // ----- From the packages of the system -------------------------------------
 
 /// Why the installation from the packages is not offered here, if it is
@@ -809,11 +959,74 @@ fn write_stack(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs and starts the example stack, as the user. With `show`, the
-/// output of the container tool goes to the terminal (the terminal
-/// interface); otherwise it is returned in the message. Sets the address
-/// of Grafana when none is set.
-pub fn install(tool: &[String], show: bool) -> Result<String, String> {
+/// Where the output of the container tool goes while it downloads and
+/// starts the containers.
+#[derive(Clone, Copy)]
+pub enum Shown<'a> {
+    /// To the terminal (the terminal interface).
+    Terminal,
+    /// Each line to this function as it comes (the graphical window); the
+    /// end is also returned in the message when it fails.
+    Lines(&'a (dyn Fn(String) + Sync)),
+    /// Only its end, in the message when it fails.
+    Quiet,
+}
+
+/// Runs a command and gives each line of its output, from another thread,
+/// as it comes; returns whether it succeeded and its last lines.
+pub fn run_with_lines(
+    command: &mut Command,
+    line: &(dyn Fn(String) + Sync),
+) -> std::io::Result<(bool, String)> {
+    use std::io::BufRead;
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let tail = std::sync::Mutex::new(std::collections::VecDeque::new());
+    let read = |stream: Box<dyn Read + Send>| {
+        // Progress bars rewrite their line with carriage returns.
+        for text in std::io::BufReader::new(stream).split(b'\n') {
+            let Ok(text) = text else { break };
+            let text = String::from_utf8_lossy(&text);
+            let text = text
+                .rsplit('\r')
+                .find(|t| !t.trim().is_empty())
+                .unwrap_or("");
+            let text: String = text.chars().filter(|c| !c.is_control()).collect();
+            if text.trim().is_empty() {
+                continue;
+            }
+            line(text.clone());
+            let mut tail = tail.lock().expect("tail");
+            if tail.len() == 15 {
+                tail.pop_front();
+            }
+            tail.push_back(text);
+        }
+    };
+    let stdout = child
+        .stdout
+        .take()
+        .map(|s| Box::new(s) as Box<dyn Read + Send>);
+    let stderr = child
+        .stderr
+        .take()
+        .map(|s| Box::new(s) as Box<dyn Read + Send>);
+    std::thread::scope(|scope| {
+        for stream in [stdout, stderr].into_iter().flatten() {
+            scope.spawn(|| read(stream));
+        }
+    });
+    let status = child.wait()?;
+    let tail = tail.into_inner().unwrap_or_default();
+    Ok((status.success(), Vec::from(tail).join("\n")))
+}
+
+/// Installs and starts the example stack, as the user; the output of the
+/// container tool goes where `shown` says. Sets the address of Grafana
+/// when none is set.
+pub fn install(tool: &[String], shown: Shown<'_>) -> Result<String, String> {
     let dir = stack_dir().ok_or_else(|| gettext("HOME is not set."))?;
     write_stack(&dir)?;
     let up = || -> Result<String, String> {
@@ -823,17 +1036,23 @@ pub fn install(tool: &[String], show: bool) -> Result<String, String> {
             .args(["up", "-d"])
             .current_dir(&dir)
             .stdin(Stdio::null());
-        let (success, output) = if show {
-            let status = command.status().map_err(|e| format!("{}: {e}", tool[0]))?;
-            (status.success(), String::new())
-        } else {
-            let out = command.output().map_err(|e| format!("{}: {e}", tool[0]))?;
-            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&out.stderr));
-            // The download progress is long: keep the end.
-            let lines: Vec<&str> = text.lines().collect();
-            let tail = lines[lines.len().saturating_sub(15)..].join("\n");
-            (out.status.success(), tail)
+        let (success, output) = match shown {
+            Shown::Terminal => {
+                let status = command.status().map_err(|e| format!("{}: {e}", tool[0]))?;
+                (status.success(), String::new())
+            }
+            Shown::Lines(line) => {
+                run_with_lines(&mut command, line).map_err(|e| format!("{}: {e}", tool[0]))?
+            }
+            Shown::Quiet => {
+                let out = command.output().map_err(|e| format!("{}: {e}", tool[0]))?;
+                let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+                text.push_str(&String::from_utf8_lossy(&out.stderr));
+                // The download progress is long: keep the end.
+                let lines: Vec<&str> = text.lines().collect();
+                let tail = lines[lines.len().saturating_sub(15)..].join("\n");
+                (out.status.success(), tail)
+            }
         };
         if success {
             Ok(output)
@@ -1034,7 +1253,7 @@ mod tests {
             unreachable: vec![Unreachable {
                 uri: "https://ppa.launchpadcontent.net/dhor/myway/ubuntu".into(),
                 suite: "resolute".into(),
-                reason: "404  Not Found".into(),
+                reason: "404 Not Found".into(),
                 file: Some("/etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources".into()),
             }],
             ..Report::default()
@@ -1042,7 +1261,7 @@ mod tests {
         let text = native_report_lines(&serde_json::to_string(&report).unwrap()).join("\n");
         assert!(text.contains("Installed: prometheus, grafana."));
         assert!(text.contains(
-            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute: 404  Not Found"
+            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute: 404 Not Found"
         ));
         assert!(text.contains("sudo mv /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources.disabled"));
 
@@ -1062,5 +1281,37 @@ mod tests {
         assert!(!text.contains("sudo mv"));
         // A report without the field, from an older helper, still reads.
         assert!(serde_json::from_str::<Report>(r#"{"packages":[],"left_out":[],"files":[],"exporter_started":false,"grafana_local_only":false,"services":[]}"#).is_ok());
+    }
+
+    #[test]
+    fn follows_the_steps_of_an_installation() {
+        use StageState::*;
+        let mut progress = Progress::new(vec![
+            Stage::Update,
+            Stage::Packages,
+            Stage::Prometheus,
+            Stage::Grafana,
+            Stage::Services,
+        ]);
+        progress.start(Stage::Update);
+        progress.start(Stage::Packages);
+        // Prometheus was set up already: the helper goes to Grafana.
+        progress.start(Stage::Grafana);
+        let states: Vec<StageState> = progress.stages.iter().map(|(_, s)| *s).collect();
+        assert_eq!(states, [Done, Done, Skipped, Running, Waiting]);
+        assert_eq!(progress.running(), Some(Stage::Grafana));
+        let mut failed = progress.clone();
+        failed.finish(false);
+        assert_eq!(failed.stages[3].1, Failed);
+        assert_eq!(failed.stages[4].1, Waiting);
+        progress.finish(true);
+        assert_eq!(progress.stages[3].1, Done);
+        assert_eq!(progress.stages[4].1, Skipped);
+        // A step that was not foreseen comes after the last one started.
+        let mut progress = Progress::new(vec![Stage::Packages, Stage::Services]);
+        progress.start(Stage::Packages);
+        progress.start(Stage::Exporter);
+        assert_eq!(progress.stages[1], (Stage::Exporter, Running));
+        assert!(stage_line(Stage::Exporter, Running).starts_with("▶ "));
     }
 }

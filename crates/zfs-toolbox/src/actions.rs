@@ -893,24 +893,17 @@ fn show_mark(mark: &gtk::Image, field: &actions::Field, values: &Values) {
 
 /// Runs an action that stays on this computer, then reloads the pages.
 fn run_local(context: &ActionContext, action: Action, values: Values) {
+    // Installing downloads the images: its window shows how it goes.
+    if action.id == actions::ActionId::MonitoringInstall {
+        crate::install::run_containers(context, action.label.trim_end_matches('…'));
+        return;
+    }
     let context = context.clone();
     glib::spawn_future_local(async move {
         let label = action.label.trim_end_matches('…').to_owned();
-        // Installing downloads the images: say that it runs.
-        let progress = (action.id == actions::ActionId::MonitoringInstall).then(|| {
-            let toast = adw::Toast::builder()
-                .title(gettext_f("{}: in progress…", &[&label]))
-                .timeout(0)
-                .build();
-            context.ui.toasts.add_toast(toast.clone());
-            toast
-        });
         let result = gio::spawn_blocking(move || actions::run_local(&action, &values))
             .await
             .unwrap_or_else(|_| Err(gettext("The action crashed.")));
-        if let Some(progress) = progress {
-            progress.dismiss();
-        }
         // Following servers or not shows or hides the icon in the
         // notification area.
         if let Some(app) = context
@@ -940,6 +933,14 @@ fn run_local(context: &ActionContext, action: Action, values: Values) {
 /// Runs a request in the background, then reloads the pages.
 pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
     let label = label.trim_end_matches('…').to_owned();
+    // An installation shows its steps and the lines of its commands.
+    if matches!(
+        envelope.request,
+        Request::MonitoringInstall { .. } | Request::ContainerToolInstall { .. }
+    ) {
+        crate::install::run(context, &label, envelope);
+        return;
+    }
     let progress = adw::Toast::new(&gettext_f("{}: in progress…", &[&label]));
     context.ui.toasts.add_toast(progress.clone());
     let context = context.clone();
@@ -960,10 +961,6 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
             actions::after_success(&request, output);
         }
         match result {
-            // Podman is installed: the containers follow, as the user.
-            Ok(output) if matches!(request, Request::ContainerToolInstall { .. }) => {
-                crate::monitoring::after_container_tool(&context, &output);
-            }
             Ok(output) if actions::shows_output(&request) => show_output(
                 &context,
                 &label,
