@@ -239,7 +239,7 @@ ZFS Toolbox montre d'un coup d'œil tout l'état d'un serveur, explique chaque p
 
 <td align="center" width="50%">
 
-<b>Santé, avec Grafana (thème sombre)</b><br><br>
+<b>Santé, avec Grafana</b><br><br>
 
 <img src="docs/screenshots/fr/health-dark.png" alt="Santé">
 
