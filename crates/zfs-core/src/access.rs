@@ -194,7 +194,7 @@ impl Capabilities {
                 if server.is_local() {
                     unavailable(Unavailable::ForcedCommandNeedsSsh)
                 } else {
-                    match call_helper(runner, &route, &Envelope::new(Request::Ping {})) {
+                    match call_helper(runner, &route, &Envelope::new(Request::Ping {}), None) {
                         Ok(_) => Readiness::Ready,
                         Err(e) => unavailable(Unavailable::HelperFailed(e.detail())),
                     }
@@ -466,16 +466,30 @@ fn call_helper(
     runner: &dyn Runner,
     route: &Route,
     envelope: &Envelope,
+    progress: Option<Progress<'_>>,
 ) -> Result<String, ActionError> {
     let argv = helper_argv(runner, route)?;
     let payload = envelope_line(envelope)?;
     let output = if crate::session::applies(&runner.location(), &argv) {
         match crate::session::spawn(&argv)? {
-            Some(child) => session_output(child, &payload)?,
-            None => runner.exec(&argv, Some(&payload)),
+            Some(mut child) => {
+                let stdin = child.stdin.take();
+                let stdout = child.stdout.take();
+                let stderr = child.stderr.take();
+                let output = exchange(stdin, stdout, stderr, &payload, progress);
+                let code = child.wait();
+                output.map(|(stdout, stderr)| {
+                    Ok(crate::runner::Output {
+                        code,
+                        stdout,
+                        stderr,
+                    })
+                })?
+            }
+            None => direct(runner, &argv, &payload, progress)?,
         }
     } else {
-        runner.exec(&argv, Some(&payload))
+        direct(runner, &argv, &payload, progress)?
     }
     .map_err(|e| ActionError::Failed(e.to_string()))?;
     if let Ok(response) = serde_json::from_slice::<Response>(&output.stdout) {
@@ -487,36 +501,105 @@ fn call_helper(
     Err(elevation_failure(&argv[0], output.code, output.stderr))
 }
 
-/// Gives the request to a helper started by the administrator session
-/// and collects what it answers.
-fn session_output(
-    mut child: crate::session::SessionChild,
+/// Starts the helper without a session; with `progress`, its standard
+/// error is read as it comes.
+fn direct(
+    runner: &dyn Runner,
+    argv: &[String],
     payload: &[u8],
+    progress: Option<Progress<'_>>,
 ) -> Result<crate::Result<crate::runner::Output>, ActionError> {
-    use std::io::{Read, Write};
-    let failed = |e: std::io::Error| ActionError::Failed(e.to_string());
-    let mut stderr = child.stderr.take().expect("piped");
-    let errors = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = stderr.read_to_string(&mut text);
-        text
-    });
-    if let Some(mut stdin) = child.stdin.take() {
-        // A helper that refuses early may close its input: not an error.
-        let _ = stdin.write_all(payload);
+    if progress.is_none() {
+        return Ok(runner.exec(argv, Some(payload)));
     }
-    let mut stdout = Vec::new();
-    if let Some(mut out) = child.stdout.take() {
-        out.read_to_end(&mut stdout).map_err(failed)?;
-    }
-    let code = child.wait();
-    let stderr = errors.join().unwrap_or_default();
+    let mut process = match runner.process(argv) {
+        Ok(process) => process,
+        Err(e) => return Ok(Err(e)),
+    };
+    use std::process::Stdio;
+    let mut child = match process
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(source) => {
+            return Ok(Err(Error::Spawn {
+                program: argv[0].clone(),
+                source,
+            }))
+        }
+    };
+    let (stdout, stderr) = exchange(
+        child.stdin.take(),
+        child.stdout.take(),
+        child.stderr.take(),
+        payload,
+        progress,
+    )?;
+    let code = child.wait().ok().and_then(|s| s.code());
     Ok(Ok(crate::runner::Output {
         code,
         stdout,
-        stderr: stderr.trim().to_owned(),
+        stderr,
     }))
 }
+
+/// Gives the request to a started helper and collects what it answers;
+/// the steps and lines it reports on its standard error go to `progress`
+/// as they come, the other lines are kept for an error message.
+fn exchange(
+    stdin: Option<impl std::io::Write>,
+    stdout: Option<impl std::io::Read>,
+    stderr: Option<impl std::io::Read + Send>,
+    payload: &[u8],
+    progress: Option<Progress<'_>>,
+) -> Result<(Vec<u8>, String), ActionError> {
+    use std::io::BufRead;
+    let failed = |e: std::io::Error| ActionError::Failed(e.to_string());
+    std::thread::scope(|scope| {
+        let errors = scope.spawn(move || {
+            let mut text = String::new();
+            let Some(stderr) = stderr else {
+                return text;
+            };
+            for line in std::io::BufReader::new(stderr).lines() {
+                let Ok(line) = line else { break };
+                match (progress, crate::helper::Report::parse(&line)) {
+                    (
+                        Some(progress),
+                        Some(
+                            report @ (crate::helper::Report::Stage(_)
+                            | crate::helper::Report::Log(_)),
+                        ),
+                    ) => progress(report),
+                    _ => {
+                        if text.len() < 64 * 1024 {
+                            text.push_str(&line);
+                            text.push('\n');
+                        }
+                    }
+                }
+            }
+            text
+        });
+        if let Some(mut stdin) = stdin {
+            // A helper that refuses early may close its input: not an error.
+            let _ = stdin.write_all(payload);
+        }
+        let mut out = Vec::new();
+        if let Some(mut stdout) = stdout {
+            stdout.read_to_end(&mut out).map_err(failed)?;
+        }
+        let text = errors.join().unwrap_or_default();
+        Ok((out, text.trim().to_owned()))
+    })
+}
+
+/// Receives what the helper reports while it works: the steps of an
+/// installation and the lines of the commands it runs.
+pub type Progress<'a> = &'a (dyn Fn(crate::helper::Report) + Sync);
 
 /// Performs a request on a server, through the route of its elevation.
 ///
@@ -526,6 +609,17 @@ pub fn execute(
     server: &Server,
     caps: &Capabilities,
     envelope: &Envelope,
+) -> Result<String, ActionError> {
+    execute_with_progress(server, caps, envelope, None)
+}
+
+/// [`execute`], with what the helper reports while it works given to
+/// `progress` (from another thread) as it comes.
+pub fn execute_with_progress(
+    server: &Server,
+    caps: &Capabilities,
+    envelope: &Envelope,
+    progress: Option<Progress<'_>>,
 ) -> Result<String, ActionError> {
     let request = &envelope.request;
     if request.is_transfer() {
@@ -541,7 +635,7 @@ pub fn execute(
     let runner = server.runner();
     match &caps.route {
         Route::ReadOnly => Err(ActionError::Unavailable(Unavailable::ReadOnly)),
-        Route::Helper(_) => call_helper(runner.as_ref(), &caps.route, envelope),
+        Route::Helper(_) => call_helper(runner.as_ref(), &caps.route, envelope, progress),
         Route::Delegated => {
             if caps.ticket_required(request.class()) && envelope.ticket.is_none() {
                 return Err(ActionError::Helper {

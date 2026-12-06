@@ -21,8 +21,9 @@ use ratatui::{DefaultTerminal, Frame};
 use zfs_core::access::Capabilities;
 use zfs_core::declarative::{Actual, Change, Plan};
 use zfs_core::helper::validate_ticket;
-use zfs_core::helper::Envelope;
+use zfs_core::helper::{Envelope, Report};
 use zfs_core::inventory::Inventory;
+use zfs_core::monitoring::Stage;
 use zfs_core::ops::{OperationClass, Request};
 use zfs_core::propinfo::Level;
 use zfs_core::server::{self, Server};
@@ -30,6 +31,7 @@ use zfs_toolbox_common::actions::{self, Action, ActionId, Subject, Values};
 use zfs_toolbox_common::declarative as decl;
 use zfs_toolbox_common::i18n::gettext_f;
 use zfs_toolbox_common::labels;
+use zfs_toolbox_common::monitoring;
 use zfs_toolbox_common::propinfo;
 use zfs_toolbox_common::tone::Tone;
 
@@ -265,7 +267,10 @@ impl App {
             ratatui::restore();
             println!("{}", gettext_f("{}: in progress…", &[&label]));
             let result = match zfs_toolbox_common::monitoring::compose_tool() {
-                Some(tool) => zfs_toolbox_common::monitoring::install(&tool, true),
+                Some(tool) => zfs_toolbox_common::monitoring::install(
+                    &tool,
+                    zfs_toolbox_common::monitoring::Shown::Terminal,
+                ),
                 None => actions::run_local(action, values),
             };
             *terminal = ratatui::init();
@@ -302,31 +307,82 @@ impl App {
         ratatui::restore();
         println!("{}", gettext_f("{}: in progress…", &[&label]));
         let shows_output = actions::shows_output(&envelope.request);
-        let result = zfs_core::access::execute(self.server(), &self.caps, &envelope);
+        // An installation shows its steps and the lines of apt-get or dnf
+        // as they come.
+        let progress =
+            monitoring::Progress::for_request(&envelope.request).map(std::sync::Mutex::new);
+        let result = match &progress {
+            Some(progress) => {
+                let show = |report: Report| match report {
+                    Report::Stage(stage) => {
+                        progress.lock().expect("progress").start(stage);
+                        println!(
+                            "\n{}",
+                            monitoring::stage_line(stage, monitoring::StageState::Running)
+                        );
+                    }
+                    Report::Log(line) => println!("    {line}"),
+                    _ => {}
+                };
+                zfs_core::access::execute_with_progress(
+                    self.server(),
+                    &self.caps,
+                    &envelope,
+                    Some(&show),
+                )
+            }
+            None => zfs_core::access::execute(self.server(), &self.caps, &envelope),
+        };
         if let Ok(output) = &result {
             actions::after_success(&envelope.request, output);
         }
+        let mut progress = progress.map(|p| p.into_inner().unwrap_or_default());
         // Podman is installed: the containers follow, as the user, with
         // the progress of the download on the terminal.
         let mut lines_after = Vec::new();
+        let mut ok = result.is_ok();
         if let (Ok(_), Request::ContainerToolInstall { .. }) = (&result, &envelope.request) {
+            if let Some(progress) = &mut progress {
+                progress.start(Stage::Containers);
+            }
+            println!(
+                "\n{}",
+                monitoring::stage_line(Stage::Containers, monitoring::StageState::Running)
+            );
             println!(
                 "{}",
                 gettext("Downloading and starting the containers… This can take a few minutes.")
             );
-            lines_after.push(match zfs_toolbox_common::monitoring::compose_tool() {
-                Some(tool) => match zfs_toolbox_common::monitoring::install(&tool, true) {
-                    Ok(done) | Err(done) => done,
-                },
-                None => gettext("Podman Compose was not found after its installation: run the commands of the installation in containers by hand."),
+            let done = match monitoring::compose_tool() {
+                Some(tool) => monitoring::install(&tool, monitoring::Shown::Terminal),
+                None => Err(gettext("Podman Compose was not found after its installation: run the commands of the installation in containers by hand.")),
+            };
+            ok = done.is_ok();
+            lines_after.push(match done {
+                Ok(done) | Err(done) => done,
             });
         }
+        // The steps, marked, head the result.
+        let steps: Vec<String> = match &mut progress {
+            Some(progress) => {
+                progress.finish(ok);
+                let mut lines: Vec<String> = progress
+                    .stages
+                    .iter()
+                    .map(|(stage, state)| monitoring::stage_line(*stage, *state))
+                    .collect();
+                lines.push(String::new());
+                lines
+            }
+            None => Vec::new(),
+        };
         *terminal = ratatui::init();
         self.popup = match &result {
             Ok(output) if shows_output => Popup::Output {
                 title: label,
                 lines: {
-                    let mut lines = actions::output_lines(&envelope.request, output);
+                    let mut lines = steps;
+                    lines.extend(actions::output_lines(&envelope.request, output));
                     lines.extend(lines_after);
                     lines
                 },
@@ -338,9 +394,9 @@ impl App {
             },
             Err(error) => Popup::Message {
                 title: label,
-                lines: labels::action_error(error)
-                    .lines()
-                    .map(str::to_owned)
+                lines: steps
+                    .into_iter()
+                    .chain(labels::action_error(error).lines().map(str::to_owned))
                     .collect(),
             },
         };

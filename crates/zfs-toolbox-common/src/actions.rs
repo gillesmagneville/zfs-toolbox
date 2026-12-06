@@ -1407,7 +1407,7 @@ pub fn run_local(action: &Action, values: &Values) -> Result<String, String> {
         ),
         (_, ActionId::MonitoringCheck) => Ok(monitoring_explanation()),
         (_, ActionId::MonitoringInstall) => match crate::monitoring::compose_tool() {
-            Some(tool) => crate::monitoring::install(&tool, false),
+            Some(tool) => crate::monitoring::install(&tool, crate::monitoring::Shown::Quiet),
             None => Err(format!(
                 "{}\n\n{}",
                 gettext("No container tool (Podman or Docker with Compose) was found. Install one, then try again, or run these commands:"),

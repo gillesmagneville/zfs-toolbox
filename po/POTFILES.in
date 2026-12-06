@@ -12,6 +12,7 @@ crates/zfs-toolbox-common/src/propinfo.rs
 crates/zfs-toolbox-common/src/sendrecv.rs
 crates/zfs-toolbox/src/actions.rs
 crates/zfs-toolbox/src/declarative.rs
+crates/zfs-toolbox/src/install.rs
 crates/zfs-toolbox/src/main.rs
 crates/zfs-toolbox/src/monitoring.rs
 crates/zfs-toolbox/src/overview.rs

@@ -61,6 +61,86 @@ impl Repository {
     }
 }
 
+/// A step of an installation, reported by the helper as it starts it, so
+/// that the application can show where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stage {
+    /// Adding the repositories that the user confirmed.
+    Repositories,
+    /// Updating the package lists (`apt-get update`).
+    Update,
+    /// Installing the packages.
+    Packages,
+    /// Setting up Prometheus.
+    Prometheus,
+    /// Setting up Grafana.
+    Grafana,
+    /// Starting the exporter of ZFS Toolbox.
+    Exporter,
+    /// Enabling and restarting the services.
+    Services,
+    /// Downloading and starting the containers (done by the application,
+    /// as the user).
+    Containers,
+}
+
+impl Stage {
+    /// The word written on the line of the helper.
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Repositories => "repositories",
+            Stage::Update => "update",
+            Stage::Packages => "packages",
+            Stage::Prometheus => "prometheus",
+            Stage::Grafana => "grafana",
+            Stage::Exporter => "exporter",
+            Stage::Services => "services",
+            Stage::Containers => "containers",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Stage> {
+        [
+            Stage::Repositories,
+            Stage::Update,
+            Stage::Packages,
+            Stage::Prometheus,
+            Stage::Grafana,
+            Stage::Exporter,
+            Stage::Services,
+            Stage::Containers,
+        ]
+        .into_iter()
+        .find(|s| s.name() == name)
+    }
+}
+
+impl Plan {
+    /// The steps that the helper may go through, in their order (a step
+    /// that turns out not to be needed is skipped).
+    pub fn stages(&self, setup: bool) -> Vec<Stage> {
+        let mut stages = Vec::new();
+        if !self.repositories.is_empty() {
+            stages.push(Stage::Repositories);
+        }
+        if !self.packages.is_empty() {
+            if self.family == Family::Debian {
+                stages.push(Stage::Update);
+            }
+            stages.push(Stage::Packages);
+        }
+        if setup {
+            stages.extend([Stage::Prometheus, Stage::Grafana]);
+            if self.start_exporter {
+                stages.push(Stage::Exporter);
+            }
+            stages.push(Stage::Services);
+        }
+        stages
+    }
+}
+
 pub const PROMETHEUS_CONFIG: &str = "/etc/prometheus/prometheus.yml";
 pub const PROMETHEUS_RULES: &str = "/etc/prometheus/zfs-toolbox-alerts.yml";
 pub const GRAFANA_DATASOURCE: &str = "/etc/grafana/provisioning/datasources/zfs-toolbox.yml";

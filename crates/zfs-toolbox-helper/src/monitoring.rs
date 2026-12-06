@@ -19,7 +19,10 @@ use zfs_core::monitoring::{
     PROVIDER_YAML,
 };
 
-use super::{configure_exporter, failed, systemctl, write_atomically};
+use zfs_core::helper::Report as Line;
+use zfs_core::monitoring::Stage;
+
+use super::{configure_exporter, failed, report as tell, systemctl, write_atomically};
 
 /// The dashboard and the rules, as shipped with this version.
 const DASHBOARD: &str = include_str!("../../../data/grafana/zfs-toolbox-dashboard.json");
@@ -74,21 +77,13 @@ fn run(program: &str, args: &[&str]) -> Result<String, Response> {
 /// is left as it is. Any other failure (APT locked, no network at all…)
 /// stops it as before.
 fn update_apt(apt: &str, report: &mut Report) -> Result<(), Response> {
-    let output = std::process::Command::new(apt)
-        .arg("update")
-        .env_clear()
-        .env("PATH", PATH)
-        .env("LC_ALL", "C")
-        .env("DEBIAN_FRONTEND", "noninteractive")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| failed(format!("{apt}: {e}")))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    text.push('\n');
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    let (success, text) = run_logged(apt, &["update"])?;
     let mut failures = apt_update_failures(&text);
-    if !output.status.success() && failures.is_empty() {
-        return Err(failed(format!("{apt} update failed:\n{}", tail(&output))));
+    if !success && failures.is_empty() {
+        return Err(failed(format!(
+            "{apt} update failed:\n{}",
+            last_lines(&text)
+        )));
     }
     for failure in &mut failures {
         failure.file = find_source_file(&failure.uri, &failure.suite);
@@ -115,6 +110,72 @@ fn unreachable_note(report: &Report) -> String {
         })
         .collect();
     format!("\napt-get update could not read: {}", names.join(", "))
+}
+
+/// Runs a program like [`run`], but each line it writes is also reported
+/// as it comes, for the application to show; returns whether it succeeded
+/// and everything it wrote.
+fn run_logged(program: &str, args: &[&str]) -> Result<(bool, String), Response> {
+    use std::io::BufRead;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .env_clear()
+        .env("PATH", PATH)
+        .env("LC_ALL", "C")
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| failed(format!("{program}: {e}")))?;
+    let text = std::sync::Mutex::new(String::new());
+    let read = |stream: Box<dyn std::io::Read + Send>| {
+        for line in std::io::BufReader::new(stream).lines() {
+            let Ok(line) = line else { break };
+            tell(&Line::Log(line.clone()));
+            let mut text = text.lock().expect("output");
+            text.push_str(&line);
+            text.push('\n');
+        }
+    };
+    let stdout = child
+        .stdout
+        .take()
+        .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>);
+    let stderr = child
+        .stderr
+        .take()
+        .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>);
+    std::thread::scope(|scope| {
+        for stream in [stdout, stderr].into_iter().flatten() {
+            scope.spawn(|| read(stream));
+        }
+    });
+    let status = child
+        .wait()
+        .map_err(|e| failed(format!("{program}: {e}")))?;
+    Ok((status.success(), text.into_inner().unwrap_or_default()))
+}
+
+/// Runs a program with its lines reported (see [`run_logged`]); fails
+/// with the end of its output.
+fn run_shown(program: &str, args: &[&str]) -> Result<String, Response> {
+    let (success, text) = run_logged(program, args)?;
+    if success {
+        Ok(text)
+    } else {
+        Err(failed(format!(
+            "{program} {} failed:\n{}",
+            args.join(" "),
+            last_lines(&text)
+        )))
+    }
+}
+
+/// The last lines of an output, for an error message.
+fn last_lines(text: &str) -> String {
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    lines[lines.len().saturating_sub(12)..].join("\n")
 }
 
 /// Writes a file unless it exists. Returns whether it was written.
@@ -208,7 +269,7 @@ fn add_grafana_labs(report: &mut Report) -> Result<(), Response> {
 /// repositories (Rocky, Alma, CentOS Stream: extras).
 fn add_epel() -> Result<(), Response> {
     let dnf = program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?;
-    run(&dnf, &["install", "-y", "epel-release"]).map(|_| ()).map_err(|e| {
+    run_shown(&dnf, &["install", "-y", "epel-release"]).map(|_| ()).map_err(|e| {
         let detail = match e {
             Response::Error { detail, .. } => detail,
             Response::Ok { output } => output,
@@ -225,6 +286,9 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     if plan.packages.is_empty() {
         return Ok(());
     }
+    if !plan.repositories.is_empty() {
+        tell(&Line::Stage(Stage::Repositories));
+    }
     for repository in &plan.repositories {
         match repository {
             Repository::GrafanaLabs => add_grafana_labs(report)?,
@@ -235,11 +299,13 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     let tool = match plan.family {
         Family::Debian => {
             let apt = program(&["apt-get"]).ok_or_else(|| failed("apt-get was not found"))?;
+            tell(&Line::Stage(Stage::Update));
             update_apt(&apt, report)?;
             apt
         }
         Family::RedHat => program(&["dnf"]).ok_or_else(|| failed("dnf was not found"))?,
     };
+    tell(&Line::Stage(Stage::Packages));
     let mut packages = Vec::new();
     for package in &plan.packages {
         if available(plan, package)? {
@@ -264,7 +330,7 @@ fn install_packages(plan: &Plan, report: &mut Report) -> Result<(), Response> {
         Family::RedHat => vec!["install", "-y"],
     };
     args.extend(packages.iter().copied());
-    run(&tool, &args).map_err(|e| {
+    run_shown(&tool, &args).map_err(|e| {
         let note = unreachable_note(report);
         if note.is_empty() {
             e
@@ -361,18 +427,22 @@ pub fn install(add_repository: bool) -> Result<String, Response> {
     let after = Facts::gather();
     let mut services = Vec::new();
     if after.prometheus_installed {
+        tell(&Line::Stage(Stage::Prometheus));
         set_up_prometheus(&mut report)?;
         services.push(PROMETHEUS_SERVICE);
     }
     if after.grafana_installed {
+        tell(&Line::Stage(Stage::Grafana));
         set_up_grafana(&plan, &mut report)?;
         services.push(GRAFANA_SERVICE);
     }
     if plan.start_exporter {
+        tell(&Line::Stage(Stage::Exporter));
         configure_exporter(Some(DEFAULT_LISTEN))?;
         report.exporter_started = true;
     }
     if !services.is_empty() {
+        tell(&Line::Stage(Stage::Services));
         systemctl(&["daemon-reload"])?;
         let mut enable = vec!["enable"];
         enable.extend(services.iter().copied());
