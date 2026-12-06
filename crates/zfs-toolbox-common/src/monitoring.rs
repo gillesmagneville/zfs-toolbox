@@ -1297,4 +1297,3 @@ mod tests {
         assert!(stage_line(Stage::Exporter, Running).starts_with("▶ "));
     }
 }
-
