@@ -6,6 +6,19 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Grafana showed only "No data" after *Install from the repositories…*
+  when the exporter had been set up once and stopped since: its
+  configuration was still there, so the installation did not start it,
+  and Prometheus had nothing to read. The installation now starts the
+  exporter when it is not enabled at boot (keeping its configured
+  address), restarts it when it is enabled but not running, and adds the
+  Prometheus job at the address where the exporter really serves
+  (`0.0.0.0` and `[::]` are read on the loopback) instead of always
+  127.0.0.1:9811. The confirmation and the result say what happens to the
+  exporter.
+
 ## [1.3.0] - 2026-12-05
 
 New features: Prometheus and Grafana are installed from the repositories
