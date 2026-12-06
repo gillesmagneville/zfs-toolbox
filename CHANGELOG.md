@@ -6,6 +6,13 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-06
+
+The installation of Prometheus and Grafana shows its progress live, no
+longer stops on a broken third-party APT repository, and starts the
+exporter so that Grafana no longer shows only "No data". The README links
+and checksums point to the 1.3.0 packages.
+
 ### Added
 
 - The installation of Prometheus and Grafana, from the repositories or in
@@ -354,7 +361,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.0.1...v1.1.0
