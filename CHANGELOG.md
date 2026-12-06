@@ -6,6 +6,18 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The installation of Prometheus and Grafana, from the repositories or in
+  containers (with Podman when it is missing), shows its progress: each step
+  (repositories, update of the package lists, packages, Prometheus, Grafana,
+  exporter, services, containers) is marked as running, done, not needed or
+  failed, and the lines of apt-get, dnf, Podman or Docker appear as they
+  come. In the window, the output and then the result are in the same
+  window; in the terminal interface, on the terminal, with the marked steps
+  at the top of the result. The helper reports them on its standard error
+  (`ZTB-STAGE`, `ZTB-LOG` lines); the protocol is unchanged.
+
 ### Fixed
 
 - Installing Prometheus and Grafana (or Podman) from the repositories no
