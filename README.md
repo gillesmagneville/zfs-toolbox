@@ -46,51 +46,51 @@ Every OpenZFS setting is within reach, explained and checked — **without ever 
 
 ## Download
 
-**Latest stable release: [v1.2.0](https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.2.0)**
+**Latest stable release: [v1.3.0](https://github.com/gillesmagneville/zfs-toolbox/releases/tag/v1.3.0)**
 
 ZFS Toolbox is available as ready-to-use packages for Linux. OpenZFS itself must be installed (`zfsutils-linux` on Debian and Ubuntu, `zfs` on Red Hat).
 
 **Debian 12+ / Ubuntu 22.04+ — 64-bit**
 
-[Download `zfs-toolbox_1.2.0_amd64.deb`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/zfs-toolbox_1.2.0_amd64.deb)
+[Download `zfs-toolbox_1.3.0_amd64.deb`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.3.0/zfs-toolbox_1.3.0_amd64.deb)
 
 ```bash
-sudo apt install ./zfs-toolbox_1.2.0_amd64.deb
+sudo apt install ./zfs-toolbox_1.3.0_amd64.deb
 ```
 
 SHA-256:
 
 ```text
-8880ccfb562d0e0fbcc6c08ebfea482e0d6c4b0f98e0b60354e1a276df031ade
+06d17fa4098766056ea5d5134b8ab2d5a8f1bca8c6ae8e449e4de6469913124e
 ```
 
 **RHEL 9 / Rocky / Alma and derivatives — 64-bit**
 
-[Download `zfs-toolbox-1.2.0-1.x86_64.rpm`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/zfs-toolbox-1.2.0-1.x86_64.rpm)
+[Download `zfs-toolbox-1.3.0-1.x86_64.rpm`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.3.0/zfs-toolbox-1.3.0-1.x86_64.rpm)
 
 ```bash
-sudo dnf install ./zfs-toolbox-1.2.0-1.x86_64.rpm
+sudo dnf install ./zfs-toolbox-1.3.0-1.x86_64.rpm
 ```
 
 SHA-256:
 
 ```text
-3290e005d414537e8b32a40930825dce726a5ea1bbc0099c53a84226faf1a702
+9eee4041380b60a053a540561cc4794f0ba5b43e91db34887318a686746effdd
 ```
 
 **Any recent distribution — AppImage**
 
-[Download `ZFS_Toolbox-1.2.0-x86_64.AppImage`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.2.0/ZFS_Toolbox-1.2.0-x86_64.AppImage)
+[Download `ZFS_Toolbox-1.3.0-x86_64.AppImage`](https://github.com/gillesmagneville/zfs-toolbox/releases/download/v1.3.0/ZFS_Toolbox-1.3.0-x86_64.AppImage)
 
 ```bash
-chmod +x ZFS_Toolbox-1.2.0-x86_64.AppImage
-./ZFS_Toolbox-1.2.0-x86_64.AppImage
+chmod +x ZFS_Toolbox-1.3.0-x86_64.AppImage
+./ZFS_Toolbox-1.3.0-x86_64.AppImage
 ```
 
 SHA-256:
 
 ```text
-7c6dd1372ffcf788d61e42898016223541b28030fbee15ed88163914f54f8437
+f6ca0443932deec169341532590c8ef2977fcd4db231405d18e1f22dd5172234
 ```
 
 The AppImage contains the application only: administrator actions need the helper and its polkit rule, which the `.deb` and `.rpm` packages install. See [Installation](#installation).
