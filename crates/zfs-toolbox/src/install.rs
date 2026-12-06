@@ -67,7 +67,7 @@ impl InstallWindow {
         let window = adw::Window::builder()
             .modal(true)
             .default_width(760)
-            .default_height(640)
+            .default_height(800)
             .title(title)
             .deletable(false)
             .build();

@@ -1235,7 +1235,7 @@ mod tests {
             unreachable: vec![Unreachable {
                 uri: "https://ppa.launchpadcontent.net/dhor/myway/ubuntu".into(),
                 suite: "resolute".into(),
-                reason: "404  Not Found".into(),
+                reason: "404 Not Found".into(),
                 file: Some("/etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources".into()),
             }],
             ..Report::default()
@@ -1243,7 +1243,7 @@ mod tests {
         let text = native_report_lines(&serde_json::to_string(&report).unwrap()).join("\n");
         assert!(text.contains("Installed: prometheus, grafana."));
         assert!(text.contains(
-            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute: 404  Not Found"
+            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute: 404 Not Found"
         ));
         assert!(text.contains("sudo mv /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources.disabled"));
 

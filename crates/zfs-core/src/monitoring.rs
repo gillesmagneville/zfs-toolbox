@@ -613,7 +613,7 @@ pub struct Unreachable {
     pub uri: String,
     /// Its suite (distribution).
     pub suite: String,
-    /// Why, as APT gives it (“404  Not Found”).
+    /// Why, as APT gives it (“404 Not Found”).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// The APT source file that declares it, when it was found.
@@ -654,8 +654,8 @@ pub fn apt_update_failures(output: &str) -> Vec<Unreachable> {
         };
         let reason = match lines.peek() {
             Some(next) if next.starts_with(char::is_whitespace) => {
-                let next = next.trim();
-                next.split(" [IP:").next().unwrap_or(next).trim().to_owned()
+                let next = next.split(" [IP:").next().unwrap_or(next);
+                next.split_whitespace().collect::<Vec<_>>().join(" ")
             }
             _ => String::new(),
         };
@@ -862,7 +862,7 @@ E: The repository 'https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute R
             "https://ppa.launchpadcontent.net/dhor/myway/ubuntu"
         );
         assert_eq!(failures[0].suite, "resolute");
-        assert_eq!(failures[0].reason, "404  Not Found");
+        assert_eq!(failures[0].reason, "404 Not Found");
         assert!(!failures[0].is_grafana_labs());
         assert!(failures[1].is_grafana_labs());
         assert_eq!(failures[1].reason, "Could not resolve 'apt.grafana.com'");
