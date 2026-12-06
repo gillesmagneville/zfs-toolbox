@@ -90,6 +90,9 @@ pub const PROMETHEUS_SERVICE: &str = "prometheus.service";
 pub const GRAFANA_SERVICE: &str = "grafana-server.service";
 /// Name of the scrape job added to Prometheus.
 pub const SCRAPE_JOB: &str = "zfs-toolbox";
+/// Link written by `systemctl enable` for the exporter.
+pub const EXPORTER_WANTS: &str =
+    "/etc/systemd/system/multi-user.target.wants/zfs-toolbox-exporter.service";
 
 pub const DATASOURCE_YAML: &str = "\
 # Written by ZFS Toolbox: the Prometheus of this computer.
@@ -135,8 +138,16 @@ pub struct Facts {
     pub grafana_repository: bool,
     /// EPEL is configured (Red Hat family).
     pub epel: bool,
-    /// The exporter has a configuration (it was started once).
+    /// The exporter has a configuration (it was started once, and may
+    /// have been stopped since).
     pub exporter_configured: bool,
+    /// The exporter is started at boot (`systemctl enable`).
+    #[serde(default)]
+    pub exporter_enabled: bool,
+    /// The address of the exporter in its configuration; empty for the
+    /// default one, 127.0.0.1:9811.
+    #[serde(default)]
+    pub exporter_listen: String,
     /// Podman is installed.
     #[serde(default)]
     pub podman_installed: bool,
@@ -150,6 +161,16 @@ pub struct Facts {
 }
 
 impl Facts {
+    /// The address the exporter serves on: from its configuration, or the
+    /// default one.
+    pub fn exporter_address(&self) -> &str {
+        if self.exporter_listen.is_empty() {
+            crate::metrics::DEFAULT_LISTEN
+        } else {
+            &self.exporter_listen
+        }
+    }
+
     /// Reads the facts of this computer.
     pub fn gather() -> Self {
         Self::gather_in(Path::new("/"))
@@ -207,6 +228,12 @@ impl Facts {
             grafana_repository,
             epel,
             exporter_configured: exists(crate::metrics::EXPORTER_FILE),
+            exporter_enabled: exists(EXPORTER_WANTS),
+            exporter_listen: std::fs::read_to_string(file(crate::metrics::EXPORTER_FILE))
+                .ok()
+                .and_then(|text| crate::metrics::ExporterConfig::parse(&text).ok())
+                .map(|config| config.listen)
+                .unwrap_or_default(),
             podman_installed,
             podman_compose_installed,
             compose_installed,
@@ -296,8 +323,14 @@ pub struct Plan {
     pub likely_missing: Vec<&'static str>,
     /// Grafana is installed now: it is set to listen on 127.0.0.1.
     pub grafana_local_only: bool,
-    /// The exporter is started on 127.0.0.1:9811.
+    /// The exporter is started (now and at boot) on
+    /// [`Plan::exporter_listen`]: it is not enabled yet. A configuration
+    /// left from an exporter stopped since does not count, or Prometheus
+    /// would have nothing to read.
     pub start_exporter: bool,
+    /// Where the exporter serves: its configured address, kept, or
+    /// 127.0.0.1:9811.
+    pub exporter_listen: String,
 }
 
 impl Plan {
@@ -312,7 +345,8 @@ impl Plan {
             packages: Vec::new(),
             likely_missing: Vec::new(),
             grafana_local_only: false,
-            start_exporter: !facts.exporter_configured,
+            start_exporter: !facts.exporter_enabled,
+            exporter_listen: facts.exporter_address().to_owned(),
         };
         for (package, installed) in [
             ("prometheus", facts.prometheus_installed),
@@ -353,6 +387,7 @@ impl Plan {
             likely_missing: Vec::new(),
             grafana_local_only: false,
             start_exporter: false,
+            exporter_listen: facts.exporter_address().to_owned(),
         };
         if !facts.podman_installed {
             plan.packages.push("podman");
@@ -514,6 +549,9 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup: Option<String>,
     pub exporter_started: bool,
+    /// Where the exporter serves (and Prometheus reads it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exporter_listen: Option<String>,
     pub grafana_local_only: bool,
     /// Services enabled and restarted.
     pub services: Vec<String>,
@@ -664,13 +702,27 @@ pub fn find_source_file(uri: &str, suite: &str) -> Option<String> {
 
 // ----- The configuration of Prometheus --------------------------------------
 
+/// Where Prometheus, on the same computer, reads an exporter that serves
+/// on `listen`: a wildcard address (`0.0.0.0`, `[::]`) is read on the
+/// loopback, another address as it is.
+pub fn scrape_target(listen: &str) -> String {
+    match listen.parse::<std::net::SocketAddr>() {
+        Ok(addr) if addr.ip().is_unspecified() => match addr {
+            std::net::SocketAddr::V4(_) => format!("127.0.0.1:{}", addr.port()),
+            std::net::SocketAddr::V6(_) => format!("[::1]:{}", addr.port()),
+        },
+        Ok(addr) => addr.to_string(),
+        Err(_) => crate::metrics::DEFAULT_LISTEN.to_owned(),
+    }
+}
+
 /// The scrape job of the exporter, as list items indented by `indent`.
-fn scrape_job(indent: &str) -> String {
+fn scrape_job(indent: &str, target: &str) -> String {
     format!(
         "{indent}# Added by ZFS Toolbox: its exporter on this computer.\n\
          {indent}- job_name: {SCRAPE_JOB}\n\
          {indent}  static_configs:\n\
-         {indent}    - targets: [\"127.0.0.1:9811\"]\n"
+         {indent}    - targets: [\"{target}\"]\n"
     )
 }
 
@@ -733,9 +785,10 @@ fn insert_items(text: &str, key: &str, items: impl Fn(&str) -> String) -> Result
     Ok(out)
 }
 
-/// Adds the scrape job of the exporter and its rules to the configuration
-/// of Prometheus. `None` when both are there already.
-pub fn configure_prometheus(text: &str) -> Result<Option<String>, String> {
+/// Adds the scrape job of the exporter (read at `target`, see
+/// [`scrape_target`]) and its rules to the configuration of Prometheus.
+/// `None` when both are there already.
+pub fn configure_prometheus(text: &str, target: &str) -> Result<Option<String>, String> {
     let has_job = text.lines().any(|l| {
         let l = l.trim().trim_start_matches("- ").trim();
         l.strip_prefix("job_name:")
@@ -752,7 +805,7 @@ pub fn configure_prometheus(text: &str) -> Result<Option<String>, String> {
         })?;
     }
     if !has_job {
-        text = insert_items(&text, "scrape_configs", scrape_job)?;
+        text = insert_items(&text, "scrape_configs", |indent| scrape_job(indent, target))?;
     }
     Ok(Some(text))
 }
@@ -882,10 +935,40 @@ scrape_configs:
         let f = Facts {
             grafana_repository: true,
             exporter_configured: true,
+            exporter_enabled: true,
             ..facts(Family::Debian)
         };
         let plan = Plan::new(&f, false).unwrap();
         assert!(plan.likely_missing.is_empty() && !plan.start_exporter);
+        assert_eq!(plan.exporter_listen, "127.0.0.1:9811");
+    }
+
+    #[test]
+    fn starts_an_exporter_that_was_stopped() {
+        // Set up once, then stopped: the configuration is still there,
+        // and its address is kept.
+        let f = Facts {
+            exporter_configured: true,
+            exporter_listen: "0.0.0.0:9900".into(),
+            ..facts(Family::Debian)
+        };
+        let plan = Plan::new(&f, false).unwrap();
+        assert!(plan.start_exporter);
+        assert_eq!(plan.exporter_listen, "0.0.0.0:9900");
+    }
+
+    #[test]
+    fn reads_the_exporter_where_it_serves() {
+        assert_eq!(scrape_target("127.0.0.1:9811"), "127.0.0.1:9811");
+        assert_eq!(scrape_target("0.0.0.0:9900"), "127.0.0.1:9900");
+        assert_eq!(scrape_target("[::]:9811"), "[::1]:9811");
+        assert_eq!(scrape_target("192.168.1.5:9811"), "192.168.1.5:9811");
+        assert_eq!(scrape_target("[::1]:9811"), "[::1]:9811");
+        assert_eq!(scrape_target("nonsense"), "127.0.0.1:9811");
+        let out = configure_prometheus(DEBIAN_DEFAULT, "192.168.1.5:9811")
+            .unwrap()
+            .unwrap();
+        assert!(out.contains("- targets: [\"192.168.1.5:9811\"]"));
     }
 
     #[test]
@@ -1009,7 +1092,9 @@ scrape_configs:
 
     #[test]
     fn adds_the_job_to_the_debian_configuration() {
-        let text = configure_prometheus(DEBIAN_DEFAULT).unwrap().unwrap();
+        let text = configure_prometheus(DEBIAN_DEFAULT, "127.0.0.1:9811")
+            .unwrap()
+            .unwrap();
         assert!(text.contains(
             "rule_files:\n  - /etc/prometheus/zfs-toolbox-alerts.yml\n  # - \"first.rules\""
         ));
@@ -1017,23 +1102,25 @@ scrape_configs:
             "scrape_configs:\n  # Added by ZFS Toolbox: its exporter on this computer.\n  - job_name: zfs-toolbox\n    static_configs:\n      - targets: [\"127.0.0.1:9811\"]\n  # The job name"
         ));
         // Once is enough.
-        assert_eq!(configure_prometheus(&text).unwrap(), None);
+        assert_eq!(configure_prometheus(&text, "127.0.0.1:9811").unwrap(), None);
     }
 
     #[test]
     fn follows_the_indentation_and_adds_missing_keys() {
         let text = "global:\n    scrape_interval: 30s\nscrape_configs:\n- job_name: x\n  static_configs:\n  - targets: ['a:1']\n";
-        let out = configure_prometheus(text).unwrap().unwrap();
+        let out = configure_prometheus(text, "127.0.0.1:9811")
+            .unwrap()
+            .unwrap();
         assert!(out.contains("scrape_configs:\n# Added by ZFS Toolbox: its exporter on this computer.\n- job_name: zfs-toolbox\n  static_configs:\n    - targets: [\"127.0.0.1:9811\"]\n- job_name: x"));
         assert!(
             out.ends_with("\nrule_files:\n  - /etc/prometheus/zfs-toolbox-alerts.yml\n")
                 || out.contains("\nrule_files:\n  - /etc/prometheus/zfs-toolbox-alerts.yml\n")
         );
-        let out = configure_prometheus("global:\n  scrape_interval: 15s")
+        let out = configure_prometheus("global:\n  scrape_interval: 15s", "127.0.0.1:9811")
             .unwrap()
             .unwrap();
         assert!(out.contains("\nscrape_configs:\n  # Added by ZFS Toolbox"));
-        assert!(configure_prometheus("scrape_configs: []\n").is_err());
+        assert!(configure_prometheus("scrape_configs: []\n", "127.0.0.1:9811").is_err());
     }
 
     #[test]
