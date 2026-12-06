@@ -26,9 +26,10 @@ use std::time::Duration;
 use gettextrs::gettext;
 
 use zfs_core::monitoring::{
-    Facts, Family, Plan, Report, Repository, GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE,
-    GRAFANA_DROP_IN, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT, GRAFANA_KEY_URL, GRAFANA_PROVIDER,
-    GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, SCRAPE_JOB,
+    Facts, Family, Plan, Report, Repository, Unreachable, GRAFANA_DASHBOARD_FILE,
+    GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT,
+    GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG,
+    PROMETHEUS_RULES, SCRAPE_JOB,
 };
 
 use crate::grafana::GrafanaConfig;
@@ -489,6 +490,41 @@ pub fn container_tool_report_lines(output: &str) -> Vec<String> {
             &[package],
         ));
     }
+    lines.extend(unreachable_lines(&report));
+    lines
+}
+
+/// The repositories that `apt-get update` could not read, with the
+/// command that disables each one: ZFS Toolbox left them as they are.
+fn unreachable_lines(report: &Report) -> Vec<String> {
+    if report.unreachable.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![gettext("Repositories that apt-get update could not read (ZFS Toolbox went on with the others and left these as they are):")];
+    for repository in &report.unreachable {
+        let mut line = format!("• {} {}", repository.uri, repository.suite);
+        if !repository.reason.is_empty() {
+            line.push_str(&format!(": {}", repository.reason));
+        }
+        lines.push(line);
+        if let Some(file) = &repository.file {
+            lines.push(gettext_f("  declared in {}", &[file]));
+        }
+        if repository.is_grafana_labs() {
+            continue;
+        }
+        if let Some(command) = repository.disable_command() {
+            lines.push(gettext(
+                "  If you no longer use it, disable it (the file is kept, renamed) with:",
+            ));
+            lines.push(format!("  {command}"));
+        } else {
+            lines.push(gettext("  If you no longer use it, put a # in front of its line, or remove it, in the file that declares it."));
+        }
+    }
+    lines.push(gettext(
+        "Until then, every apt-get update of the system reports these repositories as errors.",
+    ));
     lines
 }
 
@@ -628,13 +664,19 @@ pub fn native_report_lines(output: &str) -> Vec<String> {
         lines.push(gettext_f("Installed: {}.", &[&report.packages.join(", ")]));
     }
     let family = Facts::gather().family;
+    let grafana_unreachable = report.unreachable.iter().any(Unreachable::is_grafana_labs);
     for package in &report.left_out {
+        if package == "grafana" && grafana_unreachable {
+            lines.push(gettext("Not installed: grafana, because the repository of Grafana Labs could not be read (see below). Run “Install Prometheus and Grafana…” again later."));
+            continue;
+        }
         lines.push(gettext_f("Not installed: {} (no configured repository provides it; ZFS Toolbox adds none). To install it yourself:", &[package]));
         lines.extend(package_commands(family, package).lines().map(str::to_owned));
         lines.push(gettext(
             "Then run “Install Prometheus and Grafana…” again to set it up.",
         ));
     }
+    lines.extend(unreachable_lines(&report));
     for file in &report.files {
         lines.push(gettext_f("Written: {}", &[file]));
     }
@@ -965,5 +1007,42 @@ mod tests {
         };
         assert!(!check.ok() && check.install_helps());
         assert!(check.report().contains("Grafana"));
+    }
+
+    #[test]
+    fn names_the_repositories_apt_could_not_read() {
+        let report = Report {
+            packages: vec!["prometheus".into(), "grafana".into()],
+            unreachable: vec![Unreachable {
+                uri: "https://ppa.launchpadcontent.net/dhor/myway/ubuntu".into(),
+                suite: "resolute".into(),
+                reason: "404  Not Found".into(),
+                file: Some("/etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources".into()),
+            }],
+            ..Report::default()
+        };
+        let text = native_report_lines(&serde_json::to_string(&report).unwrap()).join("\n");
+        assert!(text.contains("Installed: prometheus, grafana."));
+        assert!(text.contains(
+            "https://ppa.launchpadcontent.net/dhor/myway/ubuntu resolute: 404  Not Found"
+        ));
+        assert!(text.contains("sudo mv /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources /etc/apt/sources.list.d/dhor-ubuntu-myway-resolute.sources.disabled"));
+
+        let grafana = Report {
+            packages: vec!["prometheus".into()],
+            left_out: vec!["grafana".into()],
+            unreachable: vec![Unreachable {
+                uri: "https://apt.grafana.com".into(),
+                suite: "stable".into(),
+                reason: String::new(),
+                file: Some(GRAFANA_SOURCE_FILE.into()),
+            }],
+            ..Report::default()
+        };
+        let text = native_report_lines(&serde_json::to_string(&grafana).unwrap()).join("\n");
+        assert!(text.contains("repository of Grafana Labs could not be read"));
+        assert!(!text.contains("sudo mv"));
+        // A report without the field, from an older helper, still reads.
+        assert!(serde_json::from_str::<Report>(r#"{"packages":[],"left_out":[],"files":[],"exporter_started":false,"grafana_local_only":false,"services":[]}"#).is_ok());
     }
 }
