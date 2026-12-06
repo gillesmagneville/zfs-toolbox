@@ -20,6 +20,16 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Grafana showed only "No data" after *Install from the repositories…*
+  when the exporter had been set up once and stopped since: its
+  configuration was still there, so the installation did not start it,
+  and Prometheus had nothing to read. The installation now starts the
+  exporter when it is not enabled at boot (keeping its configured
+  address), restarts it when it is enabled but not running, and adds the
+  Prometheus job at the address where the exporter really serves
+  (`0.0.0.0` and `[::]` are read on the loopback) instead of always
+  127.0.0.1:9811. The confirmation and the result say what happens to the
+  exporter.
 - Installing Prometheus and Grafana (or Podman) from the repositories no
   longer stops when `apt-get update` cannot read a third-party repository
   that has nothing to do with them (for example a PPA without a release for

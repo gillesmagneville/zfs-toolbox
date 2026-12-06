@@ -9,10 +9,10 @@
 use std::path::Path;
 
 use zfs_core::helper::Response;
-use zfs_core::metrics::DEFAULT_LISTEN;
+use zfs_core::metrics::EXPORTER_SERVICE;
 use zfs_core::monitoring::{
-    apt_update_failures, armored_key_fingerprint, configure_prometheus, find_source_file, Facts,
-    Family, Plan, Report, Repository, DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR,
+    apt_update_failures, armored_key_fingerprint, configure_prometheus, find_source_file,
+    scrape_target, Facts, Family, Plan, Report, Repository, DATASOURCE_YAML, GRAFANA_DASHBOARD_DIR,
     GRAFANA_DASHBOARD_FILE, GRAFANA_DATASOURCE, GRAFANA_DROP_IN, GRAFANA_DROP_IN_TEXT,
     GRAFANA_KEY_FILE, GRAFANA_KEY_FINGERPRINT, GRAFANA_KEY_URL, GRAFANA_PROVIDER, GRAFANA_SERVICE,
     GRAFANA_SOURCE, GRAFANA_SOURCE_FILE, PROMETHEUS_CONFIG, PROMETHEUS_RULES, PROMETHEUS_SERVICE,
@@ -351,12 +351,14 @@ fn zfs_core_detail(response: &Response) -> String {
 
 /// Adds the job and the rules; the file is saved first, and put back when
 /// `promtool` rejects the result.
-fn set_up_prometheus(report: &mut Report) -> Result<(), Response> {
+fn set_up_prometheus(plan: &Plan, report: &mut Report) -> Result<(), Response> {
     if write_new(PROMETHEUS_RULES, RULES)? {
         report.files.push(PROMETHEUS_RULES.to_owned());
     }
     let current = std::fs::read_to_string(PROMETHEUS_CONFIG).unwrap_or_default();
-    let Some(text) = configure_prometheus(&current).map_err(failed)? else {
+    let Some(text) =
+        configure_prometheus(&current, &scrape_target(&plan.exporter_listen)).map_err(failed)?
+    else {
         return Ok(());
     };
     let backup = if current.is_empty() {
@@ -428,7 +430,7 @@ pub fn install(add_repository: bool) -> Result<String, Response> {
     let mut services = Vec::new();
     if after.prometheus_installed {
         tell(&Line::Stage(Stage::Prometheus));
-        set_up_prometheus(&mut report)?;
+        set_up_prometheus(&plan, &mut report)?;
         services.push(PROMETHEUS_SERVICE);
     }
     if after.grafana_installed {
@@ -436,11 +438,20 @@ pub fn install(add_repository: bool) -> Result<String, Response> {
         set_up_grafana(&plan, &mut report)?;
         services.push(GRAFANA_SERVICE);
     }
+    // Without the exporter, Prometheus has nothing to read and the
+    // dashboard shows "No data": it is started when it is not enabled (a
+    // configuration left from an exporter stopped since is kept, with its
+    // address), and restarted when it is enabled but not running.
     if plan.start_exporter {
         tell(&Line::Stage(Stage::Exporter));
-        configure_exporter(Some(DEFAULT_LISTEN))?;
+        configure_exporter(Some(&plan.exporter_listen))?;
+        report.exporter_started = true;
+    } else if systemctl(&["is-active", "--quiet", EXPORTER_SERVICE]).is_err() {
+        tell(&Line::Stage(Stage::Exporter));
+        systemctl(&["restart", EXPORTER_SERVICE])?;
         report.exporter_started = true;
     }
+    report.exporter_listen = Some(plan.exporter_listen.clone());
     if !services.is_empty() {
         tell(&Line::Stage(Stage::Services));
         systemctl(&["daemon-reload"])?;

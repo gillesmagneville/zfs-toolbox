@@ -776,14 +776,21 @@ pub fn native_description(facts: &Facts, add_repository: bool) -> String {
             "• no repository is added: only those already configured are used;",
         ));
     }
-    lines.push(gettext_f("• Prometheus: adds the job “{}” (the exporter on 127.0.0.1:9811) and the rules {} to {}, after saving a copy next to it; the change is checked with promtool and undone if rejected;", &[SCRAPE_JOB, PROMETHEUS_RULES, PROMETHEUS_CONFIG]));
+    let target = zfs_core::monitoring::scrape_target(&plan.exporter_listen);
+    lines.push(gettext_f("• Prometheus: adds the job “{}” (the exporter on {}) and the rules {} to {}, after saving a copy next to it; the change is checked with promtool and undone if rejected;", &[SCRAPE_JOB, &target, PROMETHEUS_RULES, PROMETHEUS_CONFIG]));
     lines.push(gettext_f("• Grafana: writes the data source {} and the ZFS Toolbox dashboard ({} and {}); existing files are kept, except the dashboard;", &[GRAFANA_DATASOURCE, GRAFANA_PROVIDER, GRAFANA_DASHBOARD_FILE]));
     if plan.grafana_local_only {
         lines.push(gettext_f("• Grafana, installed now, listens on 127.0.0.1:3000 only ({}); its first login is admin/admin, with a new password to choose;", &[GRAFANA_DROP_IN]));
     }
     if plan.start_exporter {
-        lines.push(gettext(
-            "• starts the exporter of ZFS Toolbox on 127.0.0.1:9811, now and at boot;",
+        lines.push(gettext_f(
+            "• starts the exporter of ZFS Toolbox on {}, now and at boot;",
+            &[&plan.exporter_listen],
+        ));
+    } else {
+        lines.push(gettext_f(
+            "• restarts the exporter of ZFS Toolbox ({}) if it is not running;",
+            &[&plan.exporter_listen],
         ));
     }
     lines.push(gettext("• enables prometheus and grafana-server at boot and restarts them. Prometheus listens on port 9090 as its package sets it (on every interface on Debian and Ubuntu: keep it behind your firewall)."));
@@ -840,7 +847,18 @@ pub fn native_report_lines(output: &str) -> Vec<String> {
         lines.push(gettext("Grafana listens on 127.0.0.1 only. First login: admin/admin, then choose a new password."));
     }
     if report.exporter_started {
-        lines.push(gettext("The exporter runs on 127.0.0.1:9811."));
+        lines.push(gettext_f(
+            "The exporter was started on {}.",
+            &[report
+                .exporter_listen
+                .as_deref()
+                .unwrap_or(zfs_core::metrics::DEFAULT_LISTEN)],
+        ));
+    } else if let Some(listen) = &report.exporter_listen {
+        lines.push(gettext_f(
+            "The exporter was already running on {}.",
+            &[listen],
+        ));
     }
     if !report.services.is_empty() {
         lines.push(gettext_f(
