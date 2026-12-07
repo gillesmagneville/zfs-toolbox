@@ -12,6 +12,17 @@ use crate::{Error, Result};
 /// On Debian, `/usr/sbin` is not in the `PATH` of ordinary users.
 const ZFS_PATH: &str = "/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin";
 
+/// Locale of the commands run, locally and on remote servers.
+///
+/// Messages stay in untranslated English and numbers keep their plain
+/// format, as with `C`, so that the output can be parsed; but the character
+/// set is UTF-8. With plain `C`, `zfs` cannot create a mount point whose
+/// name has a non-ASCII character such as `é` (`failed to create
+/// mountpoint: Invalid or incomplete multibyte or wide character`).
+/// `C.UTF-8` is built into glibc 2.35 and shipped by Debian, Ubuntu and
+/// RHEL 9; where it is missing, the programs fall back to `C`.
+pub const COMMAND_LOCALE: &str = "C.UTF-8";
+
 /// What a program printed and how it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
@@ -134,7 +145,7 @@ impl Runner for LocalRunner {
             .args(&command.args)
             .env_clear()
             .env("PATH", ZFS_PATH)
-            .env("LC_ALL", "C");
+            .env("LC_ALL", COMMAND_LOCALE);
         check_status(program, spawn(process, program, input)?)
     }
 
@@ -149,7 +160,7 @@ impl Runner for LocalRunner {
         // The environment is kept: pkexec and sudo clean it themselves, and
         // a site's elevation command may need it.
         let mut process = std::process::Command::new(path);
-        process.args(args).env("LC_ALL", "C");
+        process.args(args).env("LC_ALL", COMMAND_LOCALE);
         Ok(to_output(spawn(process, program, input)?))
     }
 
@@ -165,7 +176,7 @@ impl Runner for LocalRunner {
             .args(&command.args)
             .env_clear()
             .env("PATH", ZFS_PATH)
-            .env("LC_ALL", "C");
+            .env("LC_ALL", COMMAND_LOCALE);
         Ok(process)
     }
 
@@ -178,7 +189,7 @@ impl Runner for LocalRunner {
             source: std::io::Error::from(std::io::ErrorKind::NotFound),
         })?;
         let mut process = std::process::Command::new(path);
-        process.args(args).env("LC_ALL", "C");
+        process.args(args).env("LC_ALL", COMMAND_LOCALE);
         Ok(process)
     }
 }
@@ -245,7 +256,7 @@ impl SshRunner {
         let mut words = vec![
             "env".to_owned(),
             format!("PATH={ZFS_PATH}"),
-            "LC_ALL=C".to_owned(),
+            format!("LC_ALL={COMMAND_LOCALE}"),
         ];
         words.extend(argv.iter().map(|a| shell_quote(a)));
         words.join(" ")
@@ -454,7 +465,34 @@ mod tests {
     fn builds_remote_command() {
         let line = SshRunner::remote_command(&command::list_pools());
         assert!(line.starts_with("env PATH=/usr/local/sbin:"));
-        assert!(line.contains(" LC_ALL=C zpool list -H -p -o "));
+        assert!(line.contains(" LC_ALL=C.UTF-8 zpool list -H -p -o "));
+    }
+
+    #[test]
+    fn keeps_accented_names_intact() {
+        // A mount point with a non-ASCII character reaches the remote
+        // command unchanged, under a UTF-8 locale.
+        let argv = [
+            "zfs".to_owned(),
+            "set".to_owned(),
+            "mountpoint=/home/gilles/Photos-classées".to_owned(),
+            "tank/photos".to_owned(),
+        ];
+        let line = SshRunner::remote_argv(&argv);
+        assert!(line.contains(" LC_ALL=C.UTF-8 "));
+        assert!(line.ends_with(" zfs set 'mountpoint=/home/gilles/Photos-classées' tank/photos"));
+    }
+
+    #[test]
+    fn local_commands_use_a_utf8_locale() {
+        let process = LocalRunner
+            .process(&["sh".to_owned(), "-c".to_owned(), "true".to_owned()])
+            .unwrap();
+        let locale = process
+            .get_envs()
+            .find(|(key, _)| *key == "LC_ALL")
+            .and_then(|(_, value)| value);
+        assert_eq!(locale, Some(std::ffi::OsStr::new("C.UTF-8")));
     }
 
     #[test]

@@ -443,7 +443,7 @@ fn zfs_process(command: &Command) -> Result<std::process::Command, Response> {
             "PATH",
             "/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin",
         )
-        .env("LC_ALL", "C");
+        .env("LC_ALL", zfs_core::runner::COMMAND_LOCALE);
     Ok(process)
 }
 

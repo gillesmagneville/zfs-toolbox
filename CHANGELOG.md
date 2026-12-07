@@ -17,6 +17,13 @@ uses [semantic versioning](https://semver.org/).
   error no longer hides them. A test fails if a translation or a source
   holds an entity such as `&amp;apos;`.
 
+- A dataset whose mount point has an accented or other non-ASCII character
+  (such as `/home/gilles/Photos-classées`) can be mounted: `zfs` and
+  `zpool` now run with the `C.UTF-8` locale instead of `C`, locally, through
+  the helper, by the agent and over SSH. Before, `zfs` failed with "failed
+  to create mountpoint: Invalid or incomplete multibyte or wide character".
+  Messages and numbers stay in the plain format that the program reads.
+
 ### Changed
 
 - README (English and French): the screenshots are retaken from version
