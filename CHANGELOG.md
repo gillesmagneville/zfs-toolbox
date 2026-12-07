@@ -6,6 +6,14 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-07
+
+Datasets whose mount point has an accented character can be mounted, the
+creation forms recommend formD as Unicode normalization (and "Create a
+pool" offers utf8only and normalization), and the lists of choices no
+longer show "&amp;apos;" instead of an apostrophe. The README screenshots
+are retaken from version 1.3.1.
+
 ### Added
 
 - Creating a dataset or a pool: the Unicode normalization of file names
@@ -397,7 +405,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.1.0...v1.2.0
