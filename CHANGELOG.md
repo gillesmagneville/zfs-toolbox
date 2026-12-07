@@ -16,7 +16,6 @@ uses [semantic versioning](https://semver.org/).
   installation steps escape their text too, so a “&” or a “<” in a path or an
   error no longer hides them. A test fails if a translation or a source
   holds an entity such as `&amp;apos;`.
-
 - A dataset whose mount point has an accented or other non-ASCII character
   (such as `/home/gilles/Photos-classées`) can be mounted: `zfs` and
   `zpool` now run with the `C.UTF-8` locale instead of `C`, locally, through
