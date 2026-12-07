@@ -137,10 +137,13 @@ fn save(context: &ActionContext, ansible: bool, name: &str) {
             .await
             .unwrap_or_else(|_| Err(gettext("The export crashed.")));
             match result {
-                Ok(path) => context.ui.toasts.add_toast(adw::Toast::new(&gettext_f(
-                    "Saved in {}.",
-                    &[&path.display().to_string()],
-                ))),
+                Ok(path) => context
+                    .ui
+                    .toasts
+                    .add_toast(crate::widgets::toast(&gettext_f(
+                        "Saved in {}.",
+                        &[&path.display().to_string()],
+                    ))),
                 Err(e) => show_message(&context, &gettext("Export"), &e),
             }
         });
@@ -339,7 +342,10 @@ fn apply_plan(context: &ActionContext, plan: Plan, ticket: Option<String>) {
     context
         .ui
         .toasts
-        .add_toast(adw::Toast::new(&gettext_f("{}: in progress…", &[&label])));
+        .add_toast(crate::widgets::toast(&gettext_f(
+            "{}: in progress…",
+            &[&label],
+        )));
     let context = context.clone();
     glib::spawn_future_local(async move {
         let server = context.server.clone();
@@ -354,10 +360,13 @@ fn apply_plan(context: &ActionContext, plan: Plan, ticket: Option<String>) {
         .unwrap_or_else(|_| Err((String::new(), gettext("The administration helper crashed."))));
         match result {
             Ok(done) => {
-                context.ui.toasts.add_toast(adw::Toast::new(&gettext_f(
-                    "{} change(s) applied.",
-                    &[&done.to_string()],
-                )));
+                context
+                    .ui
+                    .toasts
+                    .add_toast(crate::widgets::toast(&gettext_f(
+                        "{} change(s) applied.",
+                        &[&done.to_string()],
+                    )));
             }
             Err((change, error)) => show_message(
                 &context,

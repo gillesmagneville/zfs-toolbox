@@ -6,6 +6,17 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The lists of choices of the forms (for example the Files section of the
+  dataset properties) showed “Date d&amp;apos;accès” instead of “Date d'accès”
+  with libadwaita 1.2 and later, which shows their titles as plain text: the
+  application now makes them read markup like its other rows. The messages
+  at the bottom of the window, the Prometheus and Grafana choice and the
+  installation steps escape their text too, so a “&” or a “<” in a path or an
+  error no longer hides them. A test fails if a translation or a source
+  holds an entity such as `&amp;apos;`.
+
 ### Changed
 
 - README (English and French): the screenshots are retaken from version

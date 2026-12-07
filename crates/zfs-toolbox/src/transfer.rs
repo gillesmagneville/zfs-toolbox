@@ -208,7 +208,7 @@ pub fn run(context: &ActionContext, label: &str, job: Job, ticket: Option<String
                 context
                     .ui
                     .toasts
-                    .add_toast(adw::Toast::new(&gettext_f("{}: done.", &[&title])));
+                    .add_toast(crate::widgets::toast(&gettext_f("{}: done.", &[&title])));
             }
             Err(ActionError::Interrupted) => {
                 status.set_label(&gettext("Stopped."));

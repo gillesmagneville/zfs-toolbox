@@ -289,6 +289,34 @@ pub fn escape(text: &str) -> String {
     glib::markup_escape_text(text).to_string()
 }
 
+/// Makes a row read its title and subtitle as Pango markup, like every
+/// row of the application, whose texts go through [`escape`].
+///
+/// Since libadwaita 1.2 combo rows read them as plain text by default
+/// (libadwaita 1.1 has no choice: always markup), so an escaped
+/// “Date d'accès” showed as “Date d&apos;accès”.
+pub fn markup_row(row: &impl IsA<adw::PreferencesRow>) {
+    if row.find_property("use-markup").is_some() {
+        row.set_property("use-markup", true);
+    }
+}
+
+/// A combo row whose title is given as plain text.
+pub fn combo_row(title: &str, model: &impl IsA<gio::ListModel>) -> adw::ComboRow {
+    let row = adw::ComboRow::builder()
+        .title(escape(title))
+        .model(model)
+        .build();
+    markup_row(&row);
+    row
+}
+
+/// A toast showing plain text (toast titles are Pango markup: a “&” or
+/// “<” in a message, a path or an error would hide it).
+pub fn toast(text: &str) -> adw::Toast {
+    adw::Toast::new(&escape(text))
+}
+
 /// A full-page message (loading error, nothing to show...).
 pub fn status_page(icon: &str, title: &str, description: &str) -> adw::StatusPage {
     adw::StatusPage::builder()

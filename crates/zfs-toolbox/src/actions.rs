@@ -397,10 +397,7 @@ fn dialog(context: &ActionContext, action: Action) {
             FieldKind::Choice(options) => {
                 let labels: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
                 let model = gtk::StringList::new(&labels);
-                let row = adw::ComboRow::builder()
-                    .title(escape(&field.label))
-                    .model(&model)
-                    .build();
+                let row = crate::widgets::combo_row(&field.label, &model);
                 // The whole label of each choice in the list, on several
                 // lines if needed (the default list cuts long ones).
                 let factory = gtk::SignalListItemFactory::new();
@@ -922,7 +919,7 @@ fn run_local(context: &ActionContext, action: Action, values: Values) {
                 (context.ui.reload)();
             }
             Ok(message) => {
-                context.ui.toasts.add_toast(adw::Toast::new(&message));
+                context.ui.toasts.add_toast(crate::widgets::toast(&message));
                 (context.ui.reload)();
             }
             Err(message) => show_message(&context, &label, &message),
@@ -941,7 +938,7 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
         crate::install::run(context, &label, envelope);
         return;
     }
-    let progress = adw::Toast::new(&gettext_f("{}: in progress…", &[&label]));
+    let progress = crate::widgets::toast(&gettext_f("{}: in progress…", &[&label]));
     context.ui.toasts.add_toast(progress.clone());
     let context = context.clone();
     glib::spawn_future_local(async move {
@@ -970,7 +967,7 @@ pub fn run(context: &ActionContext, label: &str, envelope: Envelope) {
                 context
                     .ui
                     .toasts
-                    .add_toast(adw::Toast::new(&gettext_f("{}: done.", &[&label])));
+                    .add_toast(crate::widgets::toast(&gettext_f("{}: done.", &[&label])));
                 (context.ui.reload)();
             }
             Err(error) => show_message(&context, &label, &labels::action_error(&error)),
