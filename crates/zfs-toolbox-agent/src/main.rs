@@ -362,7 +362,7 @@ impl Agent {
             .ok_or_else(|| gettext("The zfs command was not found."))?;
         let mut sender = Process::new(&zfs_path)
             .args(&send)
-            .env("LC_ALL", "C")
+            .env("LC_ALL", zfs_core::runner::COMMAND_LOCALE)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -384,7 +384,7 @@ impl Agent {
             }
         };
         let receiver = receiver
-            .env("LC_ALL", "C")
+            .env("LC_ALL", zfs_core::runner::COMMAND_LOCALE)
             .stdin(stream)
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

@@ -20,6 +20,15 @@ uses [semantic versioning](https://semver.org/).
   "Create a pool" now offers utf8only and normalization for the root
   dataset (`zpool create -O`), the only time they can be chosen for it.
 
+### Fixed
+
+- A dataset whose mount point has an accented or other non-ASCII character
+  (such as `/home/gilles/Photos-classées`) can be mounted: `zfs` and
+  `zpool` now run with the `C.UTF-8` locale instead of `C`, locally, through
+  the helper, by the agent and over SSH. Before, `zfs` failed with "failed
+  to create mountpoint: Invalid or incomplete multibyte or wide character".
+  Messages and numbers stay in the plain format that the program reads.
+
 ### Changed
 
 - README (English and French): the screenshots are retaken from version
