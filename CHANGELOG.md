@@ -6,6 +6,11 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- README (English and French): the screenshots are retaken from version
+  1.3.1, in the dark theme, with consistent example data.
+
 ## [1.3.1] - 2026-12-06
 
 The installation of Prometheus and Grafana shows its progress live, no
