@@ -100,8 +100,8 @@ pub fn description(scope: Scope, name: &str) -> Option<String> {
         (Scope::Dataset, "inconsistent") => gettext("The dataset is partly received and cannot be used yet."),
         // ----- Datasets: fixed at creation.
         (Scope::Dataset, "casesensitivity") => gettext("Whether file names differing only in case are different files."),
-        (Scope::Dataset, "normalization") => gettext("Unicode normalization of file names when comparing them."),
-        (Scope::Dataset, "utf8only") => gettext("Refuses file names that are not valid UTF-8."),
+        (Scope::Dataset, "normalization") => gettext("Unicode normalization of file names when comparing them. formD is recommended with utf8only=on: é typed composed or decomposed is then the same file, as on macOS (Samba, NFS). formC: composed form, same effect. formKC and formKD: compatibility forms, which also merge different characters (ﬁ and fi, ² and 2): avoid unless an application needs them. none: two names that look the same can be two files."),
+        (Scope::Dataset, "utf8only") => gettext("Refuses file names that are not valid UTF-8. With on, choose formD as normalization. A normalization other than none turns it on."),
         (Scope::Dataset, "encryption") => gettext("Encryption algorithm; off when the dataset is not encrypted."),
         (Scope::Dataset, "volblocksize") => gettext("Block size of a volume."),
         (Scope::Dataset, "keyformat") => gettext("Form of the encryption key: passphrase, hex or raw."),
@@ -263,6 +263,8 @@ pub fn risk_text(risk: Risk) -> String {
         Risk::Delegation => gettext("Permissions given with zfs allow stop working (ZFS Toolbox may rely on them on this server)."),
         Risk::Inherited => gettext("The value becomes that of the parent dataset, or the default: check it first."),
         Risk::Labels => gettext("Access then depends on the SELinux labels: a wrong label blocks programs."),
+        Risk::LookAlikeNames => gettext("No normalization: two names that look the same (é typed composed or decomposed) can be two different files, which Samba, NFS or macOS clients confuse. formD is recommended."),
+        Risk::CompatibilityFolding => gettext("Compatibility form: characters that differ (ﬁ and fi, ² and 2) give the same name, so files can collide. Avoid unless an application needs it; formD is recommended."),
         Risk::Overcommit => gettext("Thin provisioning: the volume can promise more space than the pool has. Once the pool is full, writes to the volume fail and the filesystem inside can be damaged."),
     }
 }
@@ -442,6 +444,19 @@ pub fn assess_creation(name: &str, value: &str) -> Option<Assessment> {
         level,
         lines: risks.into_iter().map(risk_text).collect(),
     })
+}
+
+/// How a value is shown in the list of a new dataset: the value itself,
+/// with what it means when that helps to choose (normalization).
+pub fn creation_choice_label(name: &str, value: &str) -> String {
+    let meaning = match (name, value) {
+        ("normalization", "none") => gettext("no normalization"),
+        ("normalization", "formC") => gettext("composed"),
+        ("normalization", "formD") => gettext("decomposed, recommended"),
+        ("normalization", "formKC" | "formKD") => gettext("compatibility, avoid"),
+        _ => return value.to_owned(),
+    };
+    format!("{value} · {meaning}")
 }
 
 /// Sizes offered in the lists, from 512 bytes to 16M.

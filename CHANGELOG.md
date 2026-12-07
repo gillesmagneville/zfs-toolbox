@@ -6,6 +6,20 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Creating a dataset or a pool: the Unicode normalization of file names
+  recommends formD. Its list says what each value means (formD:
+  decomposed, recommended; formC: composed; formKC and formKD:
+  compatibility, avoid; none: no normalization), the help under the field
+  says formD goes with utf8only=on and that both are fixed at creation,
+  and the mark next to it explains why none (look-alike names) or formKC
+  and formKD (different characters merged) are not advised. utf8only=on
+  without a normalization advises formD. A normalization with
+  utf8only=off is refused before running, as ZFS would refuse it.
+  "Create a pool" now offers utf8only and normalization for the root
+  dataset (`zpool create -O`), the only time they can be chosen for it.
+
 ### Fixed
 
 - A dataset whose mount point has an accented or other non-ASCII character
