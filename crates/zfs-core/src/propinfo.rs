@@ -137,6 +137,12 @@ pub enum Risk {
     Inherited,
     /// Access depends on the security labels (SELinux).
     Labels,
+    /// No Unicode normalization: two names that look the same (é composed
+    /// or decomposed) can name two different files.
+    LookAlikeNames,
+    /// Compatibility normalization (formKC, formKD): characters that
+    /// differ (ﬁ and fi, ² and 2) give the same name.
+    CompatibilityFolding,
     /// A thin-provisioned volume can promise more space than the pool
     /// has: writes to it fail once the pool is full.
     Overcommit,
@@ -146,9 +152,10 @@ impl Risk {
     pub fn level(self) -> Level {
         use Risk::*;
         match self {
-            NewDataOnly | Inherited => Level::Info,
+            NewDataOnly | Inherited | LookAlikeNames => Level::Info,
             Remount | NoAutoMount | Limit | Performance | Space | Devices | KeyAccess
-            | Compatibility | AccessRights | Delegation | Labels | Overcommit => Level::Caution,
+            | Compatibility | AccessRights | Delegation | Labels | Overcommit
+            | CompatibilityFolding => Level::Caution,
             Unmount | WritesRefused | LossOnCrash | Shrink | Irreversible | Boot | Exposure
             | NoChecksum | LessRedundancy | Panic | AutoFormat => Level::Danger,
         }
@@ -610,6 +617,11 @@ pub fn risks(change: &Change) -> Vec<Risk> {
         (Scope::Dataset, "zoned" | "jailed") => list.push(Unmount),
         (Scope::Dataset, "overlay") if off => list.push(Remount),
         (Scope::Dataset, "version") => list.extend([Irreversible, Compatibility]),
+        (Scope::Dataset, "normalization") => match lower.as_str() {
+            "none" => list.push(LookAlikeNames),
+            "formkc" | "formkd" => list.push(CompatibilityFolding),
+            _ => {}
+        },
         _ => {}
     }
     list.sort_by_key(|r| std::cmp::Reverse(r.level()));
@@ -752,6 +764,21 @@ mod tests {
             ("mountpoint", "none"),
             ("atime", "off")
         ]));
+    }
+
+    #[test]
+    fn normalization_values() {
+        assert!(creation_risks("normalization", "formD").is_empty());
+        assert!(creation_risks("normalization", "formC").is_empty());
+        assert_eq!(
+            creation_risks("normalization", "none"),
+            vec![Risk::LookAlikeNames]
+        );
+        assert_eq!(
+            creation_risks("normalization", "formKD"),
+            vec![Risk::CompatibilityFolding]
+        );
+        assert!(!dangerous_at_creation([("normalization", "formKC")]));
     }
 
     #[test]
