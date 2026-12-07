@@ -206,7 +206,7 @@ fn test_admin_access(context: &ActionContext, button: &gtk::Button) {
             Ok(Err(error)) => labels::action_error(&error),
             Err(_) => gettext("The administration helper crashed."),
         };
-        context.ui.toasts.add_toast(adw::Toast::new(&message));
+        context.ui.toasts.add_toast(crate::widgets::toast(&message));
         button.set_sensitive(true);
     });
 }

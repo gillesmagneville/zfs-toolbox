@@ -393,7 +393,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
         admin.connect_clicked(move |button| {
             zfs_core::session::end();
             button.set_visible(false);
-            toasts.add_toast(adw::Toast::new(&gettext(
+            toasts.add_toast(crate::widgets::toast(&gettext(
                 "Administrator rights given back: the next change will ask for the password.",
             )));
         });

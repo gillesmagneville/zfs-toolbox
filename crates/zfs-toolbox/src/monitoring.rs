@@ -258,8 +258,10 @@ fn way(
     suggested: bool,
 ) -> gtk::Widget {
     let group = adw::PreferencesGroup::builder()
-        .title(title)
-        .description(action.warning().unwrap_or_default())
+        .title(crate::widgets::escape(title))
+        .description(crate::widgets::escape(
+            &action.warning().unwrap_or_default(),
+        ))
         .build();
     let row = buttons();
     if let Some(commands) = action.commands() {
@@ -281,11 +283,11 @@ fn way(
         Err(reason) => {
             install.set_sensitive(false);
             install.set_tooltip_text(Some(reason));
-            group.set_description(Some(&format!(
+            group.set_description(Some(&crate::widgets::escape(&format!(
                 "{}\n{}",
                 action.warning().unwrap_or_default(),
                 reason
-            )));
+            ))));
         }
     }
     {
@@ -358,7 +360,9 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
                         if commands.is_empty() {
                             continue;
                         }
-                        let group = adw::PreferencesGroup::builder().title(title).build();
+                        let group = adw::PreferencesGroup::builder()
+                            .title(crate::widgets::escape(&title))
+                            .build();
                         let row = buttons();
                         row.append(&crate::actions::copy_button(&commands));
                         group.add(&row);

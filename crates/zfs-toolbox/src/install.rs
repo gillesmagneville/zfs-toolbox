@@ -270,7 +270,7 @@ impl InstallWindow {
                 let spinner = gtk::Spinner::builder().width_request(16).build();
                 let icon = gtk::Image::builder().pixel_size(16).build();
                 let row = adw::ActionRow::builder()
-                    .title(monitoring::stage_label(*stage))
+                    .title(crate::widgets::escape(&monitoring::stage_label(*stage)))
                     .build();
                 row.add_prefix(&spinner);
                 row.add_prefix(&icon);
@@ -301,7 +301,7 @@ impl InstallWindow {
             if matches!(state, StageState::Waiting | StageState::Skipped) {
                 row.row.add_css_class("dim-label");
             }
-            row.row.set_subtitle(&subtitle);
+            row.row.set_subtitle(&crate::widgets::escape(&subtitle));
         }
     }
 

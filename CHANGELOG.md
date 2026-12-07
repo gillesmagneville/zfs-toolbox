@@ -22,6 +22,14 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The lists of choices of the forms (for example the Files section of the
+  dataset properties) showed “Date d&amp;apos;accès” instead of “Date d'accès”
+  with libadwaita 1.2 and later, which shows their titles as plain text: the
+  application now makes them read markup like its other rows. The messages
+  at the bottom of the window, the Prometheus and Grafana choice and the
+  installation steps escape their text too, so a “&” or a “<” in a path or an
+  error no longer hides them. A test fails if a translation or a source
+  holds an entity such as `&amp;apos;`.
 - A dataset whose mount point has an accented or other non-ASCII character
   (such as `/home/gilles/Photos-classées`) can be mounted: `zfs` and
   `zpool` now run with the `C.UTF-8` locale instead of `C`, locally, through
