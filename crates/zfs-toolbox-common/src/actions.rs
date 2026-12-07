@@ -370,6 +370,19 @@ impl Field {
         if value.is_empty() {
             return None;
         }
+        // utf8only=on without normalization: formD is recommended.
+        if self.key == "utf8only"
+            && value == "on"
+            && matches!(
+                values.get("normalization").map(|v| v.trim()),
+                None | Some("" | "none")
+            )
+        {
+            return Some(Assessment {
+                level: Level::Info,
+                lines: vec![gettext("With utf8only=on, choose formD as normalization: é typed composed or decomposed is then the same file.")],
+            });
+        }
         propinfo::assess_creation(self.key, value)
     }
 }
@@ -784,6 +797,12 @@ fn build(
             if let Some(compression) = optional(values, "compression") {
                 fs_properties.insert("compression".into(), compression);
             }
+            check_unicode(values)?;
+            for key in ["utf8only", "normalization"] {
+                if let Some(chosen) = optional(values, key) {
+                    fs_properties.insert(key.into(), chosen);
+                }
+            }
             Request::PoolCreate {
                 pool: required(values, "name", &gettext("Name"))?,
                 vdevs: ops::parse_vdevs(value(values, "layout")),
@@ -869,6 +888,9 @@ fn build(
             let child = required(values, "name", &gettext("Name"))?;
             // Chosen in the form when opened from the page button.
             let parent = optional(values, "parent").unwrap_or_else(dataset);
+            if value(values, "kind") != "volume" {
+                check_unicode(values)?;
+            }
             let mut properties = parse_assignments(value(values, "properties"))?;
             // Every property chosen in a list or typed in its own field.
             for field in fields.iter().filter(|f| f.property && f.applies(values)) {
@@ -1865,6 +1887,8 @@ fn drafts(subject: &Subject) -> Vec<Draft> {
                 ], "12"),
                 choice("compression", gettext("Compression"), compression_choices(), "lz4"),
                 text("mountpoint", gettext("Mount point"), ""),
+                unicode_field("utf8only", true),
+                unicode_field("normalization", true),
                 with_help(
                     text("pool_properties", gettext("Other pool properties"), ""),
                     gettext("name=value pairs separated by spaces (zpool create -o)."),
@@ -2168,7 +2192,10 @@ fn property_field(name: &'static str, label: String) -> Field {
                 options.clear();
                 default = "aes-256-gcm".to_owned();
             }
-            options.extend(list.into_iter().map(|v| (v.clone(), v)));
+            options.extend(list.into_iter().map(|v| {
+                let label = propinfo::creation_choice_label(name, &v);
+                (v, label)
+            }));
             let mut field = Field::new(name, label, FieldKind::Choice(options), default);
             field.help = Some(name.to_owned());
             field
@@ -2193,6 +2220,41 @@ fn property_field(name: &'static str, label: String) -> Field {
     }
     field.info = Some(info);
     field
+}
+
+/// `normalization` or `utf8only` of a new dataset, or of the root
+/// dataset of a new pool (`pool`: empty means the default, not inherited),
+/// with the recommendation formD under it.
+fn unicode_field(name: &'static str, pool: bool) -> Field {
+    let label = match name {
+        "normalization" => gettext("Unicode normalization"),
+        _ => gettext("UTF-8 names only"),
+    };
+    let mut field = property_field(name, label);
+    if pool {
+        if let FieldKind::Choice(options) = &mut field.kind {
+            if let Some(first) = options.first_mut() {
+                first.1 = gettext("Default");
+            }
+        }
+    }
+    field.help = Some(match name {
+        "normalization" => gettext("normalization · formD recommended with utf8only=on (é composed or decomposed is the same file). Fixed at creation."),
+        _ => gettext("utf8only · on, with formD as normalization, is recommended for shares (Samba, NFS). Fixed at creation."),
+    });
+    field
+}
+
+/// A normalization other than none needs utf8only on: ZFS refuses the
+/// creation otherwise.
+fn check_unicode(values: &Values) -> Result<(), String> {
+    let normalization = value(values, "normalization");
+    if !normalization.is_empty() && normalization != "none" && value(values, "utf8only") == "off" {
+        return Err(gettext(
+            "A normalization other than none needs utf8only=on: choose on for utf8only.",
+        ));
+    }
+    Ok(())
 }
 
 fn in_section(mut field: Field, title: String) -> Field {
@@ -2265,8 +2327,8 @@ fn create_fields() -> Vec<Field> {
         fs(p("devices", gettext("Device files"))),
         fs(p("snapdir", gettext("Snapshot directory (.zfs)"))),
         fs(p("casesensitivity", gettext("Case sensitivity"))),
-        fs(p("normalization", gettext("Unicode normalization"))),
-        fs(p("utf8only", gettext("UTF-8 names only"))),
+        fs(unicode_field("utf8only", false)),
+        fs(unicode_field("normalization", false)),
         fs(p("sharenfs", gettext("NFS sharing"))),
         fs(p("sharesmb", gettext("SMB sharing"))),
         // ----- Volume.
@@ -3267,6 +3329,75 @@ mod tests {
         let caps = Capabilities::read_only(&server);
         let list = actions(&Subject::Server, &caps);
         assert!(list.iter().all(|a| a.availability.is_err()));
+    }
+
+    #[test]
+    fn recommends_formd() {
+        let caps = helper_caps();
+        let list = actions(&Subject::Dataset(Box::new(dataset())), &caps);
+        let create = list
+            .iter()
+            .find(|a| a.id == ActionId::DatasetCreate)
+            .unwrap();
+        let field = |key| create.fields.iter().find(|f| f.key == key).unwrap();
+        // The list says which value is recommended.
+        let FieldKind::Choice(options) = &field("normalization").kind else {
+            panic!("normalization is a list");
+        };
+        let formd = options.iter().find(|(v, _)| v == "formD").unwrap();
+        assert!(formd.1.starts_with("formD · "));
+        assert!(field("normalization")
+            .help
+            .as_deref()
+            .unwrap()
+            .contains("formD"));
+        let mut values = create.defaults();
+        values.insert("name", "share".into());
+        // utf8only=on alone: advice to choose formD.
+        values.insert("utf8only", "on".into());
+        assert_eq!(
+            field("utf8only").assessment(&values).unwrap().level,
+            Level::Info
+        );
+        values.insert("normalization", "formD".into());
+        assert!(field("utf8only").assessment(&values).is_none());
+        assert!(field("normalization").assessment(&values).is_none());
+        values.insert("normalization", "formKD".into());
+        assert_eq!(
+            field("normalization").assessment(&values).unwrap().level,
+            Level::Caution
+        );
+        values.insert("normalization", "none".into());
+        assert_eq!(
+            field("normalization").assessment(&values).unwrap().level,
+            Level::Info
+        );
+        // ZFS refuses a normalization with utf8only=off.
+        values.insert("normalization", "formD".into());
+        values.insert("utf8only", "off".into());
+        assert!(create.request(&values).is_err());
+        values.insert("utf8only", "on".into());
+        assert!(create.request(&values).is_ok());
+
+        // The pool form gives both to the root dataset (-O).
+        let list = actions(&Subject::Server, &caps);
+        let pool = list.iter().find(|a| a.id == ActionId::PoolCreate).unwrap();
+        let mut values = pool.defaults();
+        values.insert("name", "tank".into());
+        values.insert("layout", "mirror sda sdb".into());
+        values.insert("utf8only", "on".into());
+        values.insert("normalization", "formD".into());
+        let Request::PoolCreate { fs_properties, .. } = pool.request(&values).unwrap() else {
+            panic!("pool creation");
+        };
+        assert_eq!(
+            fs_properties.get("utf8only").map(String::as_str),
+            Some("on")
+        );
+        assert_eq!(
+            fs_properties.get("normalization").map(String::as_str),
+            Some("formD")
+        );
     }
 
     #[test]
