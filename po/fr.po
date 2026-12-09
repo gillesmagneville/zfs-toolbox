@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: zfs-toolbox\n"
 "Report-Msgid-Bugs-To: https://github.com/gillesmagneville/zfs-toolbox/"
 "issues\n"
-"POT-Creation-Date: 2026-12-07 09:11+0000\n"
+"POT-Creation-Date: 2026-12-09 15:39+0000\n"
 "PO-Revision-Date: 2026-11-27 22:38+0000\n"
 "Last-Translator: ZFS Toolbox contributors\n"
 "Language-Team: French\n"
@@ -947,9 +947,9 @@ msgstr "Suspendre"
 
 #: crates/zfs-toolbox-common/src/actions.rs:1956
 #: crates/zfs-toolbox-common/src/actions.rs:1991
-#: crates/zfs-toolbox/src/actions.rs:537
+#: crates/zfs-toolbox/src/actions.rs:534
 #: crates/zfs-toolbox/src/declarative.rs:108
-#: crates/zfs-toolbox/src/declarative.rs:158
+#: crates/zfs-toolbox/src/declarative.rs:161
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -1176,7 +1176,7 @@ msgstr "Détruire à la levée de la dernière retenue"
 
 #: crates/zfs-toolbox-common/src/actions.rs:2051
 #: crates/zfs-toolbox-common/src/actions.rs:2061
-#: crates/zfs-toolbox/src/widgets.rs:456
+#: crates/zfs-toolbox/src/widgets.rs:485
 msgid "Change the value…"
 msgstr "Modifier la valeur…"
 
@@ -1764,7 +1764,7 @@ msgstr "Périphérique de cache (L2ARC)"
 
 #: crates/zfs-toolbox-common/src/actions.rs:2316
 #: crates/zfs-toolbox-tui/src/views.rs:234
-#: crates/zfs-toolbox/src/widgets.rs:390
+#: crates/zfs-toolbox/src/widgets.rs:419
 msgid "Read-only"
 msgstr "En lecture seule"
 
@@ -5204,7 +5204,7 @@ msgid "Nothing was changed."
 msgstr "Rien n'a été modifié."
 
 #: crates/zfs-toolbox-tui/src/cli.rs:180 crates/zfs-toolbox-tui/src/main.rs:586
-#: crates/zfs-toolbox/src/declarative.rs:358
+#: crates/zfs-toolbox/src/declarative.rs:367
 msgid "{} change(s) applied."
 msgstr "{} modification(s) appliquée(s)."
 
@@ -5213,7 +5213,7 @@ msgid "Some differences remain to be fixed by hand (marked with !)."
 msgstr "Certaines différences restent à corriger à la main (marquées par !)."
 
 #: crates/zfs-toolbox-tui/src/cli.rs:191 crates/zfs-toolbox-tui/src/main.rs:588
-#: crates/zfs-toolbox/src/declarative.rs:365
+#: crates/zfs-toolbox/src/declarative.rs:374
 msgid "Stopped at “{}”: {}"
 msgstr "Arrêté à « {} » : {}"
 
@@ -5221,19 +5221,19 @@ msgstr "Arrêté à « {} » : {}"
 msgid "Unknown command: {}"
 msgstr "Commande inconnue : {}"
 
-#: crates/zfs-toolbox-tui/src/form.rs:186 crates/zfs-toolbox/src/actions.rs:801
+#: crates/zfs-toolbox-tui/src/form.rs:186 crates/zfs-toolbox/src/actions.rs:798
 msgid "Type “{}” exactly to confirm."
 msgstr "Saisissez exactement « {} » pour confirmer."
 
 #: crates/zfs-toolbox-tui/src/form.rs:192
-#: crates/zfs-toolbox-tui/src/main.rs:547 crates/zfs-toolbox/src/actions.rs:807
-#: crates/zfs-toolbox/src/declarative.rs:303
+#: crates/zfs-toolbox-tui/src/main.rs:547 crates/zfs-toolbox/src/actions.rs:804
+#: crates/zfs-toolbox/src/declarative.rs:306
 msgid "A ticket number is required."
 msgstr "Un numéro de ticket est obligatoire."
 
 #: crates/zfs-toolbox-tui/src/form.rs:197
-#: crates/zfs-toolbox-tui/src/main.rs:558 crates/zfs-toolbox/src/actions.rs:812
-#: crates/zfs-toolbox/src/declarative.rs:308
+#: crates/zfs-toolbox-tui/src/main.rs:558 crates/zfs-toolbox/src/actions.rs:809
+#: crates/zfs-toolbox/src/declarative.rs:311
 msgid "The ticket number may only contain letters, digits and - _ . : / #."
 msgstr ""
 "Le numéro de ticket ne peut contenir que des lettres, des chiffres et - "
@@ -5255,20 +5255,20 @@ msgstr "Confirmer la phrase secrète"
 #: crates/zfs-toolbox-tui/src/main.rs:555
 #: crates/zfs-toolbox-tui/src/main.rs:840
 #: crates/zfs-toolbox-tui/src/views.rs:352
-#: crates/zfs-toolbox/src/actions.rs:693
-#: crates/zfs-toolbox/src/declarative.rs:245
+#: crates/zfs-toolbox/src/actions.rs:690
+#: crates/zfs-toolbox/src/declarative.rs:248
 #: crates/zfs-toolbox/src/overview.rs:154
 msgid "Ticket number"
 msgstr "Numéro de ticket"
 
 #: crates/zfs-toolbox-tui/src/form.rs:354
-#: crates/zfs-toolbox-tui/src/main.rs:842 crates/zfs-toolbox/src/actions.rs:513
-#: crates/zfs-toolbox/src/actions.rs:698
-#: crates/zfs-toolbox/src/declarative.rs:247
+#: crates/zfs-toolbox-tui/src/main.rs:842 crates/zfs-toolbox/src/actions.rs:510
+#: crates/zfs-toolbox/src/actions.rs:695
+#: crates/zfs-toolbox/src/declarative.rs:250
 msgid "Ticket number (optional)"
 msgstr "Numéro de ticket (facultatif)"
 
-#: crates/zfs-toolbox-tui/src/form.rs:361 crates/zfs-toolbox/src/actions.rs:705
+#: crates/zfs-toolbox-tui/src/form.rs:361 crates/zfs-toolbox/src/actions.rs:702
 msgid "Type “{}” to confirm"
 msgstr "Saisissez « {} » pour confirmer"
 
@@ -5291,8 +5291,8 @@ msgstr "Lecture de {}…"
 #: crates/zfs-toolbox-tui/src/main.rs:268
 #: crates/zfs-toolbox-tui/src/main.rs:308
 #: crates/zfs-toolbox-tui/src/main.rs:423
-#: crates/zfs-toolbox-tui/src/main.rs:580 crates/zfs-toolbox/src/actions.rs:944
-#: crates/zfs-toolbox/src/declarative.rs:342
+#: crates/zfs-toolbox-tui/src/main.rs:580 crates/zfs-toolbox/src/actions.rs:941
+#: crates/zfs-toolbox/src/declarative.rs:346
 msgid "{}: in progress…"
 msgstr "{} : en cours…"
 
@@ -5310,7 +5310,7 @@ msgstr ""
 "Podman Compose est introuvable après son installation : lancez à la main les "
 "commandes de l'installation en conteneurs."
 
-#: crates/zfs-toolbox-tui/src/main.rs:392 crates/zfs-toolbox/src/actions.rs:973
+#: crates/zfs-toolbox-tui/src/main.rs:392 crates/zfs-toolbox/src/actions.rs:970
 #: crates/zfs-toolbox/src/transfer.rs:211
 msgid "{}: done."
 msgstr "{} : terminé."
@@ -5335,8 +5335,8 @@ msgstr "Playbook Ansible"
 #: crates/zfs-toolbox-tui/src/main.rs:535
 #: crates/zfs-toolbox-tui/src/views.rs:1230
 #: crates/zfs-toolbox/src/declarative.rs:71
-#: crates/zfs-toolbox/src/declarative.rs:154
-#: crates/zfs-toolbox/src/declarative.rs:189
+#: crates/zfs-toolbox/src/declarative.rs:157
+#: crates/zfs-toolbox/src/declarative.rs:192
 msgid "Compare with a file"
 msgstr "Comparer avec un fichier"
 
@@ -5344,12 +5344,12 @@ msgstr "Comparer avec un fichier"
 #: crates/zfs-toolbox-tui/src/views.rs:1211
 #: crates/zfs-toolbox-tui/src/views.rs:1218
 #: crates/zfs-toolbox/src/declarative.rs:34
-#: crates/zfs-toolbox/src/declarative.rs:144
+#: crates/zfs-toolbox/src/declarative.rs:147
 msgid "Export"
 msgstr "Export"
 
 #: crates/zfs-toolbox-tui/src/main.rs:510
-#: crates/zfs-toolbox/src/declarative.rs:141
+#: crates/zfs-toolbox/src/declarative.rs:144
 msgid "Saved in {}."
 msgstr "Enregistré dans {}."
 
@@ -5357,11 +5357,11 @@ msgstr "Enregistré dans {}."
 #: crates/zfs-toolbox-tui/src/main.rs:554
 #: crates/zfs-toolbox-tui/src/main.rs:578
 #: crates/zfs-toolbox-tui/src/main.rs:838
-#: crates/zfs-toolbox/src/declarative.rs:338
+#: crates/zfs-toolbox/src/declarative.rs:341
 msgid "Apply the file"
 msgstr "Appliquer le fichier"
 
-#: crates/zfs-toolbox-tui/src/main.rs:667 crates/zfs-toolbox/src/widgets.rs:361
+#: crates/zfs-toolbox-tui/src/main.rs:667 crates/zfs-toolbox/src/widgets.rs:390
 msgid "Could not read the properties"
 msgstr "Impossible de lire les propriétés"
 
@@ -5377,7 +5377,7 @@ msgstr ""
 "passe."
 
 #: crates/zfs-toolbox-tui/src/main.rs:705
-#: crates/zfs-toolbox/src/monitoring.rs:308
+#: crates/zfs-toolbox/src/monitoring.rs:310
 msgid "Prometheus and Grafana"
 msgstr "Prometheus et Grafana"
 
@@ -5408,7 +5408,7 @@ msgid "Administrator rights active (Ctrl+L gives them back)"
 msgstr "Droits administrateur actifs (Ctrl+L pour les rendre)"
 
 #: crates/zfs-toolbox-tui/src/main.rs:1009
-#: crates/zfs-toolbox/src/widgets.rs:324
+#: crates/zfs-toolbox/src/widgets.rs:353
 msgid "All properties"
 msgstr "Toutes les propriétés"
 
@@ -5478,7 +5478,7 @@ msgid "Enter: confirm · Esc: cancel"
 msgstr "Entrée : confirmer · Échap : annuler"
 
 #: crates/zfs-toolbox-tui/src/main.rs:1196
-#: crates/zfs-toolbox/src/declarative.rs:207
+#: crates/zfs-toolbox/src/declarative.rs:210
 msgid "Differences with the file"
 msgstr "Différences avec le fichier"
 
@@ -5504,7 +5504,7 @@ msgid "Arrows, Page Up/Down: scroll · any other key: close"
 msgstr "Flèches, Page préc./suiv. : défiler · autre touche : fermer"
 
 #: crates/zfs-toolbox-tui/src/main.rs:1284
-#: crates/zfs-toolbox/src/declarative.rs:257
+#: crates/zfs-toolbox/src/declarative.rs:260
 msgid "Not in the file (left alone)"
 msgstr "Absents du fichier (laissés tels quels)"
 
@@ -5624,7 +5624,7 @@ msgid "Servers"
 msgstr "Serveurs"
 
 #: crates/zfs-toolbox-tui/src/views.rs:233
-#: crates/zfs-toolbox/src/widgets.rs:389
+#: crates/zfs-toolbox/src/widgets.rs:418
 msgid "Changeable"
 msgstr "Modifiables"
 
@@ -6125,25 +6125,25 @@ msgstr ""
 "Appuyez sur Entrée sur une ligne. Aussi en ligne de commande : export, plan "
 "et apply (voir --help)."
 
-#: crates/zfs-toolbox/src/actions.rs:695
+#: crates/zfs-toolbox/src/actions.rs:692
 msgid "Required by the site policy for this operation."
 msgstr "Exigé par la politique du site pour cette opération."
 
-#: crates/zfs-toolbox/src/actions.rs:711
+#: crates/zfs-toolbox/src/actions.rs:708
 msgid "Typed confirmation"
 msgstr "Confirmation saisie"
 
-#: crates/zfs-toolbox/src/actions.rs:713
+#: crates/zfs-toolbox/src/actions.rs:710
 msgid "Asked only for changes that put the data or its availability at risk."
 msgstr ""
 "Demandée seulement pour les modifications qui mettent en danger les données "
 "ou leur disponibilité."
 
-#: crates/zfs-toolbox/src/actions.rs:745
+#: crates/zfs-toolbox/src/actions.rs:742
 msgid "No particular risk"
 msgstr "Pas de risque particulier"
 
-#: crates/zfs-toolbox/src/actions.rs:751
+#: crates/zfs-toolbox/src/actions.rs:748
 msgid ""
 "With this value, the change has no known side effect. ⓘ next to the property "
 "explains it."
@@ -6151,40 +6151,40 @@ msgstr ""
 "Avec cette valeur, la modification n'a pas d'effet de bord connu. ⓘ à côté "
 "de la propriété l'explique."
 
-#: crates/zfs-toolbox/src/actions.rs:871
+#: crates/zfs-toolbox/src/actions.rs:868
 msgid "No known risk with this value."
 msgstr "Aucun risque connu avec cette valeur."
 
-#: crates/zfs-toolbox/src/actions.rs:906 crates/zfs-toolbox/src/install.rs:401
+#: crates/zfs-toolbox/src/actions.rs:903 crates/zfs-toolbox/src/install.rs:401
 #: crates/zfs-toolbox/src/tray.rs:510
 msgid "The action crashed."
 msgstr "L'action a planté."
 
-#: crates/zfs-toolbox/src/actions.rs:956
-#: crates/zfs-toolbox/src/declarative.rs:354
+#: crates/zfs-toolbox/src/actions.rs:953
+#: crates/zfs-toolbox/src/declarative.rs:360
 #: crates/zfs-toolbox/src/install.rs:362 crates/zfs-toolbox/src/overview.rs:207
 msgid "The administration helper crashed."
 msgstr "Le service d'administration s'est arrêté brutalement."
 
-#: crates/zfs-toolbox/src/actions.rs:984
+#: crates/zfs-toolbox/src/actions.rs:981
 msgid "Copy the commands"
 msgstr "Copier les commandes"
 
-#: crates/zfs-toolbox/src/actions.rs:989
+#: crates/zfs-toolbox/src/actions.rs:986
 msgid "Copied"
 msgstr "Copié"
 
-#: crates/zfs-toolbox/src/actions.rs:1018
-#: crates/zfs-toolbox/src/actions.rs:1080
-#: crates/zfs-toolbox/src/declarative.rs:283
+#: crates/zfs-toolbox/src/actions.rs:1015
+#: crates/zfs-toolbox/src/actions.rs:1077
+#: crates/zfs-toolbox/src/declarative.rs:286
 #: crates/zfs-toolbox/src/install.rs:130
 #: crates/zfs-toolbox/src/monitoring.rs:240
-#: crates/zfs-toolbox/src/monitoring.rs:384
+#: crates/zfs-toolbox/src/monitoring.rs:388
 #: crates/zfs-toolbox/src/transfer.rs:90 crates/zfs-toolbox/src/tray.rs:539
 msgid "Close"
 msgstr "Fermer"
 
-#: crates/zfs-toolbox/src/actions.rs:1074 crates/zfs-toolbox/src/install.rs:126
+#: crates/zfs-toolbox/src/actions.rs:1071 crates/zfs-toolbox/src/install.rs:126
 msgid "Copy"
 msgstr "Copier"
 
@@ -6212,19 +6212,19 @@ msgstr "Enregistrer"
 msgid "The export crashed."
 msgstr "L'export a planté."
 
-#: crates/zfs-toolbox/src/declarative.rs:157
+#: crates/zfs-toolbox/src/declarative.rs:160
 msgid "Compare"
 msgstr "Comparer"
 
-#: crates/zfs-toolbox/src/declarative.rs:161
+#: crates/zfs-toolbox/src/declarative.rs:164
 msgid "YAML files"
 msgstr "Fichiers YAML"
 
-#: crates/zfs-toolbox/src/declarative.rs:186
+#: crates/zfs-toolbox/src/declarative.rs:189
 msgid "The comparison crashed."
 msgstr "La comparaison a planté."
 
-#: crates/zfs-toolbox/src/declarative.rs:292
+#: crates/zfs-toolbox/src/declarative.rs:295
 msgid "Apply {} change(s)"
 msgstr "Appliquer {} modification(s)"
 
@@ -6252,19 +6252,31 @@ msgstr "Pas nécessaire ici"
 msgid "Failed"
 msgstr "Échec"
 
-#: crates/zfs-toolbox/src/main.rs:27
+#: crates/zfs-toolbox/src/main.rs:30
 msgid "Manage OpenZFS pools, datasets, snapshots and replication"
 msgstr "Gérer les pools, datasets, snapshots et la réplication OpenZFS"
 
-#: crates/zfs-toolbox/src/monitoring.rs:268
+#: crates/zfs-toolbox/src/main.rs:76
+msgid "Developed by {}"
+msgstr "Développé par {}"
+
+#: crates/zfs-toolbox/src/main.rs:78
+msgid "Designed with the help of {} (Anthropic)"
+msgstr "Conçu avec l'aide de {} (Anthropic)"
+
+#: crates/zfs-toolbox/src/main.rs:81
+msgid "Distributed under the GNU GPL v3 license"
+msgstr "Distribué sous licence GNU GPL v3"
+
+#: crates/zfs-toolbox/src/monitoring.rs:270
 msgid "Install…"
 msgstr "Installer…"
 
-#: crates/zfs-toolbox/src/monitoring.rs:315
+#: crates/zfs-toolbox/src/monitoring.rs:317
 msgid "Don't ask again: use ZFS Toolbox without Prometheus and Grafana"
 msgstr "Ne plus demander : utiliser ZFS Toolbox sans Prometheus ni Grafana"
 
-#: crates/zfs-toolbox/src/monitoring.rs:324
+#: crates/zfs-toolbox/src/monitoring.rs:326
 msgid ""
 "ZFS Toolbox can install them on this computer, in one of two ways. Each "
 "first says what it changes and asks for your confirmation."
@@ -6272,7 +6284,7 @@ msgstr ""
 "ZFS Toolbox peut les installer sur cet ordinateur, de deux façons. Chacune "
 "dit d'abord ce qu'elle change et demande votre confirmation."
 
-#: crates/zfs-toolbox/src/monitoring.rs:392
+#: crates/zfs-toolbox/src/monitoring.rs:396
 msgid "Open Grafana anyway"
 msgstr "Ouvrir Grafana quand même"
 
@@ -6428,7 +6440,7 @@ msgstr "Ne plus demander"
 msgid "About this property"
 msgstr "À propos de cette propriété"
 
-#: crates/zfs-toolbox/src/widgets.rs:325
+#: crates/zfs-toolbox/src/widgets.rs:354
 msgid ""
 "Value and origin of every property. ⓘ explains a property, the pencil "
 "changes its value."
@@ -6436,11 +6448,11 @@ msgstr ""
 "Valeur et origine de chaque propriété. ⓘ explique une propriété, le crayon "
 "modifie sa valeur."
 
-#: crates/zfs-toolbox/src/widgets.rs:334
+#: crates/zfs-toolbox/src/widgets.rs:363
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: crates/zfs-toolbox/src/widgets.rs:356 crates/zfs-toolbox/src/window.rs:108
+#: crates/zfs-toolbox/src/widgets.rs:385 crates/zfs-toolbox/src/window.rs:108
 msgid "The status check crashed."
 msgstr "La vérification de l'état s'est arrêtée brutalement."
 

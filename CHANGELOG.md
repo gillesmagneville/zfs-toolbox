@@ -6,6 +6,15 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The "About ZFS Toolbox" window has a single page: the "Credits" tab is
+  gone, and below "This program comes with absolutely no warranty" it
+  shows, centred, "Developed by Gilles MAGNEVILLE", "Designed with the
+  help of Claude.ai (Anthropic)" (Claude.ai links to https://claude.ai,
+  in orange) and "Distributed under the GNU GPL v3 license", translated
+  into French, German and Spanish.
+
 ## [1.3.2] - 2026-12-07
 
 Datasets whose mount point has an accented character can be mounted, the
