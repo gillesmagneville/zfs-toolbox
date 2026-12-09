@@ -468,8 +468,7 @@ pub fn offer_on_close(window: &adw::ApplicationWindow, server: &str) -> bool {
     body.append(&text);
     body.append(&buttons);
     dialog.set_content(Some(&body));
-    dialog.set_default_widget(Some(&keep));
-    keep.grab_focus();
+    crate::widgets::dialog_keys(&dialog, &keep, &[]);
 
     // The offer is shown once per window: closing the dialog itself
     // leaves the window open, closing the window again quits.
@@ -554,5 +553,6 @@ fn error(window: &adw::ApplicationWindow, message: &str) {
     body.append(&text);
     body.append(&close);
     dialog.set_content(Some(&body));
+    crate::widgets::dialog_keys(&dialog, &close, &[]);
     dialog.present();
 }

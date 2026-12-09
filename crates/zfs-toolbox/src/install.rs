@@ -64,6 +64,7 @@ const MAX_LINES: i32 = 5000;
 impl InstallWindow {
     /// Opens the window; `receiver` is read until every sender is gone.
     pub fn open(context: &ActionContext, title: &str, receiver: mpsc::Receiver<Event>) -> Self {
+        // keys: none: a progress window, where Enter must not stop the work.
         let window = adw::Window::builder()
             .modal(true)
             .default_width(760)

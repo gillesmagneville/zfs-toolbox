@@ -190,6 +190,7 @@ fn launch(window: &gtk::Window, uri: &str) {
 }
 
 fn dialog(window: &gtk::Window, title: &str) -> (adw::Window, gtk::Box) {
+    // keys: none here; each caller calls dialog_keys with its button.
     let dialog = adw::Window::builder()
         .modal(true)
         .transient_for(window)
@@ -244,6 +245,7 @@ fn message(window: &gtk::Window, title: &str, body_text: &str) {
     }
     row.append(&close);
     body.append(&row);
+    crate::widgets::dialog_keys(&dialog, &close, &[]);
     dialog.present();
 }
 
@@ -408,7 +410,7 @@ fn show(window: &gtk::Window, found: Found, purpose: Purpose) {
         main.add_css_class("suggested-action");
     }
     body.append(&row);
-    dialog.set_default_widget(Some(&main));
+    crate::widgets::dialog_keys(&dialog, &main, &[]);
     dialog.present();
     main.grab_focus();
 }

@@ -15,7 +15,7 @@ use zfs_toolbox_common::labels;
 use zfs_toolbox_common::propinfo;
 
 /// One line of the form.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Row {
     Field(usize),
     /// Second entry of a confirmed passphrase.
@@ -54,7 +54,7 @@ impl Form {
                 values.insert(confirm_key(field.key), String::new());
             }
         }
-        Self {
+        let mut form = Self {
             caps: caps.clone(),
             action,
             values,
@@ -62,6 +62,35 @@ impl Form {
             confirm: String::new(),
             focus: 0,
             error: None,
+        };
+        form.focus = form.first_row();
+        form
+    }
+
+    /// The row that has the focus when the form opens, as in the GTK
+    /// application: what has to be typed first (the first text field,
+    /// else the typed confirmation), then the first choice or switch,
+    /// then the ticket number.
+    fn first_row(&self) -> usize {
+        let rows = self.rows();
+        let typed = |row: &Row| match row {
+            Row::Field(i) => matches!(
+                self.action.fields[*i].kind,
+                FieldKind::Text | FieldKind::Secret { .. }
+            ),
+            _ => false,
+        };
+        rows.iter()
+            .position(typed)
+            .or_else(|| rows.iter().position(|r| *r == Row::Confirm))
+            .or_else(|| rows.iter().position(|r| matches!(r, Row::Field(_))))
+            .unwrap_or(0)
+    }
+
+    /// Puts the focus on a row, when the form has it.
+    fn focus_on(&mut self, row: Row) {
+        if let Some(index) = self.rows().iter().position(|r| *r == row) {
+            self.focus = index;
         }
     }
 
@@ -184,18 +213,21 @@ impl Form {
         if let Some(name) = self.action.confirm_for(&self.values) {
             if self.confirm != name {
                 self.error = Some(gettext_f("Type “{}” exactly to confirm.", &[&name]));
+                self.focus_on(Row::Confirm);
                 return Outcome::Continue;
             }
         }
         let ticket = self.ticket.trim().to_owned();
         if ticket.is_empty() && self.ticket_required() {
             self.error = Some(gettext("A ticket number is required."));
+            self.focus_on(Row::Ticket);
             return Outcome::Continue;
         }
         if !ticket.is_empty() && !validate_ticket(&ticket) {
             self.error = Some(gettext(
                 "The ticket number may only contain letters, digits and - _ . : / #.",
             ));
+            self.focus_on(Row::Ticket);
             return Outcome::Continue;
         }
         let mut values = self.values.clone();
@@ -421,5 +453,97 @@ impl Form {
             .dim(),
         );
         (lines, focus_line)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::crossterm::event::KeyCode;
+    use zfs_core::access::{Readiness, Route};
+    use zfs_core::helper::HelperPolicy;
+    use zfs_core::properties::{Property, Source};
+    use zfs_core::server::Elevation;
+    use zfs_toolbox_common::actions::{actions, Subject};
+
+    fn caps() -> Capabilities {
+        Capabilities {
+            elevation: Elevation::SudoHelper,
+            route: Route::Helper(vec!["sudo".into()]),
+            readiness: Readiness::Ready,
+            delegation: None,
+            policy: HelperPolicy::default(),
+        }
+    }
+
+    fn edit(name: &str, value: &str) -> Action {
+        let subject = Subject::Property {
+            target: "tank/home".into(),
+            is_pool: false,
+            property: Property {
+                name: name.into(),
+                value: value.into(),
+                source: Source::Local,
+            },
+            used: None,
+        };
+        actions(&subject, &caps())
+            .into_iter()
+            .find(|a| a.id == ActionId::PropertyEdit)
+            .unwrap()
+    }
+
+    #[test]
+    fn the_first_field_has_the_focus() {
+        let form = Form::new(edit("compression", "lz4"), &caps());
+        assert!(matches!(form.current(), Row::Field(0)));
+    }
+
+    #[test]
+    fn a_choice_has_the_focus_when_nothing_has_to_be_typed() {
+        let form = Form::new(edit("readonly", "off"), &caps());
+        assert!(matches!(form.current(), Row::Field(0)));
+    }
+
+    #[test]
+    fn the_typed_confirmation_comes_before_a_switch() {
+        let mut action = edit("readonly", "off");
+        action.fields[0].kind = FieldKind::Toggle;
+        action.confirm_name = Some("tank/home".into());
+        let form = Form::new(action, &caps());
+        assert_eq!(form.current(), Row::Confirm);
+    }
+
+    #[test]
+    fn without_fields_the_typed_confirmation_comes_first() {
+        let mut action = edit("readonly", "off");
+        action.fields.clear();
+        action.confirm_name = Some("tank/home".into());
+        let mut form = Form::new(action, &caps());
+        assert_eq!(form.current(), Row::Confirm);
+        // Enter does not get around the typed confirmation.
+        assert!(matches!(form.key(KeyCode::Enter), Outcome::Continue));
+        assert!(form.error.is_some());
+        assert_eq!(form.current(), Row::Confirm);
+    }
+
+    #[test]
+    fn enter_does_not_get_around_a_dangerous_value() {
+        let mut form = Form::new(edit("readonly", "off"), &caps());
+        // readonly=on: the name must be typed first.
+        form.key(KeyCode::Right);
+        assert_eq!(form.values.get("value").map(String::as_str), Some("on"));
+        assert!(matches!(form.key(KeyCode::Enter), Outcome::Continue));
+        assert_eq!(form.current(), Row::Confirm);
+        for c in "tank/home".chars() {
+            form.key(KeyCode::Char(c));
+        }
+        // Then the ticket number this operation needs.
+        assert!(matches!(form.key(KeyCode::Enter), Outcome::Continue));
+        assert_eq!(form.current(), Row::Ticket);
+        for c in "CHG-1".chars() {
+            form.key(KeyCode::Char(c));
+        }
+        assert!(matches!(form.key(KeyCode::Enter), Outcome::Submit(_)));
     }
 }

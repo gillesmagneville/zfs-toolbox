@@ -289,6 +289,8 @@ fn show_plan(context: &ActionContext, plan: Plan) {
         close.connect_clicked(move |_| window.close());
     }
     buttons.append(&close);
+    // Enter applies when the plan can be, otherwise closes.
+    let mut validate = close.clone();
     if applicable && blocked.is_none() {
         let apply = gtk::Button::builder()
             .label(gettext_f(
@@ -297,19 +299,23 @@ fn show_plan(context: &ActionContext, plan: Plan) {
             ))
             .css_classes(["suggested-action"])
             .build();
+        validate = apply.clone();
         let context = context.clone();
         let window = window.clone();
         let error = error.clone();
+        let ticket = ticket.clone();
         apply.connect_clicked(move |button| {
             let text = ticket.text().trim().to_owned();
             if text.is_empty() && ticket_required {
                 error.set_label(&gettext("A ticket number is required."));
+                ticket.grab_focus();
                 return;
             }
             if !text.is_empty() && !validate_ticket(&text) {
                 error.set_label(&gettext(
                     "The ticket number may only contain letters, digits and - _ . : / #.",
                 ));
+                ticket.grab_focus();
                 return;
             }
             button.set_sensitive(false);
@@ -334,6 +340,7 @@ fn show_plan(context: &ActionContext, plan: Plan) {
     content.append(&error);
     content.append(&buttons);
     window.set_content(Some(&content));
+    crate::widgets::dialog_keys(&window, &validate, &[ticket.upcast()]);
     window.present();
 }
 
