@@ -493,3 +493,152 @@ fn add_property_row(
     }
     expander.add_row(&row);
 }
+
+/// The keyboard of a window that applies or changes something, the same
+/// in every one of them: the first of `inputs` that can be used has the
+/// focus when it opens, and Enter presses `validate`, as a click would.
+///
+/// Enter goes through the button, so it never gets around what the
+/// button checks (a typed confirmation, a ticket number): a missing one
+/// shows its error, as on a click. Nothing happens while the button is
+/// disabled or hidden. Enter keeps its own meaning on the other buttons
+/// (Cancel, Copy, ⓘ), in an open list of choices and in text on
+/// several lines.
+///
+/// Call it before `present()`: the input is chosen once the window is
+/// shown, among those then shown and enabled (the button without any).
+/// Every window built with `adw::Window::builder()` calls it, or says
+/// why not with a `keys: none` comment (checked by a test below).
+pub fn dialog_keys(window: &impl IsA<gtk::Window>, validate: &gtk::Button, inputs: &[gtk::Widget]) {
+    let window = window.upcast_ref::<gtk::Window>();
+    window.set_default_widget(Some(validate));
+    let keys = gtk::EventControllerKey::new();
+    // Before the input that has the focus: a text field would otherwise
+    // keep Enter to itself, and a choice row would open its list.
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = window.downgrade();
+    let button = validate.downgrade();
+    keys.connect_key_pressed(move |_, key, _, state| {
+        use gtk::gdk::{Key, ModifierType};
+        if !matches!(key, Key::Return | Key::KP_Enter | Key::ISO_Enter)
+            || state.intersects(
+                ModifierType::CONTROL_MASK
+                    | ModifierType::ALT_MASK
+                    | ModifierType::SHIFT_MASK
+                    | ModifierType::SUPER_MASK,
+            )
+        {
+            return glib::Propagation::Proceed;
+        }
+        let (Some(window), Some(button)) = (weak.upgrade(), button.upgrade()) else {
+            return glib::Propagation::Proceed;
+        };
+        if let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) {
+            if enter_is_its_own(&focus, &button) {
+                return glib::Propagation::Proceed;
+            }
+        }
+        if button.is_sensitive() && button.is_visible() {
+            button.emit_clicked();
+        }
+        glib::Propagation::Stop
+    });
+    window.add_controller(keys);
+    // Once shown, and after GTK, which gives the focus to the default
+    // button as the window appears.
+    let inputs = inputs.to_vec();
+    let validate = validate.clone();
+    let done = Cell::new(false);
+    window.connect_map(move |_| {
+        if done.replace(true) {
+            return;
+        }
+        let inputs = inputs.clone();
+        let validate = validate.clone();
+        glib::idle_add_local_once(move || match first_usable(&inputs) {
+            Some(input) => {
+                input.grab_focus();
+            }
+            None => {
+                validate.grab_focus();
+            }
+        });
+    });
+}
+
+/// The first input that is in the window, shown and enabled.
+fn first_usable(inputs: &[gtk::Widget]) -> Option<&gtk::Widget> {
+    inputs
+        .iter()
+        .find(|input| input.root().is_some() && input.is_visible() && input.is_sensitive())
+}
+
+/// Whether Enter does something else than validate on the focused
+/// widget: another button, an open list, text on several lines.
+fn enter_is_its_own(focus: &gtk::Widget, validate: &gtk::Button) -> bool {
+    if focus.is::<gtk::TextView>() || focus.ancestor(gtk::Popover::static_type()).is_some() {
+        return true;
+    }
+    match focus.ancestor(gtk::Button::static_type()) {
+        Some(button) => button != *validate.upcast_ref::<gtk::Widget>(),
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every window of the application set up with `dialog_keys`, or
+    /// with a `keys: none` comment telling why it has nothing to
+    /// validate, in the function that builds it: so that no form is
+    /// forgotten.
+    #[test]
+    fn every_window_has_its_keys() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let mut missing = Vec::new();
+        let mut windows = 0;
+        for entry in std::fs::read_dir(dir).expect("src") {
+            let path = entry.expect("entry").path();
+            // This file only names windows, in comments and here.
+            if path.extension().and_then(|e| e.to_str()) != Some("rs")
+                || path.ends_with("widgets.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("read");
+            // One piece per function (at the start of a line).
+            let mut pieces: Vec<&str> = Vec::new();
+            let mut start = 0;
+            for (index, _) in text.match_indices('\n') {
+                let rest = &text[index + 1..];
+                let item = rest.trim_start_matches("pub ").trim_start_matches("async ");
+                if rest.starts_with(|c: char| !c.is_whitespace()) && item.starts_with("fn ") {
+                    pieces.push(&text[start..index]);
+                    start = index;
+                }
+            }
+            pieces.push(&text[start..]);
+            for piece in pieces {
+                let built = piece.matches("adw::Window::builder()").count()
+                    + piece.matches("gtk::Window::builder()").count();
+                if built == 0 {
+                    continue;
+                }
+                windows += built;
+                if !piece.contains("dialog_keys(") && !piece.contains("keys: none") {
+                    let name = piece
+                        .lines()
+                        .find(|l| l.contains("fn "))
+                        .unwrap_or("?")
+                        .trim()
+                        .to_owned();
+                    missing.push(format!("{}: {name}", path.display()));
+                }
+            }
+        }
+        assert!(windows >= 8, "only {windows} windows found");
+        assert!(
+            missing.is_empty(),
+            "windows without dialog_keys (or a `keys: none` comment): {missing:#?}"
+        );
+    }
+}

@@ -51,6 +51,7 @@ fn route(job: &Job, server: &str) -> String {
 /// Starts a transfer in the background and shows its progress.
 pub fn run(context: &ActionContext, label: &str, job: Job, ticket: Option<String>) {
     let title = label.trim_end_matches('…').to_owned();
+    // keys: none: a progress window, where Enter must not stop the work.
     let window = adw::Window::builder()
         .modal(true)
         .default_width(560)

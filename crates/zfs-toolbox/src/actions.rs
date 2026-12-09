@@ -769,6 +769,37 @@ fn dialog(context: &ActionContext, action: Action) {
         }
     }
 
+    // The first input has the focus, Enter validates (through the
+    // button, with its checks). What has to be typed comes first: the
+    // first text field, else the typed confirmation (a choice or a
+    // switch already has a value), then the first choice or switch,
+    // then the ticket number.
+    {
+        let fields: Vec<(bool, gtk::Widget)> = inputs
+            .borrow()
+            .iter()
+            .map(|(_, input, _, _)| match input {
+                Input::Entry(entry) => (true, entry.clone().upcast()),
+                Input::Secret(first, _) => (true, first.clone().upcast()),
+                Input::Switch(switch) => (false, switch.clone().upcast()),
+                Input::Choice(row, _) => (false, row.clone().upcast()),
+            })
+            .collect();
+        let order: Vec<gtk::Widget> = fields
+            .iter()
+            .filter(|(typed, _)| *typed)
+            .map(|(_, widget)| widget.clone())
+            .chain([confirm_entry.clone().upcast()])
+            .chain(
+                fields
+                    .iter()
+                    .filter(|(typed, _)| !*typed)
+                    .map(|(_, widget)| widget.clone()),
+            )
+            .chain([ticket.clone().upcast()])
+            .collect();
+        crate::widgets::dialog_keys(&window, &confirm, &order);
+    }
     {
         let window = window.clone();
         cancel.connect_clicked(move |_| window.close());
@@ -796,18 +827,21 @@ fn dialog(context: &ActionContext, action: Action) {
         if let Some(name) = action.confirm_for(&values) {
             if confirm_entry.text().as_str() != name {
                 show_error(&gettext_f("Type “{}” exactly to confirm.", &[&name]));
+                confirm_entry.grab_focus();
                 return;
             }
         }
         let ticket_text = ticket.text().trim().to_owned();
         if ticket_text.is_empty() && action.ticket_required_for(&context.caps, &values) {
             show_error(&gettext("A ticket number is required."));
+            ticket.grab_focus();
             return;
         }
         if !ticket_text.is_empty() && !validate_ticket(&ticket_text) {
             show_error(&gettext(
                 "The ticket number may only contain letters, digits and - _ . : / #.",
             ));
+            ticket.grab_focus();
             return;
         }
         if action.id.is_local() {
@@ -1029,6 +1063,7 @@ pub fn show_message(context: &ActionContext, title: &str, message: &str) {
         .build();
     body.append(&text);
     body.append(&close);
+    crate::widgets::dialog_keys(&window, &close, &[]);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(
         &adw::HeaderBar::builder()
@@ -1101,6 +1136,7 @@ pub fn show_output(context: &ActionContext, title: &str, output: &str) {
     content.append(&scrolled);
     content.append(&buttons);
     window.set_content(Some(&content));
+    crate::widgets::dialog_keys(&window, &close, &[]);
     window.present();
     // A selectable label that takes the focus selects all its text.
     close.grab_focus();

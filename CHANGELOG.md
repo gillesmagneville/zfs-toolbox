@@ -6,6 +6,26 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Every window that applies a setting or changes a property (actions,
+  creating a dataset, zvol or pool, changing a property, send/receive,
+  schedules, settings, metrics, Grafana, installations, the plan of a
+  configuration file, messages) opens with the focus on its first input,
+  and Enter validates it. What has to be typed comes first: the first
+  text field (the value of a property, the name of a new dataset), else
+  the typed confirmation of a dangerous operation, then the first choice
+  or switch, then the ticket number. Enter goes through the validation
+  button and its checks: a missing typed confirmation or ticket number
+  shows its error and moves the focus to that field, and nothing happens
+  while the button is disabled. Enter keeps its own meaning on the other
+  buttons (Cancel, Copy, ⓘ), in an open list of choices and in text on
+  several lines. Progress windows (send/receive, installations) keep
+  Enter from stopping the work. A test checks that every window of the
+  GTK application has these keys. In the terminal interface, a form
+  without a text field opens on the typed confirmation, and a missing
+  confirmation or ticket number moves the cursor to it.
+
 ## [1.3.2] - 2026-12-07
 
 Datasets whose mount point has an accented character can be mounted, the
