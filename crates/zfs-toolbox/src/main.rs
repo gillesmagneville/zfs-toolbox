@@ -17,8 +17,11 @@ mod window;
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use zfs_toolbox_common::i18n::{fill, gettext_f};
 
 fn show_about(app: &adw::Application) {
+    // No authors: they would add a "Credits" tab. The credits are lines
+    // of the single "About" page instead (see `about_credits`).
     let mut about = gtk::AboutDialog::builder()
         .program_name("ZFS Toolbox")
         .logo_icon_name(config::APP_ID)
@@ -28,12 +31,66 @@ fn show_about(app: &adw::Application) {
         ))
         .website(config::REPOSITORY)
         .license_type(gtk::License::Gpl30Only)
-        .authors(["Gilles Magneville"])
         .modal(true);
     if let Some(window) = app.active_window() {
         about = about.transient_for(&window);
     }
-    about.build().present();
+    let about = about.build();
+    // The "About" page is the child named "main" of the dialog's stack,
+    // and ends with the license text ("This program comes with absolutely
+    // no warranty…"): the credits go below it.
+    if let Some(page) = find_stack(about.upcast_ref())
+        .and_then(|stack| stack.child_by_name("main"))
+        .and_then(|page| page.downcast::<gtk::Box>().ok())
+    {
+        page.append(&about_credits());
+    }
+    about.present();
+}
+
+/// The first stack inside `widget`.
+fn find_stack(widget: &gtk::Widget) -> Option<gtk::Stack> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Ok(stack) = current.clone().downcast::<gtk::Stack>() {
+            return Some(stack);
+        }
+        if let Some(stack) = find_stack(&current) {
+            return Some(stack);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// The credits of the "About" page: author, help and license, centred.
+fn about_credits() -> gtk::Box {
+    let credits = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(12)
+        .halign(gtk::Align::Center)
+        .build();
+    let claude = r#"<a href="https://claude.ai">Claude.ai</a>"#;
+    let lines = [
+        widgets::escape(&gettext_f("Developed by {}", &["Gilles MAGNEVILLE"])),
+        fill(
+            widgets::escape(&gettext("Designed with the help of {} (Anthropic)")),
+            &[claude],
+        ),
+        widgets::escape(&gettext("Distributed under the GNU GPL v3 license")),
+    ];
+    for line in lines {
+        let label = gtk::Label::builder()
+            .label(line)
+            .use_markup(true)
+            .justify(gtk::Justification::Center)
+            .wrap(true)
+            .build();
+        label.add_css_class("about-credits");
+        credits.append(&label);
+    }
+    credits
 }
 
 fn main() -> glib::ExitCode {

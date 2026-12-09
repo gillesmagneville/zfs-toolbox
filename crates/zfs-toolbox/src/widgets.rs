@@ -269,6 +269,7 @@ row.summary.summary-good { background-color: alpha(@success_color, 0.10); }
 row.summary.summary-warning { background-color: alpha(@zt_orange, 0.14); }
 row.summary.summary-danger { background-color: alpha(@error_color, 0.12); }
 stacksidebar row.needs-attention label { font-weight: bold; }
+label.about-credits link { color: @zt_orange; }
 ";
 
 /// [`TONE_CSS`] with the orange of the light or dark theme (GNOME
