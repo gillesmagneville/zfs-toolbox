@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.3.3" date="2026-12-09">
+      <description translatable="no">
+        <p>Every window that applies a setting or changes a property opens with the focus on its first input, and Enter validates it through the same checks as the button (a missing typed confirmation or ticket number shows its error and moves the focus to it). The "About ZFS Toolbox" window has a single page, with the credits below the license text.</p>
+      </description>
+    </release>
     <release version="1.3.2" date="2026-12-07">
       <description translatable="no">
         <p>The forms that create a dataset or a pool recommend formD as Unicode normalization and explain each value; "Create a pool" now offers utf8only and normalization for the root dataset. Fixed: a dataset whose mount point has an accented character can be mounted (zfs and zpool now run with the C.UTF-8 locale); the lists of choices show apostrophes again instead of an HTML entity code.</p>

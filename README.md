@@ -317,6 +317,8 @@ This makes ZFS Toolbox particularly useful when you want to **see, change and au
 
 # What's new?
 
+Version **1.3.3**: every configuration window opens with the **focus on its first input** and **Enter validates** it, and the *About* window has a single page with the credits below the license text.
+
 Version **1.3.2**: datasets whose mount point has an **accented character** can be mounted, the creation forms **recommend formD** as Unicode normalization (and *Create a pool* offers utf8only and normalization), and the lists of choices no longer show `&apos;` instead of an apostrophe.
 
 Version **1.3.1**: the installation of Prometheus and Grafana **shows its progress** live, no longer stops on a broken third-party APT repository, and starts the exporter so that Grafana no longer shows only "No data".
