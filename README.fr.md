@@ -317,6 +317,8 @@ ZFS Toolbox est donc particulièrement utile quand vous voulez **voir, modifier 
 
 # Quoi de neuf ?
 
+La version **1.3.3** : chaque fenêtre de configuration s'ouvre avec le **curseur dans son premier champ** et **Entrée valide**, et la fenêtre *À propos* tient sur une seule page, avec les crédits sous le texte de la licence.
+
 La version **1.3.2** : les datasets dont le point de montage contient un **caractère accentué** se montent, les formulaires de création **recommandent formD** comme normalisation Unicode (et *Créer un pool* propose utf8only et normalization), et les listes de choix n'affichent plus `&apos;` à la place d'une apostrophe.
 
 La version **1.3.1** : l'installation de Prometheus et Grafana **montre sa progression** en direct, ne s'arrête plus sur un dépôt APT tiers cassé, et démarre l'exporteur pour que Grafana n'affiche plus seulement « No data ».

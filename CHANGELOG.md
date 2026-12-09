@@ -6,6 +6,12 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-09
+
+Every configuration window opens with the focus on its first input and
+Enter validates it, and the "About ZFS Toolbox" window has a single page
+with the credits below the license text.
+
 ### Changed
 
 - Every window that applies a setting or changes a property (actions,
@@ -431,7 +437,8 @@ it contained is listed here.
   AppImage. The AppImage cannot run the privileged helper: changes on this
   computer need the `.deb` or `.rpm`.
 
-[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/gillesmagneville/zfs-toolbox/compare/v1.2.0...v1.3.0
