@@ -296,7 +296,7 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
     menu.append(Some(&gettext("Language…")), Some("win.language"));
     menu.append(Some(&gettext("About ZFS Toolbox")), Some("app.about"));
     let quit = if zfs_toolbox_common::desktop::DesktopConfig::load().monitoring() {
-        gettext("Quit and stop the monitoring")
+        gettext("Quit and stop the desktop notifications")
     } else {
         gettext("Quit")
     };

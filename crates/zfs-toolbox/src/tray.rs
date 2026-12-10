@@ -4,8 +4,10 @@
 //! While this desktop follows servers, the application keeps running
 //! when its window is closed, with an icon in the notification area:
 //! a click opens the window, the right-click menu opens it or quits for
-//! good. Quitting pauses the monitoring of this desktop
-//! ([`desktop::pause`]); opening the application again resumes it.
+//! good. Quitting pauses the desktop notifications of this desktop
+//! ([`desktop::pause`]); opening the application again resumes them.
+//! The agents and metrics exporters of the servers are system services
+//! and keep running.
 //!
 //! The icon needs a StatusNotifierItem host: KDE, Xfce, Cinnamon, MATE,
 //! Ubuntu's GNOME, or GNOME with the AppIndicator extension. Without one,
@@ -126,7 +128,7 @@ impl ksni::Tray for Icon {
             }
             .into(),
             StandardItem {
-                label: gettext("Quit and stop the monitoring"),
+                label: gettext("Quit and stop the desktop notifications"),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this.sender.try_send(Command::Quit);

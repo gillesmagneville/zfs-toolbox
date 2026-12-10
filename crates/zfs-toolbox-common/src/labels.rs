@@ -640,7 +640,7 @@ pub fn start_mode(start_hidden: bool) -> String {
 /// Whether ZFS Toolbox can stay in the notification area.
 pub fn tray_status(available: bool) -> String {
     if available {
-        gettext("Available: while this desktop follows servers, ZFS Toolbox stays there when its window is closed, and starts there at login. Right-click its icon to open the window, or to quit and stop the monitoring.")
+        gettext("Available: while this desktop follows servers, ZFS Toolbox stays there when its window is closed, and starts there at login. Right-click its icon to open the window, or to quit and stop the desktop notifications. The agents and the metrics exporters of the servers keep running.")
     } else {
         gettext("Not available on this desktop: the notifications still work, but closing the window quits ZFS Toolbox. On GNOME, install and enable the AppIndicator extension (package gnome-shell-extension-appindicator); Ubuntu has it already.")
     }

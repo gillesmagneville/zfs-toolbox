@@ -6,6 +6,16 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The "Quit and stop the monitoring" entry of the main menu and of the
+  notification area icon is now "Quit and stop the desktop
+  notifications", and the help of the notification area says that the
+  agents and the metrics exporters of the servers keep running. Quitting
+  only ever paused the desktop notifications: the metrics exporter is a
+  system service that Prometheus reads at any time, so it stays up when
+  the application is closed.
+
 ## [1.3.3] - 2026-12-09
 
 Every configuration window opens with the focus on its first input and
