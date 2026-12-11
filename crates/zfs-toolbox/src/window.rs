@@ -295,12 +295,14 @@ pub fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Language…")), Some("win.language"));
     menu.append(Some(&gettext("About ZFS Toolbox")), Some("app.about"));
-    let quit = if zfs_toolbox_common::desktop::DesktopConfig::load().monitoring() {
-        gettext("Quit and stop the desktop notifications")
-    } else {
-        gettext("Quit")
-    };
-    menu.append(Some(&quit), Some("app.quit"));
+    menu.append(Some(&gettext("Quit")), Some("app.quit"));
+    // Quitting keeps the desktop notifications; this one pauses them.
+    if zfs_toolbox_common::desktop::DesktopConfig::load().monitoring() {
+        menu.append(
+            Some(&gettext("Quit and stop the desktop notifications")),
+            Some("app.quit-stop-notifications"),
+        );
+    }
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .menu_model(&menu)

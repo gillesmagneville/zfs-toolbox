@@ -108,7 +108,10 @@ fn main() -> glib::ExitCode {
             .activate(|app: &adw::Application, _, _| show_about(app))
             .build(),
         gio::ActionEntry::builder("quit")
-            .activate(|app: &adw::Application, _, _| tray::quit(app))
+            .activate(|app: &adw::Application, _, _| tray::quit(app, false))
+            .build(),
+        gio::ActionEntry::builder("quit-stop-notifications")
+            .activate(|app: &adw::Application, _, _| tray::quit(app, true))
             .build(),
     ]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);

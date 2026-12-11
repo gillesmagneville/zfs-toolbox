@@ -4,10 +4,10 @@
 //! While this desktop follows servers, the application keeps running
 //! when its window is closed, with an icon in the notification area:
 //! a click opens the window, the right-click menu opens it or quits for
-//! good. Quitting pauses the desktop notifications of this desktop
-//! ([`desktop::pause`]); opening the application again resumes them.
-//! The agents and metrics exporters of the servers are system services
-//! and keep running.
+//! good. Quitting keeps the desktop notifications (user timer); “Quit
+//! and stop the desktop notifications” pauses them ([`desktop::pause`])
+//! until the application is opened again. The agents and metrics
+//! exporters of the servers are system services and keep running.
 //!
 //! The icon needs a StatusNotifierItem host: KDE, Xfce, Cinnamon, MATE,
 //! Ubuntu's GNOME, or GNOME with the AppIndicator extension. Without one,
@@ -34,6 +34,7 @@ enum Command {
     Open,
     Grafana,
     Quit,
+    QuitAndStop,
 }
 
 struct Icon {
@@ -128,10 +129,18 @@ impl ksni::Tray for Icon {
             }
             .into(),
             StandardItem {
-                label: gettext("Quit and stop the desktop notifications"),
+                label: gettext("Quit"),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this.sender.try_send(Command::Quit);
+                }),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: gettext("Quit and stop the desktop notifications"),
+                activate: Box::new(|this: &mut Self| {
+                    let _ = this.sender.try_send(Command::QuitAndStop);
                 }),
                 ..Default::default()
             }
@@ -162,10 +171,12 @@ pub fn is_shown() -> bool {
     RUNNING.with(|r| r.borrow().is_some())
 }
 
-/// Quits for good: pauses the monitoring of this desktop, then the
-/// application.
-pub fn quit(app: &adw::Application) {
-    if DesktopConfig::load().monitoring() {
+/// Quits for good. The desktop notifications go on (user timer) and
+/// ZFS Toolbox comes back in the notification area at login, unless
+/// `stop_notifications`: then they are paused until the application is
+/// opened again ([`desktop::pause`]).
+pub fn quit(app: &adw::Application, stop_notifications: bool) {
+    if stop_notifications && DesktopConfig::load().monitoring() {
         if let Err(e) = desktop::pause() {
             eprintln!("pause: {e}");
         }
@@ -224,7 +235,8 @@ fn show(
             match command {
                 Command::Open => app.activate(),
                 Command::Grafana => open_grafana(&app),
-                Command::Quit => quit(&app),
+                Command::Quit => quit(&app, false),
+                Command::QuitAndStop => quit(&app, true),
             }
         }
     });

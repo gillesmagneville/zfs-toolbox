@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: zfs-toolbox\n"
 "Report-Msgid-Bugs-To: https://github.com/gillesmagneville/zfs-toolbox/"
 "issues\n"
-"POT-Creation-Date: 2026-12-10 09:25+0000\n"
+"POT-Creation-Date: 2026-12-11 10:13+0000\n"
 "PO-Revision-Date: 2026-11-27 22:38+0000\n"
 "Last-Translator: ZFS Toolbox contributors\n"
 "Language-Team: French\n"
@@ -1414,7 +1414,7 @@ msgstr ""
 "l'agent le connaît depuis ce délai."
 
 #: crates/zfs-toolbox-common/src/actions.rs:2118
-#: crates/zfs-toolbox/src/pages.rs:791 crates/zfs-toolbox/src/tray.rs:122
+#: crates/zfs-toolbox/src/pages.rs:791 crates/zfs-toolbox/src/tray.rs:123
 msgid "Open Grafana"
 msgstr "Ouvrir Grafana"
 
@@ -1527,8 +1527,10 @@ msgid ""
 "window of ZFS Toolbox is closed. A user timer checks every 5 minutes; for a "
 "remote server, it reads the agent's state over SSH. ZFS Toolbox then stays "
 "in the notification area and starts there at login: right-click its icon to "
-"open the window, or to quit and stop the desktop notifications. The agents "
-"and the metrics exporters of the servers keep running."
+"open the window or to quit. Quitting keeps the notifications; “Quit and stop "
+"the desktop notifications”, in its menu or the menu of its icon, pauses them "
+"until ZFS Toolbox is opened again. The agents and the metrics exporters of "
+"the servers keep running."
 msgstr ""
 "Affiche une notification sur cet ordinateur quand un problème de ce serveur "
 "apparaît ou est résolu (tâche en échec, alerte de santé, serveur "
@@ -1536,9 +1538,11 @@ msgstr ""
 "utilisateur vérifie toutes les 5 minutes ; pour un serveur distant, il lit "
 "l'état de l'agent par SSH. ZFS Toolbox reste alors dans la zone de "
 "notification et y démarre à l'ouverture de session : clic droit sur son "
-"icône pour ouvrir la fenêtre, ou pour quitter et arrêter les notifications "
-"du bureau. Les agents et les exporteurs de métriques des serveurs continuent "
-"de tourner."
+"icône pour ouvrir la fenêtre ou pour quitter. Quitter garde les "
+"notifications ; « Quitter et arrêter les notifications du bureau », dans son "
+"menu ou celui de son icône, les met en pause jusqu'à la prochaine ouverture "
+"de ZFS Toolbox. Les agents et les exporteurs de métriques des serveurs "
+"continuent de tourner."
 
 #: crates/zfs-toolbox-common/src/actions.rs:2147
 msgid "Show a test notification"
@@ -2295,15 +2299,15 @@ msgstr "Dérive : {} modification(s) à appliquer, {} à faire à la main."
 msgid "Datasets not in the file (left alone): {}"
 msgstr "Datasets absents du fichier (laissés tels quels) : {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:99
-#: crates/zfs-toolbox-common/src/desktop.rs:538
+#: crates/zfs-toolbox-common/src/desktop.rs:100
+#: crates/zfs-toolbox-common/src/desktop.rs:539
 #: crates/zfs-toolbox-common/src/grafana.rs:211
 #: crates/zfs-toolbox-common/src/i18n.rs:119
 #: crates/zfs-toolbox-common/src/monitoring.rs:1030
 msgid "HOME is not set."
 msgstr "HOME n'est pas défini."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:265
+#: crates/zfs-toolbox-common/src/desktop.rs:266
 msgid ""
 "No desktop session here: desktop notifications are set up on the computer "
 "you sit at (open ZFS Toolbox there, locally)."
@@ -2311,11 +2315,11 @@ msgstr ""
 "Pas de session de bureau ici : les notifications du bureau se règlent sur "
 "l'ordinateur devant lequel vous êtes (ouvrez-y ZFS Toolbox, en local)."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:308
+#: crates/zfs-toolbox-common/src/desktop.rs:309
 msgid "ZFS Toolbox will open with its window."
 msgstr "ZFS Toolbox s'ouvrira avec sa fenêtre."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:310
+#: crates/zfs-toolbox-common/src/desktop.rs:311
 msgid ""
 "Saved. ZFS Toolbox will start in the notification area only once this "
 "desktop follows a server; until then, it opens with its window."
@@ -2323,7 +2327,7 @@ msgstr ""
 "Enregistré. ZFS Toolbox démarrera uniquement dans la zone de notification "
 "dès que ce bureau suivra un serveur ; d'ici là, il s'ouvre avec sa fenêtre."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:312
+#: crates/zfs-toolbox-common/src/desktop.rs:313
 msgid ""
 "ZFS Toolbox will start in the notification area only: click its icon to open "
 "the window."
@@ -2331,11 +2335,11 @@ msgstr ""
 "ZFS Toolbox démarrera uniquement dans la zone de notification : cliquez sur "
 "son icône pour ouvrir la fenêtre."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:329
+#: crates/zfs-toolbox-common/src/desktop.rs:330
 msgid "This desktop no longer shows notifications."
 msgstr "Ce bureau n'affiche plus de notifications."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:339
+#: crates/zfs-toolbox-common/src/desktop.rs:340
 msgid ""
 "The list was saved, but the timer could not be started ({}). Is the package "
 "installed on this computer?"
@@ -2343,48 +2347,48 @@ msgstr ""
 "La liste est enregistrée, mais le timer n'a pas pu démarrer ({}). Le paquet "
 "est-il installé sur cet ordinateur ?"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:347
+#: crates/zfs-toolbox-common/src/desktop.rs:348
 msgid "This desktop now shows the problems of {}."
 msgstr "Ce bureau affiche désormais les problèmes de {}."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:352
+#: crates/zfs-toolbox-common/src/desktop.rs:353
 msgid "This desktop no longer shows the problems of {}."
 msgstr "Ce bureau n'affiche plus les problèmes de {}."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:408
+#: crates/zfs-toolbox-common/src/desktop.rs:409
 msgid "Neither notify-send nor gdbus could be run: {}"
 msgstr "Ni notify-send ni gdbus n'ont pu être lancés : {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:422
+#: crates/zfs-toolbox-common/src/desktop.rs:423
 msgid "ZFS Toolbox"
 msgstr "ZFS Toolbox"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:423
+#: crates/zfs-toolbox-common/src/desktop.rs:424
 msgid "Desktop notifications work."
 msgstr "Les notifications du bureau fonctionnent."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:426
+#: crates/zfs-toolbox-common/src/desktop.rs:427
 msgid "A test notification was shown."
 msgstr "Une notification de test a été affichée."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:452
+#: crates/zfs-toolbox-common/src/desktop.rs:453
 msgid "job {} failed: {}"
 msgstr "échec de la tâche {} : {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:482
+#: crates/zfs-toolbox-common/src/desktop.rs:483
 msgid "ZFS Toolbox · {}: {} problem(s)"
 msgstr "ZFS Toolbox · {} : {} problème(s)"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:500
+#: crates/zfs-toolbox-common/src/desktop.rs:501
 msgid "ZFS Toolbox · {}: resolved"
 msgstr "ZFS Toolbox · {} : résolu"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:547
+#: crates/zfs-toolbox-common/src/desktop.rs:548
 #: crates/zfs-toolbox-tui/src/main.rs:1423
 msgid "Unknown server: {}"
 msgstr "Serveur inconnu : {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:566
+#: crates/zfs-toolbox-common/src/desktop.rs:567
 msgid "the server cannot be reached"
 msgstr "le serveur est injoignable"
 
@@ -3086,11 +3090,12 @@ msgstr "Non affiché sur ce bureau."
 
 #: crates/zfs-toolbox-common/src/labels.rs:616
 msgid ""
-"Paused: ZFS Toolbox was quit. Open it again, or choose “Show on this "
-"desktop”, to resume."
+"Paused: ZFS Toolbox was quit with “Quit and stop the desktop notifications”. "
+"Open it again, or choose “Show on this desktop”, to resume."
 msgstr ""
-"En pause : ZFS Toolbox a été quitté. Rouvrez-le, ou choisissez « Afficher "
-"sur ce bureau », pour reprendre."
+"En pause : ZFS Toolbox a été quitté avec « Quitter et arrêter les "
+"notifications du bureau ». Rouvrez-le, ou choisissez « Afficher sur ce "
+"bureau », pour reprendre."
 
 #: crates/zfs-toolbox-common/src/labels.rs:617
 msgid "Shown on this desktop (checked every 5 minutes)."
@@ -3132,14 +3137,16 @@ msgstr "Avec sa fenêtre"
 msgid ""
 "Available: while this desktop follows servers, ZFS Toolbox stays there when "
 "its window is closed, and starts there at login. Right-click its icon to "
-"open the window, or to quit and stop the desktop notifications. The agents "
-"and the metrics exporters of the servers keep running."
+"open the window or to quit. Quitting keeps the desktop notifications; “Quit "
+"and stop the desktop notifications” pauses them until ZFS Toolbox is opened "
+"again. The agents and the metrics exporters of the servers keep running."
 msgstr ""
 "Disponible : tant que ce bureau suit des serveurs, ZFS Toolbox y reste quand "
 "sa fenêtre est fermée, et y démarre à l'ouverture de session. Clic droit sur "
-"son icône pour ouvrir la fenêtre, ou pour quitter et arrêter les "
-"notifications du bureau. Les agents et les exporteurs de métriques des "
-"serveurs continuent de tourner."
+"son icône pour ouvrir la fenêtre ou pour quitter. Quitter garde les "
+"notifications du bureau ; « Quitter et arrêter les notifications du bureau » "
+"les met en pause jusqu'à la prochaine ouverture de ZFS Toolbox. Les agents "
+"et les exporteurs de métriques des serveurs continuent de tourner."
 
 #: crates/zfs-toolbox-common/src/labels.rs:645
 msgid ""
@@ -5372,11 +5379,11 @@ msgstr "Appliquer le fichier"
 msgid "Could not read the properties"
 msgstr "Impossible de lire les propriétés"
 
-#: crates/zfs-toolbox-tui/src/main.rs:690 crates/zfs-toolbox/src/window.rs:316
+#: crates/zfs-toolbox-tui/src/main.rs:690 crates/zfs-toolbox/src/window.rs:318
 msgid "Administrator"
 msgstr "Administrateur"
 
-#: crates/zfs-toolbox-tui/src/main.rs:692 crates/zfs-toolbox/src/window.rs:397
+#: crates/zfs-toolbox-tui/src/main.rs:692 crates/zfs-toolbox/src/window.rs:399
 msgid ""
 "Administrator rights given back: the next change will ask for the password."
 msgstr ""
@@ -6163,7 +6170,7 @@ msgid "No known risk with this value."
 msgstr "Aucun risque connu avec cette valeur."
 
 #: crates/zfs-toolbox/src/actions.rs:937 crates/zfs-toolbox/src/install.rs:402
-#: crates/zfs-toolbox/src/tray.rs:511
+#: crates/zfs-toolbox/src/tray.rs:523
 msgid "The action crashed."
 msgstr "L'action a planté."
 
@@ -6187,7 +6194,7 @@ msgstr "Copié"
 #: crates/zfs-toolbox/src/install.rs:131
 #: crates/zfs-toolbox/src/monitoring.rs:241
 #: crates/zfs-toolbox/src/monitoring.rs:390
-#: crates/zfs-toolbox/src/transfer.rs:91 crates/zfs-toolbox/src/tray.rs:540
+#: crates/zfs-toolbox/src/transfer.rs:91 crates/zfs-toolbox/src/tray.rs:552
 msgid "Close"
 msgstr "Fermer"
 
@@ -6410,36 +6417,37 @@ msgstr "Arrêté."
 msgid "The transfer failed."
 msgstr "Le transfert a échoué."
 
-#: crates/zfs-toolbox/src/tray.rs:76 crates/zfs-toolbox/src/tray.rs:100
+#: crates/zfs-toolbox/src/tray.rs:77 crates/zfs-toolbox/src/tray.rs:101
 msgid "Monitoring: no problem."
 msgstr "Surveillance : aucun problème."
 
-#: crates/zfs-toolbox/src/tray.rs:102
+#: crates/zfs-toolbox/src/tray.rs:103
 msgid "Monitoring: {} problem(s)."
 msgstr "Surveillance : {} problème(s)."
 
-#: crates/zfs-toolbox/src/tray.rs:113
+#: crates/zfs-toolbox/src/tray.rs:114
 msgid "Open ZFS Toolbox"
 msgstr "Ouvrir ZFS Toolbox"
 
-#: crates/zfs-toolbox/src/tray.rs:131 crates/zfs-toolbox/src/window.rs:299
-msgid "Quit and stop the desktop notifications"
-msgstr "Quitter et arrêter les notifications du bureau"
-
-#: crates/zfs-toolbox/src/tray.rs:435 crates/zfs-toolbox/src/tray.rs:438
-#: crates/zfs-toolbox/src/tray.rs:531
-msgid "Stay in the notification area?"
-msgstr "Rester dans la zone de notification ?"
-
-#: crates/zfs-toolbox/src/tray.rs:449
-msgid "Follow and stay there"
-msgstr "Suivre et y rester"
-
-#: crates/zfs-toolbox/src/tray.rs:452 crates/zfs-toolbox/src/window.rs:301
+#: crates/zfs-toolbox/src/tray.rs:132 crates/zfs-toolbox/src/tray.rs:464
+#: crates/zfs-toolbox/src/window.rs:298
 msgid "Quit"
 msgstr "Quitter"
 
-#: crates/zfs-toolbox/src/tray.rs:453
+#: crates/zfs-toolbox/src/tray.rs:141 crates/zfs-toolbox/src/window.rs:302
+msgid "Quit and stop the desktop notifications"
+msgstr "Quitter et arrêter les notifications du bureau"
+
+#: crates/zfs-toolbox/src/tray.rs:447 crates/zfs-toolbox/src/tray.rs:450
+#: crates/zfs-toolbox/src/tray.rs:543
+msgid "Stay in the notification area?"
+msgstr "Rester dans la zone de notification ?"
+
+#: crates/zfs-toolbox/src/tray.rs:461
+msgid "Follow and stay there"
+msgstr "Suivre et y rester"
+
+#: crates/zfs-toolbox/src/tray.rs:465
 msgid "Don't ask again"
 msgstr "Ne plus demander"
 
@@ -6471,11 +6479,11 @@ msgstr "Actualiser"
 msgid "About ZFS Toolbox"
 msgstr "À propos de ZFS Toolbox"
 
-#: crates/zfs-toolbox/src/window.rs:307
+#: crates/zfs-toolbox/src/window.rs:309
 msgid "Main menu"
 msgstr "Menu principal"
 
-#: crates/zfs-toolbox/src/window.rs:320
+#: crates/zfs-toolbox/src/window.rs:322
 msgid ""
 "Administrator rights are active: changes do not ask for the password again. "
 "Click to give them back (also done when the window is closed, when the "

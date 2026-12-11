@@ -465,9 +465,12 @@ and stored in `/etc/zfs-toolbox/automation.toml` (see
 - **Notification area**: while this desktop follows servers, closing the
   window only closes the window: ZFS Toolbox stays in the notification
   area (StatusNotifierItem) and starts there at login. A click on its icon
-  opens the window; the right-click menu opens it, or quits and stops the
-  monitoring of this desktop (until ZFS Toolbox is opened again; the
-  agents on the servers keep running). The icon needs a StatusNotifierItem
+  opens the window; the right-click menu opens it or quits. Quitting
+  (also Ctrl+Q) keeps the desktop notifications and ZFS Toolbox comes
+  back in the notification area at login; “Quit and stop the desktop
+  notifications”, in the same menu or the main menu, pauses them until
+  ZFS Toolbox is opened again. The agents and the metrics exporters of
+  the servers are system services and keep running either way. The icon needs a StatusNotifierItem
   host: KDE, Xfce, Cinnamon, MATE and Ubuntu have one; on other GNOME
   systems, install and enable the AppIndicator extension
   (`gnome-shell-extension-appindicator`). Without one, closing the window

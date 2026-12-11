@@ -13,9 +13,10 @@
 //!
 //! While this desktop follows servers, the GTK application stays in the
 //! notification area (StatusNotifierItem) when its window is closed, and
-//! starts there at login. Quitting it pauses the monitoring (the timer
-//! stops) until the application is opened again; the agents on the
-//! servers are not affected.
+//! starts there at login. Quitting it keeps the notifications; “Quit and
+//! stop the desktop notifications” pauses them (the timer stops) until
+//! the application is opened again. The agents and metrics exporters on
+//! the servers are not affected.
 //!
 //! Files, in the user's directories:
 //! - `~/.config/zfs-toolbox/notify.toml`: `servers = ["local", "nas"]`,
@@ -46,8 +47,8 @@ pub const ICON: &str = "io.github.gillesmagneville.ZfsToolbox";
 #[serde(default, deny_unknown_fields)]
 pub struct DesktopConfig {
     pub servers: Vec<String>,
-    /// The application was quit: the monitoring waits for it to be
-    /// opened again.
+    /// The application was quit with “Quit and stop the desktop
+    /// notifications”: the monitoring waits for it to be opened again.
     pub paused: bool,
     /// The user answered “Don't ask again” when closing the window
     /// without following any server.
@@ -179,7 +180,7 @@ fn set_autostart(on: bool) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Quitting the application: stops the timer and the start at login,
+/// “Quit and stop the desktop notifications”: stops the timer and the start at login,
 /// until [`resume`]. The followed servers are kept.
 pub fn pause() -> Result<(), String> {
     let mut config = DesktopConfig::load();
