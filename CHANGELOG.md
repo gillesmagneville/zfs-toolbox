@@ -6,6 +6,18 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Quitting ZFS Toolbox (Quit in the main menu or the menu of the
+  notification area icon, Ctrl+Q) now keeps the desktop notifications:
+  the user timer goes on checking the followed servers and ZFS Toolbox
+  comes back in the notification area at login. A new entry, "Quit and
+  stop the desktop notifications", in both menus while this desktop
+  follows servers, pauses them until ZFS Toolbox is opened again, as
+  quitting did before. The help says that the agents and the metrics
+  exporters of the servers keep running in every case: they are system
+  services that ZFS Toolbox never stops when it quits.
+
 ## [1.3.3] - 2026-12-09
 
 Every configuration window opens with the focus on its first input and

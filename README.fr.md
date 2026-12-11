@@ -471,8 +471,13 @@ d'un dataset, et sont enregistrés dans `/etc/zfs-toolbox/automation.toml`
   la fenêtre ne ferme que la fenêtre : ZFS Toolbox reste dans la zone de
   notification (StatusNotifierItem) et y démarre à l'ouverture de
   session. Un clic sur son icône ouvre la fenêtre ; le menu du clic droit
-  l'ouvre, ou quitte et arrête la surveillance de ce bureau (jusqu'à la
-  prochaine ouverture de ZFS Toolbox ; les agents des serveurs continuent).
+  l'ouvre ou quitte. Quitter (aussi Ctrl+Q) garde les notifications du
+  bureau et ZFS Toolbox revient dans la zone de notification à
+  l'ouverture de session ; « Quitter et arrêter les notifications du
+  bureau », dans le même menu ou le menu principal, les met en pause
+  jusqu'à la prochaine ouverture de ZFS Toolbox. Les agents et les
+  exporteurs de métriques des serveurs sont des services système et
+  continuent dans tous les cas.
   L'icône demande un hôte StatusNotifierItem : KDE, Xfce, Cinnamon, MATE
   et Ubuntu en ont un ; sur les autres systèmes GNOME, installez et
   activez l'extension AppIndicator (`gnome-shell-extension-appindicator`).

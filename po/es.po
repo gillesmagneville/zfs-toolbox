@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: zfs-toolbox\n"
 "Report-Msgid-Bugs-To: https://github.com/gillesmagneville/zfs-toolbox/"
 "issues\n"
-"POT-Creation-Date: 2026-12-09 15:39+0000\n"
+"POT-Creation-Date: 2026-12-11 10:13+0000\n"
 "PO-Revision-Date: 2026-11-27 22:37+0000\n"
 "Last-Translator: ZFS Toolbox contributors\n"
 "Language-Team: Spanish\n"
@@ -384,7 +384,7 @@ msgstr ""
 "archivo y la fuente de datos Prometheus."
 
 #: crates/zfs-toolbox-common/src/actions.rs:1435
-#: crates/zfs-toolbox/src/install.rs:417
+#: crates/zfs-toolbox/src/install.rs:418
 msgid ""
 "No container tool (Podman or Docker with Compose) was found. Install one, "
 "then try again, or run these commands:"
@@ -1339,7 +1339,7 @@ msgstr ""
 "recoge este exportador."
 
 #: crates/zfs-toolbox-common/src/actions.rs:2101
-#: crates/zfs-toolbox/src/transfer.rs:85
+#: crates/zfs-toolbox/src/transfer.rs:86
 msgid "Stop"
 msgstr "Detener"
 
@@ -1412,7 +1412,7 @@ msgstr ""
 "agente lo conoce desde hace ese tiempo."
 
 #: crates/zfs-toolbox-common/src/actions.rs:2118
-#: crates/zfs-toolbox/src/pages.rs:791 crates/zfs-toolbox/src/tray.rs:120
+#: crates/zfs-toolbox/src/pages.rs:791 crates/zfs-toolbox/src/tray.rs:123
 msgid "Open Grafana"
 msgstr "Abrir Grafana"
 
@@ -1525,7 +1525,10 @@ msgid ""
 "window of ZFS Toolbox is closed. A user timer checks every 5 minutes; for a "
 "remote server, it reads the agent's state over SSH. ZFS Toolbox then stays "
 "in the notification area and starts there at login: right-click its icon to "
-"open the window, or to quit and stop the monitoring."
+"open the window or to quit. Quitting keeps the notifications; “Quit and stop "
+"the desktop notifications”, in its menu or the menu of its icon, pauses them "
+"until ZFS Toolbox is opened again. The agents and the metrics exporters of "
+"the servers keep running."
 msgstr ""
 "Muestra una notificación en este equipo cuando aparece o se resuelve un "
 "problema de este servidor (tarea fallida, alerta de salud, servidor "
@@ -1533,7 +1536,10 @@ msgstr ""
 "de usuario comprueba cada 5 minutos; para un servidor remoto, lee el estado "
 "del agente por SSH. ZFS Toolbox se queda entonces en el área de notificación "
 "y se inicia allí al abrir la sesión: clic derecho en su icono para abrir la "
-"ventana, o para salir y detener la vigilancia."
+"ventana o para salir. Salir mantiene las notificaciones; «Salir y detener "
+"las notificaciones del escritorio», en su menú o en el de su icono, las "
+"pausa hasta que se vuelva a abrir ZFS Toolbox. Los agentes y los "
+"exportadores de métricas de los servidores siguen funcionando."
 
 #: crates/zfs-toolbox-common/src/actions.rs:2147
 msgid "Show a test notification"
@@ -2290,15 +2296,15 @@ msgstr "Desviación: {} cambio(s) por aplicar, {} por hacer a mano."
 msgid "Datasets not in the file (left alone): {}"
 msgstr "Datasets que no están en el archivo (se dejan como están): {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:99
-#: crates/zfs-toolbox-common/src/desktop.rs:538
+#: crates/zfs-toolbox-common/src/desktop.rs:100
+#: crates/zfs-toolbox-common/src/desktop.rs:539
 #: crates/zfs-toolbox-common/src/grafana.rs:211
 #: crates/zfs-toolbox-common/src/i18n.rs:119
 #: crates/zfs-toolbox-common/src/monitoring.rs:1030
 msgid "HOME is not set."
 msgstr "HOME no está definido."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:265
+#: crates/zfs-toolbox-common/src/desktop.rs:266
 msgid ""
 "No desktop session here: desktop notifications are set up on the computer "
 "you sit at (open ZFS Toolbox there, locally)."
@@ -2306,11 +2312,11 @@ msgstr ""
 "Aquí no hay sesión de escritorio: las notificaciones de escritorio se "
 "configuran en el equipo que usa (abra allí ZFS Toolbox, en local)."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:308
+#: crates/zfs-toolbox-common/src/desktop.rs:309
 msgid "ZFS Toolbox will open with its window."
 msgstr "ZFS Toolbox se abrirá con su ventana."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:310
+#: crates/zfs-toolbox-common/src/desktop.rs:311
 msgid ""
 "Saved. ZFS Toolbox will start in the notification area only once this "
 "desktop follows a server; until then, it opens with its window."
@@ -2318,7 +2324,7 @@ msgstr ""
 "Guardado. ZFS Toolbox se iniciará solo en el área de notificación cuando "
 "este escritorio siga un servidor; hasta entonces, se abre con su ventana."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:312
+#: crates/zfs-toolbox-common/src/desktop.rs:313
 msgid ""
 "ZFS Toolbox will start in the notification area only: click its icon to open "
 "the window."
@@ -2326,11 +2332,11 @@ msgstr ""
 "ZFS Toolbox se iniciará solo en el área de notificación: haga clic en su "
 "icono para abrir la ventana."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:329
+#: crates/zfs-toolbox-common/src/desktop.rs:330
 msgid "This desktop no longer shows notifications."
 msgstr "Este escritorio ya no muestra notificaciones."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:339
+#: crates/zfs-toolbox-common/src/desktop.rs:340
 msgid ""
 "The list was saved, but the timer could not be started ({}). Is the package "
 "installed on this computer?"
@@ -2338,48 +2344,48 @@ msgstr ""
 "La lista se guardó, pero no se pudo iniciar el temporizador ({}). ¿Está "
 "instalado el paquete en este equipo?"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:347
+#: crates/zfs-toolbox-common/src/desktop.rs:348
 msgid "This desktop now shows the problems of {}."
 msgstr "Este escritorio muestra ahora los problemas de {}."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:352
+#: crates/zfs-toolbox-common/src/desktop.rs:353
 msgid "This desktop no longer shows the problems of {}."
 msgstr "Este escritorio ya no muestra los problemas de {}."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:408
+#: crates/zfs-toolbox-common/src/desktop.rs:409
 msgid "Neither notify-send nor gdbus could be run: {}"
 msgstr "No se pudo ejecutar ni notify-send ni gdbus: {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:422
+#: crates/zfs-toolbox-common/src/desktop.rs:423
 msgid "ZFS Toolbox"
 msgstr "ZFS Toolbox"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:423
+#: crates/zfs-toolbox-common/src/desktop.rs:424
 msgid "Desktop notifications work."
 msgstr "Las notificaciones de escritorio funcionan."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:426
+#: crates/zfs-toolbox-common/src/desktop.rs:427
 msgid "A test notification was shown."
 msgstr "Se mostró una notificación de prueba."
 
-#: crates/zfs-toolbox-common/src/desktop.rs:452
+#: crates/zfs-toolbox-common/src/desktop.rs:453
 msgid "job {} failed: {}"
 msgstr "la tarea {} falló: {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:482
+#: crates/zfs-toolbox-common/src/desktop.rs:483
 msgid "ZFS Toolbox · {}: {} problem(s)"
 msgstr "ZFS Toolbox · {}: {} problema(s)"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:500
+#: crates/zfs-toolbox-common/src/desktop.rs:501
 msgid "ZFS Toolbox · {}: resolved"
 msgstr "ZFS Toolbox · {}: resuelto"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:547
+#: crates/zfs-toolbox-common/src/desktop.rs:548
 #: crates/zfs-toolbox-tui/src/main.rs:1423
 msgid "Unknown server: {}"
 msgstr "Servidor desconocido: {}"
 
-#: crates/zfs-toolbox-common/src/desktop.rs:566
+#: crates/zfs-toolbox-common/src/desktop.rs:567
 msgid "the server cannot be reached"
 msgstr "no se puede acceder al servidor"
 
@@ -3075,11 +3081,12 @@ msgstr "No se muestra en este escritorio."
 
 #: crates/zfs-toolbox-common/src/labels.rs:616
 msgid ""
-"Paused: ZFS Toolbox was quit. Open it again, or choose “Show on this "
-"desktop”, to resume."
+"Paused: ZFS Toolbox was quit with “Quit and stop the desktop notifications”. "
+"Open it again, or choose “Show on this desktop”, to resume."
 msgstr ""
-"En pausa: se salió de ZFS Toolbox. Ábralo de nuevo, o elija «Mostrar en este "
-"escritorio», para reanudar."
+"En pausa: se salió de ZFS Toolbox con «Salir y detener las notificaciones "
+"del escritorio». Ábralo de nuevo, o elija «Mostrar en este escritorio», para "
+"reanudar."
 
 #: crates/zfs-toolbox-common/src/labels.rs:617
 msgid "Shown on this desktop (checked every 5 minutes)."
@@ -3122,12 +3129,16 @@ msgstr "Con su ventana"
 msgid ""
 "Available: while this desktop follows servers, ZFS Toolbox stays there when "
 "its window is closed, and starts there at login. Right-click its icon to "
-"open the window, or to quit and stop the monitoring."
+"open the window or to quit. Quitting keeps the desktop notifications; “Quit "
+"and stop the desktop notifications” pauses them until ZFS Toolbox is opened "
+"again. The agents and the metrics exporters of the servers keep running."
 msgstr ""
 "Disponible: mientras este escritorio sigue servidores, ZFS Toolbox se queda "
 "allí con su ventana cerrada y se inicia allí al abrir la sesión. Clic "
-"derecho en su icono para abrir la ventana, o para salir y detener la "
-"vigilancia."
+"derecho en su icono para abrir la ventana o para salir. Salir mantiene las "
+"notificaciones del escritorio; «Salir y detener las notificaciones del "
+"escritorio» las pausa hasta que se vuelva a abrir ZFS Toolbox. Los agentes y "
+"los exportadores de métricas de los servidores siguen funcionando."
 
 #: crates/zfs-toolbox-common/src/labels.rs:645
 msgid ""
@@ -5169,7 +5180,7 @@ msgid "Nothing was changed."
 msgstr "No se ha cambiado nada."
 
 #: crates/zfs-toolbox-tui/src/cli.rs:180 crates/zfs-toolbox-tui/src/main.rs:586
-#: crates/zfs-toolbox/src/declarative.rs:367
+#: crates/zfs-toolbox/src/declarative.rs:374
 msgid "{} change(s) applied."
 msgstr "{} cambio(s) aplicado(s)."
 
@@ -5178,7 +5189,7 @@ msgid "Some differences remain to be fixed by hand (marked with !)."
 msgstr "Quedan diferencias por corregir a mano (marcadas con !)."
 
 #: crates/zfs-toolbox-tui/src/cli.rs:191 crates/zfs-toolbox-tui/src/main.rs:588
-#: crates/zfs-toolbox/src/declarative.rs:374
+#: crates/zfs-toolbox/src/declarative.rs:381
 msgid "Stopped at “{}”: {}"
 msgstr "Detenido en «{}»: {}"
 
@@ -5186,34 +5197,34 @@ msgstr "Detenido en «{}»: {}"
 msgid "Unknown command: {}"
 msgstr "Comando desconocido: {}"
 
-#: crates/zfs-toolbox-tui/src/form.rs:186 crates/zfs-toolbox/src/actions.rs:798
+#: crates/zfs-toolbox-tui/src/form.rs:215 crates/zfs-toolbox/src/actions.rs:829
 msgid "Type “{}” exactly to confirm."
 msgstr "Escriba exactamente «{}» para confirmar."
 
-#: crates/zfs-toolbox-tui/src/form.rs:192
-#: crates/zfs-toolbox-tui/src/main.rs:547 crates/zfs-toolbox/src/actions.rs:804
-#: crates/zfs-toolbox/src/declarative.rs:306
+#: crates/zfs-toolbox-tui/src/form.rs:222
+#: crates/zfs-toolbox-tui/src/main.rs:547 crates/zfs-toolbox/src/actions.rs:836
+#: crates/zfs-toolbox/src/declarative.rs:310
 msgid "A ticket number is required."
 msgstr "Se necesita un número de ticket."
 
-#: crates/zfs-toolbox-tui/src/form.rs:197
-#: crates/zfs-toolbox-tui/src/main.rs:558 crates/zfs-toolbox/src/actions.rs:809
-#: crates/zfs-toolbox/src/declarative.rs:311
+#: crates/zfs-toolbox-tui/src/form.rs:228
+#: crates/zfs-toolbox-tui/src/main.rs:558 crates/zfs-toolbox/src/actions.rs:842
+#: crates/zfs-toolbox/src/declarative.rs:316
 msgid "The ticket number may only contain letters, digits and - _ . : / #."
 msgstr "El número de ticket solo puede contener letras, cifras y - _ . : / #."
 
-#: crates/zfs-toolbox-tui/src/form.rs:336
-#: crates/zfs-toolbox-tui/src/form.rs:395
+#: crates/zfs-toolbox-tui/src/form.rs:368
+#: crates/zfs-toolbox-tui/src/form.rs:427
 #: crates/zfs-toolbox-tui/src/main.rs:962
 #: crates/zfs-toolbox-tui/src/main.rs:1165
 msgid "{}:"
 msgstr "{}:"
 
-#: crates/zfs-toolbox-tui/src/form.rs:345 crates/zfs-toolbox/src/actions.rs:379
+#: crates/zfs-toolbox-tui/src/form.rs:377 crates/zfs-toolbox/src/actions.rs:379
 msgid "Confirm the passphrase"
 msgstr "Confirmar la frase de contraseña"
 
-#: crates/zfs-toolbox-tui/src/form.rs:352
+#: crates/zfs-toolbox-tui/src/form.rs:384
 #: crates/zfs-toolbox-tui/src/main.rs:545
 #: crates/zfs-toolbox-tui/src/main.rs:555
 #: crates/zfs-toolbox-tui/src/main.rs:840
@@ -5224,22 +5235,22 @@ msgstr "Confirmar la frase de contraseña"
 msgid "Ticket number"
 msgstr "Número de ticket"
 
-#: crates/zfs-toolbox-tui/src/form.rs:354
+#: crates/zfs-toolbox-tui/src/form.rs:386
 #: crates/zfs-toolbox-tui/src/main.rs:842 crates/zfs-toolbox/src/actions.rs:510
 #: crates/zfs-toolbox/src/actions.rs:695
 #: crates/zfs-toolbox/src/declarative.rs:250
 msgid "Ticket number (optional)"
 msgstr "Número de ticket (opcional)"
 
-#: crates/zfs-toolbox-tui/src/form.rs:361 crates/zfs-toolbox/src/actions.rs:702
+#: crates/zfs-toolbox-tui/src/form.rs:393 crates/zfs-toolbox/src/actions.rs:702
 msgid "Type “{}” to confirm"
 msgstr "Escriba «{}» para confirmar"
 
-#: crates/zfs-toolbox-tui/src/form.rs:413
+#: crates/zfs-toolbox-tui/src/form.rs:445
 msgid "The same by hand, with these commands:"
 msgstr "Lo mismo a mano, con estos comandos:"
 
-#: crates/zfs-toolbox-tui/src/form.rs:419
+#: crates/zfs-toolbox-tui/src/form.rs:451
 msgid ""
 "↑/↓ field · Space or ←/→ change a choice, a letter jumps to it · Enter run · "
 "Esc cancel"
@@ -5254,8 +5265,8 @@ msgstr "Leyendo {}…"
 #: crates/zfs-toolbox-tui/src/main.rs:268
 #: crates/zfs-toolbox-tui/src/main.rs:308
 #: crates/zfs-toolbox-tui/src/main.rs:423
-#: crates/zfs-toolbox-tui/src/main.rs:580 crates/zfs-toolbox/src/actions.rs:941
-#: crates/zfs-toolbox/src/declarative.rs:346
+#: crates/zfs-toolbox-tui/src/main.rs:580 crates/zfs-toolbox/src/actions.rs:975
+#: crates/zfs-toolbox/src/declarative.rs:353
 msgid "{}: in progress…"
 msgstr "{}: en curso…"
 
@@ -5263,7 +5274,7 @@ msgstr "{}: en curso…"
 msgid "Downloading and starting the containers… This can take a few minutes."
 msgstr "Descargando e iniciando los contenedores… Puede tardar unos minutos."
 
-#: crates/zfs-toolbox-tui/src/main.rs:358 crates/zfs-toolbox/src/install.rs:397
+#: crates/zfs-toolbox-tui/src/main.rs:358 crates/zfs-toolbox/src/install.rs:398
 msgid ""
 "Podman Compose was not found after its installation: run the commands of the "
 "installation in containers by hand."
@@ -5271,8 +5282,9 @@ msgstr ""
 "No se encontró Podman Compose tras su instalación: ejecute a mano los "
 "comandos de la instalación en contenedores."
 
-#: crates/zfs-toolbox-tui/src/main.rs:392 crates/zfs-toolbox/src/actions.rs:970
-#: crates/zfs-toolbox/src/transfer.rs:211
+#: crates/zfs-toolbox-tui/src/main.rs:392
+#: crates/zfs-toolbox/src/actions.rs:1004
+#: crates/zfs-toolbox/src/transfer.rs:212
 msgid "{}: done."
 msgstr "{}: hecho."
 
@@ -5318,7 +5330,7 @@ msgstr "Guardado en {}."
 #: crates/zfs-toolbox-tui/src/main.rs:554
 #: crates/zfs-toolbox-tui/src/main.rs:578
 #: crates/zfs-toolbox-tui/src/main.rs:838
-#: crates/zfs-toolbox/src/declarative.rs:341
+#: crates/zfs-toolbox/src/declarative.rs:348
 msgid "Apply the file"
 msgstr "Aplicar el archivo"
 
@@ -5326,18 +5338,18 @@ msgstr "Aplicar el archivo"
 msgid "Could not read the properties"
 msgstr "No se pudieron leer las propiedades"
 
-#: crates/zfs-toolbox-tui/src/main.rs:690 crates/zfs-toolbox/src/window.rs:316
+#: crates/zfs-toolbox-tui/src/main.rs:690 crates/zfs-toolbox/src/window.rs:318
 msgid "Administrator"
 msgstr "Administrador"
 
-#: crates/zfs-toolbox-tui/src/main.rs:692 crates/zfs-toolbox/src/window.rs:397
+#: crates/zfs-toolbox-tui/src/main.rs:692 crates/zfs-toolbox/src/window.rs:399
 msgid ""
 "Administrator rights given back: the next change will ask for the password."
 msgstr ""
 "Derechos de administrador devueltos: el próximo cambio pedirá la contraseña."
 
 #: crates/zfs-toolbox-tui/src/main.rs:705
-#: crates/zfs-toolbox/src/monitoring.rs:310
+#: crates/zfs-toolbox/src/monitoring.rs:312
 msgid "Prometheus and Grafana"
 msgstr "Prometheus y Grafana"
 
@@ -6109,40 +6121,40 @@ msgstr ""
 "Con este valor, el cambio no tiene ningún efecto secundario conocido. ⓘ "
 "junto a la propiedad lo explica."
 
-#: crates/zfs-toolbox/src/actions.rs:868
+#: crates/zfs-toolbox/src/actions.rs:902
 msgid "No known risk with this value."
 msgstr "Ningún riesgo conocido con este valor."
 
-#: crates/zfs-toolbox/src/actions.rs:903 crates/zfs-toolbox/src/install.rs:401
-#: crates/zfs-toolbox/src/tray.rs:510
+#: crates/zfs-toolbox/src/actions.rs:937 crates/zfs-toolbox/src/install.rs:402
+#: crates/zfs-toolbox/src/tray.rs:523
 msgid "The action crashed."
 msgstr "La acción falló de forma inesperada."
 
-#: crates/zfs-toolbox/src/actions.rs:953
-#: crates/zfs-toolbox/src/declarative.rs:360
-#: crates/zfs-toolbox/src/install.rs:362 crates/zfs-toolbox/src/overview.rs:207
+#: crates/zfs-toolbox/src/actions.rs:987
+#: crates/zfs-toolbox/src/declarative.rs:367
+#: crates/zfs-toolbox/src/install.rs:363 crates/zfs-toolbox/src/overview.rs:207
 msgid "The administration helper crashed."
 msgstr "El asistente de administración ha fallado inesperadamente."
 
-#: crates/zfs-toolbox/src/actions.rs:981
+#: crates/zfs-toolbox/src/actions.rs:1015
 msgid "Copy the commands"
 msgstr "Copiar los comandos"
 
-#: crates/zfs-toolbox/src/actions.rs:986
+#: crates/zfs-toolbox/src/actions.rs:1020
 msgid "Copied"
 msgstr "Copiado"
 
-#: crates/zfs-toolbox/src/actions.rs:1015
-#: crates/zfs-toolbox/src/actions.rs:1077
+#: crates/zfs-toolbox/src/actions.rs:1049
+#: crates/zfs-toolbox/src/actions.rs:1112
 #: crates/zfs-toolbox/src/declarative.rs:286
-#: crates/zfs-toolbox/src/install.rs:130
-#: crates/zfs-toolbox/src/monitoring.rs:240
-#: crates/zfs-toolbox/src/monitoring.rs:388
-#: crates/zfs-toolbox/src/transfer.rs:90 crates/zfs-toolbox/src/tray.rs:539
+#: crates/zfs-toolbox/src/install.rs:131
+#: crates/zfs-toolbox/src/monitoring.rs:241
+#: crates/zfs-toolbox/src/monitoring.rs:390
+#: crates/zfs-toolbox/src/transfer.rs:91 crates/zfs-toolbox/src/tray.rs:552
 msgid "Close"
 msgstr "Cerrar"
 
-#: crates/zfs-toolbox/src/actions.rs:1071 crates/zfs-toolbox/src/install.rs:126
+#: crates/zfs-toolbox/src/actions.rs:1106 crates/zfs-toolbox/src/install.rs:127
 msgid "Copy"
 msgstr "Copiar"
 
@@ -6182,31 +6194,31 @@ msgstr "Archivos YAML"
 msgid "The comparison crashed."
 msgstr "La comparación ha fallado inesperadamente."
 
-#: crates/zfs-toolbox/src/declarative.rs:295
+#: crates/zfs-toolbox/src/declarative.rs:297
 msgid "Apply {} change(s)"
 msgstr "Aplicar {} cambio(s)"
 
-#: crates/zfs-toolbox/src/install.rs:110
+#: crates/zfs-toolbox/src/install.rs:111
 msgid "Output of the commands"
 msgstr "Salida de los comandos"
 
-#: crates/zfs-toolbox/src/install.rs:118
+#: crates/zfs-toolbox/src/install.rs:119
 msgid "Result"
 msgstr "Resultado"
 
-#: crates/zfs-toolbox/src/install.rs:292
+#: crates/zfs-toolbox/src/install.rs:293
 msgid "In progress…"
 msgstr "En curso…"
 
-#: crates/zfs-toolbox/src/install.rs:293
+#: crates/zfs-toolbox/src/install.rs:294
 msgid "Done"
 msgstr "Hecho"
 
-#: crates/zfs-toolbox/src/install.rs:294
+#: crates/zfs-toolbox/src/install.rs:295
 msgid "Not needed here"
 msgstr "No necesario aquí"
 
-#: crates/zfs-toolbox/src/install.rs:295 crates/zfs-toolbox/src/pages.rs:1119
+#: crates/zfs-toolbox/src/install.rs:296 crates/zfs-toolbox/src/pages.rs:1119
 msgid "Failed"
 msgstr "Fallido"
 
@@ -6226,15 +6238,15 @@ msgstr "Diseñado con la ayuda de {} (Anthropic)"
 msgid "Distributed under the GNU GPL v3 license"
 msgstr "Distribuido bajo la licencia GNU GPL v3"
 
-#: crates/zfs-toolbox/src/monitoring.rs:270
+#: crates/zfs-toolbox/src/monitoring.rs:272
 msgid "Install…"
 msgstr "Instalar…"
 
-#: crates/zfs-toolbox/src/monitoring.rs:317
+#: crates/zfs-toolbox/src/monitoring.rs:319
 msgid "Don't ask again: use ZFS Toolbox without Prometheus and Grafana"
 msgstr "No volver a preguntar: usar ZFS Toolbox sin Prometheus ni Grafana"
 
-#: crates/zfs-toolbox/src/monitoring.rs:326
+#: crates/zfs-toolbox/src/monitoring.rs:328
 msgid ""
 "ZFS Toolbox can install them on this computer, in one of two ways. Each "
 "first says what it changes and asks for your confirmation."
@@ -6242,7 +6254,7 @@ msgstr ""
 "ZFS Toolbox puede instalarlos en este equipo, de dos formas. Cada una dice "
 "primero lo que cambia y pide su confirmación."
 
-#: crates/zfs-toolbox/src/monitoring.rs:396
+#: crates/zfs-toolbox/src/monitoring.rs:398
 msgid "Open Grafana anyway"
 msgstr "Abrir Grafana de todos modos"
 
@@ -6341,56 +6353,57 @@ msgstr "Informes de las tareas y alertas de salud, enviados por el servidor."
 msgid "interrupted transfer"
 msgstr "transferencia interrumpida"
 
-#: crates/zfs-toolbox/src/transfer.rs:71
+#: crates/zfs-toolbox/src/transfer.rs:72
 msgid "Starting… (an administrator password may be asked)"
 msgstr "Iniciando… (puede pedirse una contraseña de administrador)"
 
-#: crates/zfs-toolbox/src/transfer.rs:129
+#: crates/zfs-toolbox/src/transfer.rs:130
 msgid "Stopping…"
 msgstr "Deteniendo…"
 
-#: crates/zfs-toolbox/src/transfer.rs:193
+#: crates/zfs-toolbox/src/transfer.rs:194
 msgid "The transfer crashed."
 msgstr "La transferencia ha fallado de forma inesperada."
 
-#: crates/zfs-toolbox/src/transfer.rs:214
+#: crates/zfs-toolbox/src/transfer.rs:215
 msgid "Stopped."
 msgstr "Detenida."
 
-#: crates/zfs-toolbox/src/transfer.rs:219
+#: crates/zfs-toolbox/src/transfer.rs:220
 msgid "The transfer failed."
 msgstr "La transferencia ha fallado."
 
-#: crates/zfs-toolbox/src/tray.rs:74 crates/zfs-toolbox/src/tray.rs:98
+#: crates/zfs-toolbox/src/tray.rs:77 crates/zfs-toolbox/src/tray.rs:101
 msgid "Monitoring: no problem."
 msgstr "Vigilancia: ningún problema."
 
-#: crates/zfs-toolbox/src/tray.rs:100
+#: crates/zfs-toolbox/src/tray.rs:103
 msgid "Monitoring: {} problem(s)."
 msgstr "Vigilancia: {} problema(s)."
 
-#: crates/zfs-toolbox/src/tray.rs:111
+#: crates/zfs-toolbox/src/tray.rs:114
 msgid "Open ZFS Toolbox"
 msgstr "Abrir ZFS Toolbox"
 
-#: crates/zfs-toolbox/src/tray.rs:129 crates/zfs-toolbox/src/window.rs:299
-msgid "Quit and stop the monitoring"
-msgstr "Salir y detener la vigilancia"
-
-#: crates/zfs-toolbox/src/tray.rs:433 crates/zfs-toolbox/src/tray.rs:436
-#: crates/zfs-toolbox/src/tray.rs:530
-msgid "Stay in the notification area?"
-msgstr "¿Permanecer en el área de notificación?"
-
-#: crates/zfs-toolbox/src/tray.rs:447
-msgid "Follow and stay there"
-msgstr "Seguir y permanecer allí"
-
-#: crates/zfs-toolbox/src/tray.rs:450 crates/zfs-toolbox/src/window.rs:301
+#: crates/zfs-toolbox/src/tray.rs:132 crates/zfs-toolbox/src/tray.rs:464
+#: crates/zfs-toolbox/src/window.rs:298
 msgid "Quit"
 msgstr "Salir"
 
-#: crates/zfs-toolbox/src/tray.rs:451
+#: crates/zfs-toolbox/src/tray.rs:141 crates/zfs-toolbox/src/window.rs:302
+msgid "Quit and stop the desktop notifications"
+msgstr "Salir y detener las notificaciones del escritorio"
+
+#: crates/zfs-toolbox/src/tray.rs:447 crates/zfs-toolbox/src/tray.rs:450
+#: crates/zfs-toolbox/src/tray.rs:543
+msgid "Stay in the notification area?"
+msgstr "¿Permanecer en el área de notificación?"
+
+#: crates/zfs-toolbox/src/tray.rs:461
+msgid "Follow and stay there"
+msgstr "Seguir y permanecer allí"
+
+#: crates/zfs-toolbox/src/tray.rs:465
 msgid "Don't ask again"
 msgstr "No volver a preguntar"
 
@@ -6422,11 +6435,11 @@ msgstr "Actualizar"
 msgid "About ZFS Toolbox"
 msgstr "Acerca de ZFS Toolbox"
 
-#: crates/zfs-toolbox/src/window.rs:307
+#: crates/zfs-toolbox/src/window.rs:309
 msgid "Main menu"
 msgstr "Menú principal"
 
-#: crates/zfs-toolbox/src/window.rs:320
+#: crates/zfs-toolbox/src/window.rs:322
 msgid ""
 "Administrator rights are active: changes do not ask for the password again. "
 "Click to give them back (also done when the window is closed, when the "
@@ -6476,160 +6489,3 @@ msgstr "Gestionar pools y datasets de ZFS"
 #: data/io.github.gillesmagneville.ZfsToolbox.policy.in:12
 msgid "Authentication is required to manage ZFS pools and datasets"
 msgstr "Se requiere autenticación para gestionar pools y datasets de ZFS"
-
-#~ msgid "Unicode normalization of file names when comparing them."
-#~ msgstr "Normalización Unicode de los nombres de archivo al compararlos."
-
-#~ msgid "Refuses file names that are not valid UTF-8."
-#~ msgstr "Rechaza los nombres de archivo que no son UTF-8 válido."
-
-#~ msgid ""
-#~ "• Prometheus: adds the job “{}” (the exporter on 127.0.0.1:9811) and the "
-#~ "rules {} to {}, after saving a copy next to it; the change is checked "
-#~ "with promtool and undone if rejected;"
-#~ msgstr ""
-#~ "• Prometheus: añade el job «{}» (el exportador en 127.0.0.1:9811) y las "
-#~ "reglas {} a {}, tras guardar una copia al lado; el cambio se comprueba "
-#~ "con promtool y se deshace si se rechaza;"
-
-#~ msgid ""
-#~ "• starts the exporter of ZFS Toolbox on 127.0.0.1:9811, now and at boot;"
-#~ msgstr ""
-#~ "• inicia el exportador de ZFS Toolbox en 127.0.0.1:9811, ahora y en cada "
-#~ "arranque;"
-
-#~ msgid "The exporter runs on 127.0.0.1:9811."
-#~ msgstr "El exportador funciona en 127.0.0.1:9811."
-
-#~ msgid "The ZFS command failed."
-#~ msgstr "El comando ZFS ha fallado."
-
-#~ msgid ""
-#~ "Prometheus and Grafana are starting from {}. Grafana: {} (user admin, "
-#~ "password admin at the first login)."
-#~ msgstr ""
-#~ "Prometheus y Grafana se están iniciando desde {}. Grafana: {} (usuario "
-#~ "admin, contraseña admin en el primer inicio de sesión)."
-
-#~ msgid "No repository is missing for Prometheus and Grafana here."
-#~ msgstr "Aquí no falta ningún repositorio para Prometheus y Grafana."
-
-#~ msgid "Install Prometheus and Grafana…"
-#~ msgstr "Instalar Prometheus y Grafana…"
-
-#~ msgid "Install in containers instead…"
-#~ msgstr "Instalar en contenedores en su lugar…"
-
-#~ msgid ""
-#~ "Installs the example stack on this computer, as your user, without "
-#~ "administrator rights: Prometheus and Grafana in two containers, with "
-#~ "Podman or Docker Compose, in ~/zfs-monitoring. Their images (about 500 "
-#~ "MB) are downloaded from Docker Hub; the containers start again at every "
-#~ "boot."
-#~ msgstr ""
-#~ "Instala la pila de ejemplo en este equipo, con su usuario, sin derechos "
-#~ "de administrador: Prometheus y Grafana en dos contenedores, con Podman o "
-#~ "Docker Compose, en ~/zfs-monitoring. Sus imágenes (unos 500 MB) se "
-#~ "descargan de Docker Hub; los contenedores se inician de nuevo en cada "
-#~ "arranque."
-
-#~ msgid "# 1. A container tool (one of these lines, as administrator):"
-#~ msgstr ""
-#~ "# 1. Una herramienta de contenedores (una de estas líneas, como "
-#~ "administrador):"
-
-#~ msgid "Add the repository of Grafana Labs and install…"
-#~ msgstr "Añadir el repositorio de Grafana Labs e instalar…"
-
-#~ msgid "Add EPEL and install…"
-#~ msgstr "Añadir EPEL e instalar…"
-
-#~ msgid "# Or in containers, as your user:"
-#~ msgstr "# O en contenedores, con su usuario:"
-
-#~ msgid ""
-#~ "Writes the example stack to ~/{} and starts it with “{} up -d”, as your "
-#~ "user (no administrator rights): Prometheus on 127.0.0.1:9090 and Grafana "
-#~ "on 127.0.0.1:3000 (user admin, password admin, to change at the first "
-#~ "login), with the ZFS Toolbox dashboard. Their images are downloaded from "
-#~ "Docker Hub (about 500 MB) and the containers start again at every boot. "
-#~ "Files already in that folder are kept. The exporter must run on the "
-#~ "servers to collect (Automation page, Metrics group)."
-#~ msgstr ""
-#~ "Escribe la pila de ejemplo en ~/{} y la inicia con «{} up -d», con su "
-#~ "usuario (sin derechos de administrador): Prometheus en 127.0.0.1:9090 y "
-#~ "Grafana en 127.0.0.1:3000 (usuario admin, contraseña admin, a cambiar en "
-#~ "el primer inicio de sesión), con el panel de ZFS Toolbox. Sus imágenes se "
-#~ "descargan de Docker Hub (unos 500 MB) y los contenedores se reinician en "
-#~ "cada arranque. Los archivos que ya están en esa carpeta se conservan. El "
-#~ "exportador debe ejecutarse en los servidores que se recogen (página "
-#~ "Automatización, grupo Métricas)."
-
-#~ msgid ""
-#~ "“Install…” installs them from the packages of this system, as "
-#~ "administrator, from the repositories already configured, after a "
-#~ "confirmation that lists every package and file."
-#~ msgstr ""
-#~ "«Instalar…» los instala desde los paquetes de este sistema, como "
-#~ "administrador, a partir de los repositorios ya configurados, tras una "
-#~ "confirmación que enumera cada paquete y archivo."
-
-#~ msgid ""
-#~ "“{}” first adds the repository that provides the missing package, after a "
-#~ "confirmation that says what is trusted (address, key) and which files are "
-#~ "written. Refusing comes back here."
-#~ msgstr ""
-#~ "«{}» primero añade el repositorio que proporciona el paquete que falta, "
-#~ "tras una confirmación que dice en qué se confía (dirección, clave) y qué "
-#~ "archivos se escriben. Rechazar vuelve aquí."
-
-#~ msgid "To install them by hand:"
-#~ msgstr "Para instalarlos a mano:"
-
-#~ msgid "In containers…"
-#~ msgstr "En contenedores…"
-
-#~ msgid "Install Prometheus and Grafana?"
-#~ msgstr "¿Instalar Prometheus y Grafana?"
-
-#~ msgid "Install"
-#~ msgstr "Instalar"
-
-#~ msgid ""
-#~ "←/→ sections · ↑/↓ select · a actions · n create dataset/zvol · Enter "
-#~ "properties · s server · r refresh · ? help · q quit"
-#~ msgstr ""
-#~ "←/→ secciones · ↑/↓ seleccionar · a acciones · n crear dataset/zvol · "
-#~ "Intro propiedades · s servidor · r actualizar · ? ayuda · q salir"
-
-#~ msgid ""
-#~ "←/→ sections · ↑/↓ select · a actions · Enter properties · s server · r "
-#~ "refresh · ? help · q quit"
-#~ msgstr ""
-#~ "←/→ secciones · ↑/↓ seleccionar · a acciones · Intro propiedades · s "
-#~ "servidor · r actualizar · ? ayuda · q salir"
-
-#~ msgid "Don't check at start-up"
-#~ msgstr "No comprobar al iniciar"
-
-#~ msgid "Creates a filesystem or a volume inside this dataset."
-#~ msgstr "Crea un sistema de archivos o un volumen dentro de este dataset."
-
-#~ msgid "Empty to inherit."
-#~ msgstr "Vacío para heredar."
-
-#~ msgid "Encrypt with a passphrase"
-#~ msgstr "Cifrar con una frase de contraseña"
-
-#~ msgid "name=value pairs separated by spaces, e.g. recordsize=1M atime=off."
-#~ msgstr ""
-#~ "Pares nombre=valor separados por espacios, por ejemplo recordsize=1M "
-#~ "atime=off."
-
-#~ msgid "↑/↓ field · Space or ←/→ change a choice · Enter run · Esc cancel"
-#~ msgstr ""
-#~ "↑/↓ campo · Espacio o ←/→ cambiar una opción · Intro ejecutar · Esc "
-#~ "cancelar"
-
-#~ msgid "Value and origin of every property"
-#~ msgstr "Valor y origen de cada propiedad"
