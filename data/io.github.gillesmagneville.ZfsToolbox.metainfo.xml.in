@@ -27,6 +27,11 @@
     <binary>zfs-toolbox</binary>
   </provides>
   <releases>
+    <release version="1.3.4" date="2026-12-11">
+      <description translatable="no">
+        <p>Quitting ZFS Toolbox (Quit in the main menu or in the menu of the notification area icon, Ctrl+Q) now keeps the desktop notifications: the followed servers are still checked and ZFS Toolbox comes back in the notification area at login. A new entry, "Quit and stop the desktop notifications", pauses them until ZFS Toolbox is opened again. The agents and metrics exporters of the servers keep running in every case.</p>
+      </description>
+    </release>
     <release version="1.3.3" date="2026-12-09">
       <description translatable="no">
         <p>Every window that applies a setting or changes a property opens with the focus on its first input, and Enter validates it through the same checks as the button (a missing typed confirmation or ticket number shows its error and moves the focus to it). The "About ZFS Toolbox" window has a single page, with the credits below the license text.</p>

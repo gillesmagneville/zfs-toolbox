@@ -317,6 +317,8 @@ This makes ZFS Toolbox particularly useful when you want to **see, change and au
 
 # What's new?
 
+Version **1.3.4**: **quitting keeps the desktop notifications** (the followed servers are still checked and the icon comes back in the notification area at login); a new entry, *Quit and stop the desktop notifications*, pauses them.
+
 Version **1.3.3**: every configuration window opens with the **focus on its first input** and **Enter validates** it, and the *About* window has a single page with the credits below the license text.
 
 Version **1.3.2**: datasets whose mount point has an **accented character** can be mounted, the creation forms **recommend formD** as Unicode normalization (and *Create a pool* offers utf8only and normalization), and the lists of choices no longer show `&apos;` instead of an apostrophe.
